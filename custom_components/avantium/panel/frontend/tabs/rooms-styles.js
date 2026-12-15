@@ -148,6 +148,13 @@ export const STYLES = `
   .yaml-actions button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: inherit; font-size: 13px; cursor: pointer; }
   .yaml-actions button[data-yaml="copy"] { background: var(--primary-color); color: #fff; }
   .yaml-actions ha-icon { --mdc-icon-size: 16px; }
+  .pref-title .curve-reset { float: right; font-weight: 400; }
+  .reeval-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  .reeval-row .hint { flex: 1; min-width: 200px; margin: 0; }
+  .reeval-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+    background: color-mix(in srgb, var(--avantium-accent, #ffb74d) 18%, transparent); color: var(--avantium-accent, #ffb74d); font-size: 13px; font-weight: 500; }
+  .reeval-btn:hover { background: color-mix(in srgb, var(--avantium-accent, #ffb74d) 28%, transparent); }
+  .reeval-btn ha-icon { --mdc-icon-size: 18px; }
   .reset-btn { all: unset; cursor: pointer; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 10px; font-size: 12px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
   .reset-btn ha-icon { --mdc-icon-size: 15px; }
   .reset-btn:hover:not([disabled]) { color: var(--primary-text-color); }

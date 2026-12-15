@@ -148,6 +148,8 @@ class RoomCommands:
                     await engine.async_start_sleep()
             elif action == "auto":
                 await engine.async_set(control="manuel" if engine.state["control"] == "auto" else "auto")
+            elif action == "reevaluate":
+                await engine.async_reevaluate()
             elif action in ("covers_open", "covers_close", "covers_toggle"):
                 if not engine.covers.entity_ids():
                     return

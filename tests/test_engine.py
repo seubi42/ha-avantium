@@ -485,6 +485,23 @@ async def test_power_follows_while_lit(hass: HomeAssistant, house, entry, hass_w
     hass.states.async_set(ent.entity_id, "0")  # night falls: up
     await minute_later()
     assert bright() == 255
+    # Re-evaluate: the dimmer value is forgotten, the automatic power comes back.
+    client = await hass_ws_client(hass)
+    await _ws(client, action="dimmer", area_id=prime.id, level=30)
+    await hass.async_block_till_done()
+    assert bright() == round(30 * 255 / 100)
+    await hass.services.async_call("button", "press", {"entity_id": "button.prime_reevaluer"}, blocking=True)
+    await hass.async_block_till_done()
+    assert bright() == 255  # 0 lx → 100 %
+    hass.states.async_set(ent.entity_id, "500")  # bright: re-evaluating turns it off
+    await hass.async_block_till_done()
+    await _ws(client, action="reevaluate")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+    hass.states.async_set(ent.entity_id, "0")
+    await _ws(client, action="reevaluate", area_id=prime.id)
+    await hass.async_block_till_done()
+    assert bright() == 255
     # The dimmer stops the adjustment until the room goes off.
     client = await hass_ws_client(hass)  # fresh socket after moving the clock
     await _ws(client, action="dimmer", area_id=prime.id, level=50)

@@ -110,7 +110,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers", "reevaluate"}
     )
 
     # Hardware limits of a room (white range): set in the room's hardware
@@ -122,6 +122,8 @@ class RoomsModule(AvantiumModule):
             return False
         if is_admin or changes is None:
             return True
+        if changes.get("action") == "reevaluate" and not changes.get("area_id"):
+            return False  # the whole house: admin only
         touched = set(changes.get("changes") or {}) | set(changes.get("keys") or [])
         return not touched & self.admin_prefs
 
@@ -558,6 +560,14 @@ class RoomsModule(AvantiumModule):
                 if group in self._custom.get(area_id, []):
                     self._custom[area_id].remove(group)
             self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys if k not in GROUP_OF})
+        elif action == "reevaluate":
+            # One room, or the whole house (admin) without area_id.
+            if changes.get("area_id"):
+                engines = [self._engine(self._room(changes["area_id"]).area.id)]
+            else:
+                engines = list(self.engines.values())
+            for engine in engines:
+                await engine.async_reevaluate()
         elif action == "set_custom":
             self.set_custom(self._room(changes["area_id"]).area.id, str(changes.get("group")), bool(changes.get("custom")))
         elif action == "set_house_prefs":

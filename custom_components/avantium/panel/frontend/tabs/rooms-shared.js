@@ -35,7 +35,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const CMD_ACTIONS = [
   ["none", "Rien"], ["toggle", "Allumer / éteindre"], ["on", "Allumer"], ["off", "Éteindre"],
   ["brighter", "Plus fort (+10 %)"], ["dimmer", "Moins fort (−10 %)"], ["ambiance_next", "Ambiance suivante"],
-  ["naturel", "Ambiance Naturel"], ["sleep", "Sommeil (marche / arrêt)"], ["auto", "Auto / Manuel"],
+  ["naturel", "Ambiance Naturel"], ["sleep", "Sommeil (marche / arrêt)"], ["auto", "Auto / Manuel"], ["reevaluate", "Réévaluer (présence et puissance)"],
   ["covers_toggle", "Volets : ouvrir / fermer"], ["covers_open", "Volets : ouvrir"], ["covers_close", "Volets : fermer"],
 ];
 const GESTURE_NAMES = {

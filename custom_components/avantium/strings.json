@@ -96,6 +96,14 @@
       "piece_eclairage": {
         "name": "Éclairage"
       }
+    },
+    "button": {
+      "reevaluer": {
+        "name": "Réévaluer toute la maison"
+      },
+      "piece_reevaluer": {
+        "name": "Réévaluer"
+      }
     }
   }
 }

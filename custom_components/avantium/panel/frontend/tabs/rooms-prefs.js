@@ -34,10 +34,10 @@ export class PrefsMethods {
       ${marker != null ? `marker="${marker}" marker-label="${label}"` : ""} ${kind === "lux" ? `threshold="${p.lux_threshold}"` : ""}></avantium-curve-edit>`;
     const luxAbs = used.includes("lux"), luxShare = used.includes("both");
     const blocks = {
-      time: `<h3 class="pref-title">Courbe heure → puissance</h3>
+      time: `<h3 class="pref-title">Courbe heure → puissance ${this._curveReset(r, "auto_power_time_curve")}</h3>
         <div class="hint">${luxShare ? "La puissance selon l'heure. Avec « Heure × luminosité », c'est la puissance maximale à cette heure-là." : "La puissance selon l'heure de la journée."}</div>
         ${curve("auto_power_time_curve", "time", minute, "Maintenant")}`,
-      lux: `<h3 class="pref-title">Courbe luminosité → ${luxShare && !luxAbs ? "part de la puissance horaire" : "puissance"}</h3>
+      lux: `<h3 class="pref-title">Courbe luminosité → ${luxShare && !luxAbs ? "part de la puissance horaire" : "puissance"} ${this._curveReset(r, "auto_power_lux_curve")}</h3>
         <div class="hint">${luxShare && luxAbs
           ? "Lue comme une puissance pour « Selon la luminosité », et comme une part de la courbe horaire pour « Heure × luminosité » (100 % = toute la puissance de l'heure)."
           : luxShare ? "100 % = toute la puissance donnée par l'heure. Plus il fait sombre, plus la part est grande." : "Plus il fait sombre, plus la puissance est forte."}</div>
@@ -64,7 +64,18 @@ export class PrefsMethods {
       ${curves.map((c) => blocks[c]).join("")}
       ${curves.length ? `<div class="hint">Glissez un point pour le déplacer, cliquez sur la courbe pour en ajouter un, double-cliquez sur un point pour le retirer. Le point bleu montre la valeur actuelle${r.house ? " (heure)" : ""}.</div>`
         : `<div class="hint">« Dernière valeur » est en premier : aucune courbe n'est utilisée.</div>`}
+      <div class="reeval-row">
+        <button class="reeval-btn" data-do="reevaluate"><ha-icon icon="mdi:refresh-auto"></ha-icon>${r.house ? "Réévaluer toute la maison" : "Réévaluer la pièce"}</button>
+        <span class="hint">Décide à nouveau, comme si quelqu'un venait d'entrer : allume ou éteint, avec la puissance calculée. Oublie un réglage au variateur ou une extinction à la main.${r.house ? " Pièces en Auto seulement." : ""}</span>
+      </div>
     </div>`;
+  }
+
+  /** Small "Par défaut" link on a curve: the house value (room) or the original one (house). */
+  _curveReset(r, key) {
+    const d = (r.house ? this._data.factory_defaults : this._data.pref_defaults) || {};
+    const same = JSON.stringify(d[key]) === JSON.stringify(r.prefs[key]);
+    return `<button class="reset-btn curve-reset" data-do="curve-reset" data-key="${key}" ${same || d[key] === undefined ? "disabled" : ""} title="${same ? "Déjà aux valeurs par défaut" : r.house ? "Remettre la courbe d'origine" : "Remettre la courbe de la maison"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button>`;
   }
 
   _prefToggle(r, key, label, hint) {

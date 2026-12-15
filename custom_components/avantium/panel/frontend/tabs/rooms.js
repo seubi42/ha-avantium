@@ -256,6 +256,15 @@ class AvantiumTabRooms extends HTMLElement {
         this._act({ action: "set_ambiance_order", area_id: this._view.area, order: ids });
         break;
       }
+      case "curve-reset": {
+        const r = this._house ? this._houseRoom() : this._room(this._view.area);
+        const d = (this._house ? this._data.factory_defaults : this._data.pref_defaults) || {};
+        if (r && d[el.dataset.key] !== undefined) this._savePref(el.dataset.key, d[el.dataset.key]);
+        break;
+      }
+      case "reevaluate":
+        this._act(this._house ? { action: "reevaluate" } : { action: "reevaluate", area_id: this._view.area }, this._house ? "Toutes les pièces réévaluées" : "Pièce réévaluée");
+        break;
       case "reset-prefs":
         if (this._house) {
           this._act({ action: "reset_house_prefs", keys: el.dataset.keys ? el.dataset.keys.split(",") : [] }, "Valeurs d'origine rétablies");

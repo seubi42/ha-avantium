@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.button import ButtonEntity
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.const import Platform
 from homeassistant.helpers.entity import Entity
@@ -41,8 +42,22 @@ class ManagedRoomsSensor(AvantiumEntity, SensorEntity):
         }
 
 
+class ReevaluateHouseButton(AvantiumEntity, ButtonEntity):
+    """Decide again in every room: on or off, with the automatic power."""
+
+    _attr_icon = "mdi:refresh-auto"
+
+    def __init__(self, module: RoomsModule) -> None:
+        super().__init__(Platform.BUTTON.value, "reevaluer")
+        self.module = module
+
+    async def async_press(self) -> None:
+        for engine in list(self.module.engines.values()):
+            await engine.async_reevaluate()
+
+
 def build_entities(module: RoomsModule) -> dict[Platform, list[Entity]]:
-    return {Platform.SENSOR: [ManagedRoomsSensor(module)]}
+    return {Platform.SENSOR: [ManagedRoomsSensor(module)], Platform.BUTTON: [ReevaluateHouseButton(module)]}
 
 
 # ------------------------------------------------------------ room entities
@@ -238,6 +253,21 @@ class CoversAutoSwitch(_RoomEntity, SwitchEntity):
         self.module.set_prefs(self.engine.area_id, {"covers_auto": on})
 
 
+class ReevaluateButton(_RoomEntity, ButtonEntity):
+    """Decide again as if someone had just come in (on/off and automatic power)."""
+
+    _attr_icon = "mdi:refresh-auto"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.BUTTON, "piece_reevaluer", "reevaluer")
+
+    async def async_added_to_hass(self) -> None:
+        return  # stateless
+
+    async def async_press(self) -> None:
+        await self._run(self.engine.async_reevaluate())
+
+
 def optional_switches(module, engine, room: Room) -> list[Entity]:
     """Switches that exist only when the room has the matching feature."""
     out: list[Entity] = []
@@ -251,6 +281,7 @@ def optional_switches(module, engine, room: Room) -> list[Entity]:
 def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entity]]:
     switches: list[Entity] = [AutoSwitch(module, engine, room), *optional_switches(module, engine, room)]
     return {
+        Platform.BUTTON: [ReevaluateButton(module, engine, room)],
         Platform.LIGHT: [RoomLight(module, engine, room)],
         Platform.SELECT: [AmbianceSelect(module, engine, room)],
         Platform.SWITCH: switches,

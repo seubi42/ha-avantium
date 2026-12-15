@@ -21,6 +21,7 @@ ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("naturel", "Ambiance Naturel", "mdi:white-balance-sunny"),
     ("sleep", "Sommeil (marche / arrêt)", "mdi:weather-night"),
     ("auto", "Auto / Manuel", "mdi:autorenew"),
+    ("reevaluate", "Réévaluer (présence et puissance)", "mdi:refresh-auto"),
     ("covers_toggle", "Volets : ouvrir / fermer", "mdi:window-shutter"),
     ("covers_open", "Volets : ouvrir", "mdi:window-shutter-open"),
     ("covers_close", "Volets : fermer", "mdi:window-shutter"),

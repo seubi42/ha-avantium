@@ -308,6 +308,25 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             return f"heure × {self.state.get('auto_lux_part', 0):.0f} % à {lux} lx"
         return f"à {self.module.clock():%H:%M}"
 
+    async def async_reevaluate(self) -> None:
+        """Decide again as if someone had just come in: on or off, and the
+        automatic power (the dimmer value and a hand switch-off are forgotten)."""
+        if self.state["control"] != "auto" or self.state["asleep"] or self.transition:
+            self.evaluate()
+            return
+        self._cancel_pending()
+        self.state["suspended"] = False
+        presence = self.presence()
+        if presence is True and self.dark():
+            await self.async_turn_on(source="auto")
+            self.reason = "Réévalué · " + self.reason
+        elif presence is not None and self.state["on"]:
+            await self.async_turn_off(source="auto")
+            self.reason = "Réévalué : éteint (" + ("assez de lumière" if presence else "personne") + ")"
+        else:
+            self.evaluate()
+        self._changed()
+
     async def async_follow_auto_power(self) -> None:
         """Adjust the power chosen at the automatic switch-on while the room
         stays lit, when the room asks for it (until the dimmer is touched)."""

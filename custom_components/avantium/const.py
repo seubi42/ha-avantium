@@ -7,9 +7,9 @@ from typing import Final
 from homeassistant.const import Platform
 
 DOMAIN: Final = "avantium"
-VERSION: Final = "0.32.0"
+VERSION: Final = "0.32.1"
 
-PLATFORMS: Final = [Platform.LIGHT, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS: Final = [Platform.BUTTON, Platform.LIGHT, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
 # Persistent storage (.storage/avantium.settings), written through HA's Store.
 STORAGE_KEY: Final = f"{DOMAIN}.settings"
