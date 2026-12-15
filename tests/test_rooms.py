@@ -178,6 +178,13 @@ async def test_prefs_zones_and_dimmer(hass: HomeAssistant, house, entry, hass_ws
     assert [c.data["entity_id"] for c in off_calls] == [ids["lamp"]]
     rooms = entry.runtime_data.modules["rooms"]
     assert rooms.prefs(prime.id)["sleep_power"] == 20
+    assert rooms.engines[prime.id].snapshot()["kelvin"] == 2200  # Sommeil: the applied temperature
+
+    # Naturel with the dimmer driving the temperature: warmer than the reference at a low level.
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"dimmer_temperature": True})
+    await _ws(client, action="dimmer", area_id=prime.id, level=10, profile="standard")
+    engine = rooms.engines[prime.id]
+    assert engine.snapshot()["kelvin"] < rooms._reference()
 
     msg = await _ws(client, action="reset_zone", area_id=prime.id, entity_id=ids["bedside"])
     room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)

@@ -612,22 +612,26 @@ class RoomsModule(AvantiumModule):
         natural = self.runtime.modules.get("natural_light")
         return getattr(natural, "published_kelvin", None) or DEFAULT_REFERENCE_K
 
+    def room_kelvin(self, area_id: str, level: float, profile: Profile, kelvin_override: int | None = None) -> int:
+        """Colour temperature the room applies at ``level`` (before each lamp's own limits)."""
+        prefs = self.prefs(area_id)
+        if profile is Profile.SLEEP:
+            return int(prefs["sleep_kelvin"])
+        if kelvin_override is not None:
+            return int(kelvin_override)
+        if prefs["dimmer_temperature"]:
+            return local_temperature(
+                self._reference(), level, prefs["neutral_pct"], prefs["warm_offset_k"], prefs["cool_offset_k"]
+            )
+        return self._reference()
+
     def room_targets(
         self, room: Room, level: float, profile: Profile, kelvin_override: int | None = None
     ) -> list[dict[str, Any]]:
         """What each active lamp of the room should receive for ``level``."""
         prefs = self.prefs(room.area.id)
         ceiling = 100 if profile is Profile.STANDARD else prefs["sleep_ceiling"]
-        if profile is Profile.SLEEP:
-            kelvin = prefs["sleep_kelvin"]
-        elif prefs["dimmer_temperature"]:
-            kelvin = local_temperature(
-                self._reference(), level, prefs["neutral_pct"], prefs["warm_offset_k"], prefs["cool_offset_k"]
-            )
-        else:
-            kelvin = self._reference()
-        if kelvin_override is not None and profile is Profile.STANDARD:
-            kelvin = kelvin_override
+        kelvin = self.room_kelvin(room.area.id, level, profile, kelvin_override)
         targets = []
         for eq in active_equipment(room, Kind.LIGHT):
             power = zone_power(level, self._zone(room.area.id, eq, profile), ceiling)

@@ -106,7 +106,7 @@ const active = (r, kind) => r.equipment.filter((e) => e.source === "etiquette" &
 const glowOf = (r, data) => {
   const en = r.engine;
   if (!en?.on) return "";
-  if (en.ambiance === "naturel") return kelvinToHex(r.reference_k);
+  if (en.ambiance === "naturel") return kelvinToHex(en.kelvin || r.reference_k);
   if (en.ambiance === "blanc") return kelvinToHex(r.prefs.white_kelvin);
   return data.ambiances?.find((a) => a.id === en.ambiance)?.color || "#ffcc80";
 };
@@ -402,7 +402,8 @@ class AvantiumCard extends HTMLElement {
   _subtitle(r) {
     const en = r.engine;
     const amb = this._store.data.ambiances?.find((a) => a.id === en.ambiance);
-    const k = en.ambiance === "naturel" ? ` · ${r.reference_k} K` : en.ambiance === "blanc" ? ` · ${r.prefs.white_kelvin} K` : "";
+    // The temperature really applied (Naturel follows the dimmer); the tiles show the references.
+    const k = en.kelvin ? ` · ${en.kelvin} K` : en.ambiance === "naturel" ? ` · ${r.reference_k} K` : en.ambiance === "blanc" ? ` · ${r.prefs.white_kelvin} K` : "";
     if (en.phase === "endormissement") return "Endormissement en cours";
     if (en.phase === "reveil") return "Réveil en cours";
     return `${en.control === "auto" ? "Auto" : "Manuel"} · ${esc(amb?.name || en.ambiance)}${k}${en.profile === "sommeil" ? " · Sommeil" : ""}`;

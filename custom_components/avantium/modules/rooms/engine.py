@@ -961,6 +961,14 @@ class RoomEngine:
         }
 
     # ------------------------------------------------------------- snapshot
+    def applied_kelvin(self) -> int | None:
+        """Temperature the room's light really has now (Naturel: follows the dimmer); None for a theme."""
+        profile = self.profile()
+        if profile is Profile.STANDARD and self.state["ambiance"] not in (NATUREL, BLANC):
+            return None
+        override = self.prefs()["white_kelvin"] if self.state["ambiance"] == BLANC else None
+        return self.module.room_kelvin(self.area_id, self.level(), profile, override)
+
     def snapshot(self) -> dict[str, Any]:
         theme = self.theme()
         return {
@@ -970,6 +978,7 @@ class RoomEngine:
             "transition_end": self._t_end.isoformat() if self.transition and self._t_end else None,
             "next_wakeup": (nw.isoformat() if (nw := self.next_wakeup()) else None),
             "level": self.level(),
+            "kelvin": self.applied_kelvin(),
             "reason": self.reason,
             "presence": self.presence(),
             "presence_source": self.source,
