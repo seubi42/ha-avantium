@@ -247,6 +247,9 @@ class AvantiumTabNaturalLight extends HTMLElement {
           <div class="chips play-chips">
             <span class="muted small play-label">Faire avancer l'heure :</span>
             <button data-speed="0">⏸ Pause</button>
+            <button data-speed="1" title="L'heure simulée avance au rythme réel">▶ Temps réel</button>
+            <button data-speed="2">×2</button>
+            <button data-speed="10">×10</button>
             <button data-speed="60">▶ 1 min / s</button>
             <button data-speed="300">▶▶ 5 min / s</button>
             <button data-speed="900">▶▶▶ 15 min / s</button>

@@ -42,7 +42,7 @@ CURVE_STEP_MINUTES = 10
 # Runtime-only change keys, accepted next to the settings.
 SIMULATION_KEY = "simulated_minute"
 SPEED_KEY = "simulation_speed"
-SPEEDS = (0, 60, 300, 900)  # simulated seconds per real second (0 = paused)
+SPEEDS = (0, 1, 2, 10, 60, 300, 900)  # simulated seconds per real second (0 = paused)
 
 
 class Status(StrEnum):
