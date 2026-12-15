@@ -42,6 +42,8 @@ from ...core.room_light import Profile
 from ...core.themes import Lamp, family, model_rule, plan
 from ...core.transitions import LampPoint, bedtime_frame, wakeup_frame, wakeup_progress, wakeup_window
 
+from .covers import RoomCovers
+
 if TYPE_CHECKING:
     from .module import RoomsModule
 
@@ -64,6 +66,7 @@ STATE_DEFAULTS: dict[str, Any] = {
     "suspended": False,
     "asleep": False,  # voluntary Sommeil (spec §8.1): presence never switches the lights on
     "wake_done": None,  # date of the last wake-up, one per day (§9.1)
+    "covers_override": None,  # shutters paused by a hand until this time (§10)
 }
 
 
@@ -104,11 +107,13 @@ class RoomEngine:
         self.commands_failed = 0
         self._last_sig: dict[str, Any] | None = None
         self._last_source = "auto"
+        self.covers = RoomCovers(self)
 
     # ------------------------------------------------------------ lifecycle
     @callback
     def async_start(self) -> None:
         self.async_watch()
+        self.covers.async_watch()
         self._unsub_minute = async_track_time_interval(self.hass, self._async_minute, SCHEDULE_TICK)
         if self.state["on"] and self.theme():
             self._start_animation()
@@ -120,11 +125,13 @@ class RoomEngine:
             if unsub:
                 unsub()
         self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = self._unsub_transition = None
+        self.covers.async_stop()
         self._listeners.clear()
 
     @callback
     def async_watch(self) -> None:
-        """(Re)subscribe to the presence and lux sensors of the room."""
+        """(Re)subscribe to the presence and lux sensors (and shutters) of the room."""
+        self.covers.async_watch()
         room = self.room()
         ids = tuple(sorted(
             eq.entity.entity_id
@@ -464,6 +471,7 @@ class RoomEngine:
         self._effects.clear()
         start = self._current_points()
         self.state["asleep"] = True
+        await self.covers.async_on_sleep()
         if not any(p.power > 0 for p in start):
             await self._finish_bedtime()
             return
@@ -505,6 +513,7 @@ class RoomEngine:
 
     async def _start_wakeup(self, start: datetime, end: datetime) -> None:
         self.transition = "wakeup"
+        self.covers.wake_reset()
         self._t_start, self._t_end = start, end
         self._t_dark = self.presence() is False  # confirmed absence: no light (§9.2)
         self._t_points = [] if self._t_dark else self._wake_points()
@@ -514,6 +523,7 @@ class RoomEngine:
 
     async def _finish_wakeup(self) -> None:
         dark = self._t_dark
+        await self.covers.async_wake(1, end=True)
         self._end_transition()
         self.state["asleep"] = False
         self.state["profile"] = str(Profile.STANDARD)
@@ -527,7 +537,8 @@ class RoomEngine:
         self._changed()
 
     async def async_clock(self, step_s: float = 2) -> None:
-        """Advance bedtime / wake-up to Avantium's clock (real or simulated)."""
+        """Advance shutters, bedtime and wake-up to Avantium's clock (real or simulated)."""
+        await self.covers.async_tick()
         now = self._now()
         prefs = self.prefs()
         if self.transition == "bedtime":
@@ -550,9 +561,11 @@ class RoomEngine:
                     await self._call("turn_off", {"entity_id": [p.entity_id for p in points]})
                 self.evaluate()
                 self._changed()
-            elif self._t_points:
+            else:
                 t = (now - self._t_start) / (self._t_end - self._t_start)
-                await self._send_frame(wakeup_frame(self._t_points, t), step_s)
+                await self.covers.async_wake(t)
+                if self._t_points:
+                    await self._send_frame(wakeup_frame(self._t_points, t), step_s)
                 self._notify_only()
             return
         room = self.room()
@@ -621,17 +634,7 @@ class RoomEngine:
         )
 
     async def _call(self, service: str, data: dict[str, Any]) -> None:
-        self.commands_total += 1
-        entry = {"at": dt_util.now().isoformat(), "service": service, **{k: v for k, v in data.items() if k != "entity_id"}}
-        ids = data.get("entity_id")
-        entry["entity_id"] = ids if isinstance(ids, str) else ", ".join(ids or [])
-        try:
-            await self.hass.services.async_call("light", service, data, blocking=False)
-        except Exception as err:  # noqa: BLE001 — one lamp must never block the room
-            self.commands_failed += 1
-            entry["error"] = str(err)
-            _LOGGER.warning("AVANTIUM %s: %s %s refusé : %s", self.area_id, service, data, err)
-        self.commands.appendleft(entry)
+        await self.call_service("light", service, data)
 
     async def async_apply(self) -> None:
         """Send the room's current light (power + colour/effect) to its lamps."""
@@ -721,6 +724,34 @@ class RoomEngine:
                 self._effects[entity_id] = attrs["effect"]
                 self._next_effect[entity_id] = now + timedelta(minutes=model_rule(theme, lamp)["rotate_min"])
                 await self._call("turn_on", {"entity_id": entity_id, **attrs})
+
+    # ------------------------------------------------- helpers for covers
+    def clock_now(self) -> datetime:
+        return self._now()
+
+    def log(self, kind: str, text: str) -> None:
+        self._log(kind, text)
+
+    def save_and_notify(self) -> None:
+        self._changed()
+
+    def notify_covers(self) -> None:
+        self._notify_only()
+
+    async def call_service(self, domain: str, service: str, data: dict[str, Any]) -> None:
+        """Every command of the room goes through here (logged for the Diagnostic tab)."""
+        self.commands_total += 1
+        entry = {"at": dt_util.now().isoformat(), "service": service if domain == "light" else f"{domain}.{service}",
+                 **{k: v for k, v in data.items() if k != "entity_id"}}
+        ids = data.get("entity_id")
+        entry["entity_id"] = ids if isinstance(ids, str) else ", ".join(ids or [])
+        try:
+            await self.hass.services.async_call(domain, service, data, blocking=False)
+        except Exception as err:  # noqa: BLE001 — one device must never block the room
+            self.commands_failed += 1
+            entry["error"] = str(err)
+            _LOGGER.warning("AVANTIUM %s: %s.%s %s refusé : %s", self.area_id, domain, service, data, err)
+        self.commands.appendleft(entry)
 
     # ----------------------------------------------------------- diagnostic
     def _log(self, kind: str, text: str) -> None:
@@ -824,6 +855,7 @@ class RoomEngine:
             "effects": dict(self._effects),
             "sensors": sensors,
             "lamps": lamps,
+            "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
             "commands_total": self.commands_total,
             "commands_failed": self.commands_failed,
             "commands": list(self.commands),
@@ -845,6 +877,7 @@ class RoomEngine:
             "presence_source": self.source,
             "lux": self.lux(),
             "effects": dict(self._effects) if theme else {},
+            "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
         }
 
 

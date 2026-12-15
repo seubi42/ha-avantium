@@ -38,7 +38,7 @@ const PHASES = {
   reveil: ["Réveil en cours", "mdi:weather-sunset-up", "#ffb74d"],
 };
 const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning (capteur indisponible)" };
-const KIND_ICONS = { start: "mdi:power", power: "mdi:lightbulb-outline", mode: "mdi:tune-variant", phase: "mdi:weather-night", decision: "mdi:head-cog-outline" };
+const KIND_ICONS = { start: "mdi:power", power: "mdi:lightbulb-outline", mode: "mdi:tune-variant", phase: "mdi:weather-night", decision: "mdi:head-cog-outline", covers: "mdi:window-shutter" };
 const ROLES = { ceiling: "Plafonnier", bedside: "Chevet", desk: "Bureau", ambient: "Ambiance", decorative: "Décorative" };
 
 class AvantiumTabDiagnostic extends HTMLElement {
@@ -163,6 +163,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
         ${this._fact("mdi:calendar-week", "Habitudes", e.habit_presence ? "Présence habituelle" : "Hors présence habituelle", e.habit_sleep ? "Heures de sommeil" : "Hors heures de sommeil", "")}
         ${this._fact("mdi:timer-sand", "Minuterie", e.pending === "on" ? "Allumage prévu" : e.pending === "off" ? "Extinction prévue" : "Aucune", `Délais : allumage ${dur(e.presence_delay_s)} · extinction ${dur(e.absence_delay_s)}`, e.pending ? "warn" : "")}
         ${room.bedroom ? this._fact("mdi:alarm", "Réveil", e.next_wakeup ? hm(e.next_wakeup) : "Désactivé", st.asleep ? "La pièce dort" : "La pièce est éveillée", st.asleep ? "info" : "") : ""}
+        ${e.covers ? this._fact("mdi:window-shutter-auto", "Volets", !e.covers.auto ? "Automatisme désactivé" : e.covers.override_until ? `En pause jusqu'à ${hm(e.covers.override_until)}` : "Automatique", `${e.covers.position != null ? `Position ${e.covers.position} % · ` : `État ${e.covers.status} · `}${e.covers.next_event ? `${e.covers.next_event.kind === "open" ? "ouverture" : "fermeture"} vers ${hm(e.covers.next_event.at)}` : ""}`, e.covers.override_until ? "warn" : e.covers.auto ? "ok" : "") : ""}
         ${this._fact("mdi:send-outline", "Commandes", `${e.commands_total} envoyée${e.commands_total > 1 ? "s" : ""}`, e.commands_failed ? `${e.commands_failed} refusée(s) par HA` : "Aucune refusée", e.commands_failed ? "bad" : "")}
       </div>
 
@@ -185,7 +186,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
           <div class="card flat scroll" data-scroll="cmd">${e.commands.length ? e.commands.map((c) => `
             <div class="line mono ${c.error ? "bad" : ""}">
               <span class="time">${hms(c.at)}</span>
-              <span class="grow">${c.service === "turn_off" ? "éteindre" : "allumer"} <b>${esc(c.entity_id)}</b>${this._cmdDetails(c)}${c.error ? ` · refusé : ${esc(c.error)}` : ""}</span>
+              <span class="grow">${{ turn_off: "éteindre", turn_on: "allumer", "cover.open_cover": "ouvrir", "cover.close_cover": "fermer", "cover.stop_cover": "arrêter", "cover.set_cover_position": "positionner" }[c.service] || esc(c.service)} <b>${esc(c.entity_id)}</b>${this._cmdDetails(c)}${c.error ? ` · refusé : ${esc(c.error)}` : ""}</span>
             </div>`).join("") : `<div class="empty small">Aucune commande depuis le démarrage.</div>`}</div>
         </div>
         <div>
@@ -229,6 +230,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
     if (c.color_temp_kelvin) bits.push(`${c.color_temp_kelvin} K`);
     if (c.rgb_color) bits.push(`RVB ${c.rgb_color.join(",")}`);
     if (c.effect) bits.push(`effet ${esc(c.effect)}`);
+    if (c.position != null) bits.push(`${c.position} %`);
     if (c.transition != null) bits.push(`transition ${c.transition} s`);
     return bits.length ? ` · ${bits.join(" · ")}` : "";
   }
@@ -282,7 +284,7 @@ const STYLES = `
   .line .time { font-variant-numeric: tabular-nums; color: var(--secondary-text-color); font-size: 12px; width: 62px; flex: none; }
   .line.mono { font-size: 12px; }
   .line b.bad, .line.bad { color: #ef5350; }
-  .k-power ha-icon { color: #ffcc80; } .k-mode ha-icon { color: #81c784; } .k-phase ha-icon { color: #7986cb; }
+  .k-power ha-icon { color: #ffcc80; } .k-covers ha-icon { color: #64b5f6; } .k-mode ha-icon { color: #81c784; } .k-phase ha-icon { color: #7986cb; }
   .scroll { max-height: 260px; overflow: auto; }
   .scroll.tall { max-height: 560px; }
   .clickable { cursor: pointer; }

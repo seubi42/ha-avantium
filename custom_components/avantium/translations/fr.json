@@ -51,6 +51,9 @@
       },
       "piece_reveil": {
         "name": "Réveil naturel"
+      },
+      "piece_volets_auto": {
+        "name": "Volets automatiques"
       }
     },
     "number": {

@@ -100,7 +100,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order"}
+        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers"}
     )
 
     def __init__(self, runtime) -> None:
@@ -183,19 +183,20 @@ class RoomsModule(AvantiumModule):
                 self.runtime.async_add_entities(platform, group)
 
     def _sync_bedroom_entities(self, area_id: str, room: Room) -> None:
-        """Sommeil and Réveil switches exist in bedrooms only (spec §12.3)."""
-        from .entities import SleepSwitch, WakeupSwitch  # local import: avoids a cycle
+        """Sommeil/Réveil (bedrooms) and Auto volets (rooms with shutters) follow the room."""
+        from .entities import CoversAutoSwitch, SleepSwitch, WakeupSwitch, optional_switches  # local import: avoids a cycle
 
         current = self._room_entities.setdefault(area_id, [])
-        extra = [e for e in current if isinstance(e, (SleepSwitch, WakeupSwitch))]
-        if room.bedroom and not extra:
-            engine = self.engines[area_id]
-            new = [SleepSwitch(self, engine, room), WakeupSwitch(self, engine, room)]
+        engine = self.engines[area_id]
+        wanted = {type(e) for e in optional_switches(self, engine, room)}
+        have = {type(e): e for e in current if isinstance(e, (SleepSwitch, WakeupSwitch, CoversAutoSwitch))}
+        new = [e for e in optional_switches(self, engine, room) if type(e) not in have]
+        if new:
             current.extend(new)
             self.runtime.async_add_entities(Platform.SWITCH, new)
-        elif not room.bedroom and extra:
-            ent_reg = er.async_get(self.hass)
-            for entity in extra:
+        ent_reg = er.async_get(self.hass)
+        for kind, entity in have.items():
+            if kind not in wanted:
                 current.remove(entity)
                 if entity.entity_id and ent_reg.async_get(entity.entity_id):
                     ent_reg.async_remove(entity.entity_id)
@@ -432,6 +433,12 @@ class RoomsModule(AvantiumModule):
             if changes.get("zones"):
                 self._prefs.setdefault(area_id, {})["zones"] = {}
             self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys})
+        elif action == "cover":
+            engine = self._engine(self._room(changes["area_id"]).area.id)
+            await engine.covers.async_manual(str(changes.get("service")), changes.get("position"), changes.get("entity_id"))
+        elif action == "resume_covers":
+            engine = self._engine(self._room(changes["area_id"]).area.id)
+            await engine.covers.async_resume()
         elif action == "set_ambiance_order":
             area_id = self._room(changes["area_id"]).area.id
             order = changes.get("order") or []

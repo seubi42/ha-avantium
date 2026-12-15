@@ -51,6 +51,9 @@
       },
       "piece_reveil": {
         "name": "Natural wake-up"
+      },
+      "piece_volets_auto": {
+        "name": "Automatic shutters"
       }
     },
     "number": {

@@ -78,6 +78,8 @@ const PALETTE = ["#4fc3f7", "#ffb74d", "#81c784", "#ce93d8", "#f06292", "#fff176
 const formatPref = (key, v) => {
   if (key === "schedule_absence_factor") return `× ${v}`;
   if (key.endsWith("_k") || key.endsWith("kelvin")) return `${v} K`;
+  if (key === "covers_override_min") return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h${v % 60 ? ` ${v % 60}` : ""}`;
+  if (key.startsWith("covers_") && key.endsWith("offset_min")) return v === 0 ? "à l'heure" : `${v > 0 ? "+" : "−"}${Math.abs(v)} min`;
   if (key.endsWith("_min")) return `${v} min`;
   if (key === "absence_delay_s") return v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ""}`;
   if (key.endsWith("_s")) return v === 0 ? "immédiat" : `${v} s`;
@@ -741,9 +743,7 @@ class AvantiumTabRooms extends HTMLElement {
 
   _renderPilot(r) {
     if (!r.managed) return `<div class="empty">Ajoutez la pièce à AVANTIUM et confirmez ses équipements pour la piloter ici.</div>`;
-    const covers = this._active(r, "cover");
-    return `<div class="pilot-main"><avantium-room-card data-card='${esc(JSON.stringify({ area: r.area_id, mode: "detaille" }))}'></avantium-room-card>
-      ${covers.length ? `<h3 class="section">Volets <span>${covers.length}</span></h3><div class="pilot-covers">${covers.map((e) => this._coverTile(e)).join("")}</div>` : ""}</div>`;
+    return `<div class="pilot-main"><avantium-room-card data-card='${esc(JSON.stringify({ area: r.area_id, mode: "detaille" }))}'></avantium-room-card></div>`;
   }
 
   /** Admin, configuration mode: every card of the room, detailed and compact, to copy. */
@@ -755,6 +755,7 @@ class AvantiumTabRooms extends HTMLElement {
       ["avantium-dimmer-card", "Variateur", "Barre à glisser et bouton vers la popup des lampes."],
       ["avantium-lights-card", "Lampes", "Ligne de résumé, ou une pastille par lampe en compact."],
       ["avantium-ambiance-card", "Ambiances", "Naturel, Blanc, ambiances récentes et « Autres ». En compact : une bulle."],
+      ...(r.engine?.covers ? [["avantium-covers-card", "Volets", "Auto volets, pause manuelle et commandes. En compact : une pilule ↑ ↓."]] : []),
     ];
     const cell = (type, mode) => `<div class="cards-cell">
         <div class="slot-bar"><span>${mode === "compact" ? "Compact" : "Détaillé"}</span><button class="icon-btn mini" data-do="copy-card" data-type="${type}" data-mode="${mode}" title="Copier pour un tableau"><ha-icon icon="mdi:content-copy"></ha-icon></button></div>
@@ -765,23 +766,6 @@ class AvantiumTabRooms extends HTMLElement {
         <div class="cards-label"><b>${label}</b><small>${desc}</small><code>custom:${type}</code></div>
         ${cell(type, "detaille")}${cell(type, "compact")}
       </div>`).join("")}`;
-  }
-
-  _coverTile(e) {
-    return `<div class="ltile" data-live="${esc(e.entity_id)}" data-kind="cover">
-      <div class="ltile-head">
-        <div class="bulb cover-icon"><ha-icon icon="mdi:window-shutter"></ha-icon></div>
-        <div class="ltile-name"><b>${esc(e.name)}</b><span class="muted small"><span class="lstate">—</span></span></div>
-        ${this._infoBtn(e.entity_id)}
-      </div>
-      <label class="mini-label">Position <output class="pos-out"></output></label>
-      <input type="range" class="pos" min="0" max="100" step="1" data-do="position" data-entity="${esc(e.entity_id)}">
-      <div class="cover-btns">
-        <button class="btn small-btn" data-do="cover" data-service="open_cover" data-entity="${esc(e.entity_id)}"><ha-icon icon="mdi:arrow-up"></ha-icon>Ouvrir</button>
-        <button class="btn small-btn" data-do="cover" data-service="stop_cover" data-entity="${esc(e.entity_id)}"><ha-icon icon="mdi:stop"></ha-icon>Stop</button>
-        <button class="btn small-btn" data-do="cover" data-service="close_cover" data-entity="${esc(e.entity_id)}"><ha-icon icon="mdi:arrow-down"></ha-icon>Fermer</button>
-      </div>
-    </div>`;
   }
 
   /** Refresh live values in place, without touching a slider being dragged. */
@@ -951,9 +935,31 @@ class AvantiumTabRooms extends HTMLElement {
           ${this._prefSlider(r, "absence_delay_s", "Délai avant extinction", "Temps sans présence avant d'éteindre.", 0, 3600, 10)}
         </div>
       </div>
+      ${this._coversCard(r)}
       ${this._orderCard(r)}
       ${this._scheduleCard(r)}
       <p class="hint center">Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer.</p>`;
+  }
+
+  // ----- shutters
+  _coversCard(r) {
+    if (!r.engine?.covers) return "";
+    const p = r.prefs;
+    const keys = ["covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min", "covers_close_on_sleep", "covers_wake_open"];
+    return `<div class="card">
+      <div class="kind-head"><ha-icon icon="mdi:window-shutter-auto"></ha-icon><h2>Volets</h2>${this._resetBtn(r, keys)}</div>
+      <p class="subtitle">Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort). Toucher un volet met l'automatisme en pause.</p>
+      ${this._prefToggle(r, "covers_auto", "Volets automatiques", "Sans cela, Avantium ne bouge jamais les volets de la pièce.")}
+      <div class="prefs-grid ${p.covers_auto ? "" : "dim"}">
+        ${this._prefSlider(r, "covers_open_offset_min", "Ouverture", "Décalage par rapport au lever du soleil.", -120, 120, 5)}
+        ${this._prefSlider(r, "covers_close_offset_min", "Fermeture", "Décalage par rapport au coucher du soleil.", -120, 120, 5)}
+        ${this._prefSlider(r, "covers_override_min", "Pause après une commande manuelle", "Ensuite, Avantium reprend la règle du moment.", 5, 1440, 5)}
+      </div>
+      <div class="${p.covers_auto ? "" : "dim"}">
+        ${this._prefToggle(r, "covers_close_on_sleep", "Fermer au Sommeil", "Les volets se ferment quand la pièce passe en Sommeil.")}
+        ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Ouverture en quelques paliers pendant le réveil, seulement si le soleil est levé.") : ""}
+      </div>
+    </div>`;
   }
 
   // ----- ambiance order

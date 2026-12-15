@@ -96,6 +96,13 @@ PREF_DEFAULTS: dict[str, Any] = {
     "schedule_assist": True,
     "schedule_sleep_profile": True,
     "schedule_absence_factor": 3,
+    # Shutters (spec §10).
+    "covers_auto": True,
+    "covers_open_offset_min": 0,
+    "covers_close_offset_min": 0,
+    "covers_override_min": 120,
+    "covers_close_on_sleep": True,
+    "covers_wake_open": True,
 }
 PREF_LIMITS: dict[str, Limit] = {
     "neutral_pct": Limit(10, 90),
@@ -113,6 +120,9 @@ PREF_LIMITS: dict[str, Limit] = {
     "lux_threshold": Limit(0, 10000),
     "white_kelvin": Limit(1500, 6500),
     "schedule_absence_factor": Limit(1, 10),
+    "covers_open_offset_min": Limit(-120, 120),
+    "covers_close_offset_min": Limit(-120, 120),
+    "covers_override_min": Limit(1, 1440),
 }
 
 

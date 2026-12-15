@@ -24,8 +24,8 @@ const V = new URL(import.meta.url).search;
 const { kelvinToHex, kelvinGradient } = await import(`../components/theme.js${V}`);
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights"];
-const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes" };
+const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "covers"];
+const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets" };
 const DEFAULT_ICONS = { room: "mdi:home-lightbulb-outline", power: "mdi:power", ambiance: "mdi:palette-outline", dimmer: "mdi:knob", presence: "mdi:motion-sensor", lights: "mdi:lightbulb-group-outline" };
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
 
@@ -165,7 +165,7 @@ class AvantiumCard extends HTMLElement {
     const r = this._room();
     if (r) {
       const ids = r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id);
-      const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.color_temp_kelvin}|${s.attributes.rgb_color}` : ""; }).join(";");
+      const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.color_temp_kelvin}|${s.attributes.rgb_color}|${s.attributes.current_position}` : ""; }).join(";");
       if (sig !== this._sig) {
         this._sig = sig;
         this._render();
@@ -237,6 +237,9 @@ class AvantiumCard extends HTMLElement {
       case "ambiance": this._close(); this._act({ action: "room_control", ambiance: value }); break;
       case "profile": this._act({ action: "room_control", profile: value }); break;
       case "sleep": this._act({ action: "sleep", on: value === "on" }); break;
+      case "cover": this._act({ action: "cover", service: value, entity_id: entity || undefined }); break;
+      case "resume-covers": this._act({ action: "resume_covers" }); break;
+      case "covers-auto": this._act({ action: "set_prefs", changes: { covers_auto: !r.engine.covers.auto } }); break;
       case "toggle-profile": this._act({ action: "room_control", profile: r.engine.profile === "sommeil" ? "standard" : "sommeil" }); break;
       case "presence": this._act({ action: "set_presence", present: { on: true, off: false, planning: "planning", capteur: null }[value] }); break;
       case "pop": this._open(value); break;
@@ -377,7 +380,8 @@ class AvantiumCard extends HTMLElement {
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
       ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
-      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}`;
+      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}
+      ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true)}` : ""}`;
   }
 
   _compact(r) {
@@ -593,6 +597,57 @@ class AvantiumCard extends HTMLElement {
     }).join("")}<button class="lamp-pill" data-act="pop" data-value="lamps" aria-label="Régler chaque lampe"><ha-icon icon="mdi:tune-variant"></ha-icon></button></div>`;
   }
 
+  // ----- shutters: Auto volets / pause, then one row per shutter
+  _coversState(r) {
+    const c = r.engine.covers;
+    if (!c.auto) return ["", "Automatisme désactivé"];
+    if (c.override_until) return ["amber", `En pause jusqu'à ${hhmm(c.override_until)}`];
+    const next = c.next_event ? `${c.next_event.kind === "open" ? "Ouverture" : "Fermeture"} vers ${hhmm(c.next_event.at)}` : "";
+    return ["green", next || "Automatique"];
+  }
+
+  _coverStatus(st) {
+    if (!st) return "introuvable";
+    const pos = st.attributes.current_position;
+    const word = { open: "Ouvert", closed: "Fermé", opening: "Ouverture…", closing: "Fermeture…", unavailable: "Indisponible" }[st.state] || st.state;
+    return typeof pos === "number" && !["opening", "closing"].includes(st.state) ? (pos === 0 ? "Fermé" : pos === 100 ? "Ouvert" : `Ouvert à ${pos} %`) : word;
+  }
+
+  _coversD(r, inRoom) {
+    const c = r.engine.covers;
+    const [tone, text] = this._coversState(r);
+    const rows = active(r, "cover").map((e) => {
+      const st = this._hass.states[e.entity_id];
+      const pos = st?.attributes.current_position;
+      return `<div class="cover-row ${st?.state === "unavailable" ? "off-line" : ""}">
+        <button class="cover-ico" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0}"><ha-icon icon="mdi:window-shutter${st?.state === "open" || pos > 0 ? "-open" : ""}"></ha-icon></button>
+        <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}</span></div>
+        <div class="cover-btns">
+          <button class="round" data-act="cover" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+          <button class="round" data-act="cover" data-value="stop_cover" data-entity="${esc(e.entity_id)}" aria-label="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
+          <button class="round" data-act="cover" data-value="close_cover" data-entity="${esc(e.entity_id)}" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+        </div></div>`;
+    }).join("");
+    return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
+      <div class="chipbar"><button class="chip ${tone}" data-act="covers-auto" title="${c.auto ? "Désactiver l'automatisme des volets" : "Activer l'automatisme des volets"}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Auto volets</button>
+        <span class="chip static">${esc(text)}</span>
+        ${c.override_until ? `<button class="chip" data-act="resume-covers"><ha-icon icon="mdi:play"></ha-icon>Reprendre</button>` : ""}</div>
+      <div class="covers">${rows}</div>`;
+  }
+
+  _coversC(r) {
+    const c = r.engine.covers;
+    if (!c) return `<div class="msg">Aucun volet dans cette pièce.</div>`;
+    const [tone, text] = this._coversState(r);
+    const pos = c.position;
+    return `<div class="pill">
+      <button class="pill-icon ${tone ? "on" : ""}" data-act="covers-auto" title="Auto volets"><ha-icon icon="mdi:window-shutter-auto"></ha-icon></button>
+      <div class="pill-text"><b>${this._title(r)}</b><span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
+      <button class="pill-btn" data-act="cover" data-value="open_cover" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+      <button class="pill-btn" data-act="cover" data-value="close_cover" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+    </div>`;
+  }
+
   _popLamps(r) {
     const en = r.engine;
     const lamps = active(r, "light").map((e, i) => {
@@ -635,6 +690,7 @@ define("avantium-ambiance-card", "ambiance", "Ambiance", "Naturel, Blanc et les 
 define("avantium-dimmer-card", "dimmer", "Variateur", "Le variateur de la pièce : puissance par lampe et température.");
 define("avantium-presence-card", "presence", "Présence", "Présence, luminosité, et choix manuel ou planning sans capteur.");
 define("avantium-lights-card", "lights", "Lampes", "Les lampes de la pièce, une par une.");
+define("avantium-covers-card", "covers", "Volets", "Auto volets, pause manuelle et commandes de chaque volet.");
 
 /** YAML of a card, for "Copier pour un tableau". */
 export const cardYaml = (type, config) => [`type: custom:${type}`, ...Object.entries(config).map(([k, v]) => (Array.isArray(v) ? `${k}:\n${v.map((x) => `  - ${x}`).join("\n")}` : `${k}: ${v}`))].join("\n");
@@ -724,6 +780,13 @@ const STYLES = `
   .reason-line { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .reason-line ha-icon { --mdc-icon-size: 14px; }
   /* panels */
+  .covers { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .cover-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--av-panel); }
+  .cover-row.off-line { opacity: .5; }
+  .cover-ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, #64b5f6 calc(var(--pos) * .3%), rgba(255,255,255,.06)); }
+  .cover-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .cover-text span { font-size: 12px; color: var(--secondary-text-color); }
+  .cover-btns { display: flex; gap: 6px; }
   .panel { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 22px; background: var(--av-panel); }
   .panel-head { display: flex; align-items: center; gap: 12px; }
   .head-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--secondary-text-color); background: var(--av-soft); transition: all .3s; }

@@ -1,0 +1,243 @@
+"""Shutters of one room: sun events, Sommeil, wake-up and manual override.
+
+Driven by the room engine's clock (the natural light's simulated time when
+there is one), so moving the simulated hour plays sunrise and sunset too.
+Nothing moves at start-up (spec §15): the first tick only takes a reference.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import logging
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.const import SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET
+from homeassistant.core import CALLBACK_TYPE, Event, callback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.sun import get_astral_event_date
+from homeassistant.util import dt as dt_util
+
+from ...core import covers as rules
+from ...core.discovery import Kind, active_equipment
+
+if TYPE_CHECKING:
+    from .engine import RoomEngine
+
+_LOGGER = logging.getLogger(__name__)
+
+OWN_MOVE_GRACE = timedelta(seconds=120)  # state changes after our command are not a hand
+SUPPORT_SET_POSITION = 4  # CoverEntityFeature.SET_POSITION
+
+
+class RoomCovers:
+    def __init__(self, engine: RoomEngine) -> None:
+        self.engine = engine
+        self.hass = engine.hass
+        self._last: datetime | None = None
+        self._own_until = dt_util.utcnow()
+        self._wake_pos = 0
+        self._unsub: CALLBACK_TYPE | None = None
+        self._watched: tuple[str, ...] = ()
+
+    # ---------------------------------------------------------------- inputs
+    def entity_ids(self) -> list[str]:
+        room = self.engine.room()
+        return [eq.entity.entity_id for eq in active_equipment(room, Kind.COVER)] if room else []
+
+    def prefs(self) -> dict[str, Any]:
+        return self.engine.prefs()
+
+    def auto(self) -> bool:
+        return bool(self.prefs()["covers_auto"])
+
+    def override_until(self) -> datetime | None:
+        raw = self.engine.state.get("covers_override")
+        return dt_util.parse_datetime(raw) if raw else None
+
+    def overridden(self, now: datetime) -> bool:
+        until = self.override_until()
+        return until is not None and now < until
+
+    def moments(self, now: datetime) -> list[tuple[datetime, str]]:
+        prefs = self.prefs()
+        sun = []
+        for day in (-1, 0, 1):
+            date = (now + timedelta(days=day)).date()
+            rise = get_astral_event_date(self.hass, SUN_EVENT_SUNRISE, date)
+            sset = get_astral_event_date(self.hass, SUN_EVENT_SUNSET, date)
+            if rise and sset:
+                sun.append((rise, sset))
+        return rules.events(sun, prefs["covers_open_offset_min"], prefs["covers_close_offset_min"])
+
+    def position(self) -> int | None:
+        """Average position, only when every shutter reports one (spec §10)."""
+        values = []
+        for entity_id in self.entity_ids():
+            state = self.hass.states.get(entity_id)
+            pos = state.attributes.get("current_position") if state else None
+            if not isinstance(pos, (int, float)):
+                return None
+            values.append(pos)
+        return round(sum(values) / len(values)) if values else None
+
+    def status(self) -> str:
+        states = {s.state for e in self.entity_ids() if (s := self.hass.states.get(e))}
+        if not states:
+            return "inconnu"
+        return states.pop() if len(states) == 1 else "mixte"
+
+    # ------------------------------------------------------------- watching
+    @callback
+    def async_watch(self) -> None:
+        ids = tuple(sorted(self.entity_ids()))
+        if ids == self._watched and (self._unsub or not ids):
+            return
+        if self._unsub:
+            self._unsub()
+            self._unsub = None
+        self._watched = ids
+        if ids:
+            self._unsub = async_track_state_change_event(self.hass, ids, self._async_changed)
+
+    @callback
+    def async_stop(self) -> None:
+        if self._unsub:
+            self._unsub()
+        self._unsub = None
+
+    @callback
+    def _async_changed(self, event: Event) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if old is None or new is None or new.state in ("unavailable", "unknown"):
+            return
+        moved = old.state != new.state or old.attributes.get("current_position") != new.attributes.get("current_position")
+        if moved and dt_util.utcnow() > self._own_until:
+            self.set_override("Volet bougé à la main")
+        else:
+            self.engine.notify_covers()
+
+    # -------------------------------------------------------------- actions
+    def set_override(self, why: str) -> None:
+        until = self.engine.clock_now() + timedelta(minutes=self.prefs()["covers_override_min"])
+        self.engine.state["covers_override"] = until.isoformat()
+        self.engine.log("covers", f"{why} : automatisme des volets en pause jusqu'à {until:%H:%M}")
+        self.engine.save_and_notify()
+
+    async def async_resume(self) -> None:
+        """« Reprendre Auto »: apply the current rule, never replay old events."""
+        self.engine.state["covers_override"] = None
+        self.engine.log("covers", "Volets : reprise de l'automatisme")
+        await self._apply_desired(self.engine.clock_now(), "reprise")
+        self.engine.save_and_notify()
+
+    async def async_manual(self, service: str, position: int | None = None, entity_id: str | None = None) -> None:
+        """A command from the panel or a card: executed, then automation pauses."""
+        ids = self.entity_ids()
+        if entity_id is not None:
+            if entity_id not in ids:
+                raise ValueError("Ce volet n'appartient pas à la pièce")
+            ids = [entity_id]
+        data: dict[str, Any] = {}
+        if service == "set_cover_position":
+            if position is None or not 0 <= position <= 100:
+                raise ValueError("Position entre 0 et 100")
+            data["position"] = int(position)
+        elif service not in ("open_cover", "close_cover", "stop_cover"):
+            raise ValueError(f"Commande de volet inconnue : {service}")
+        await self._call(service, data, ids, own=False)
+        self.set_override("Commande manuelle")
+
+    async def async_on_sleep(self) -> None:
+        now = self.engine.clock_now()
+        if self.entity_ids() and self.auto() and not self.overridden(now) and self.prefs()["covers_close_on_sleep"]:
+            self.engine.log("covers", "Sommeil : fermeture des volets")
+            await self._call("close_cover")
+
+    async def async_wake(self, progress: float, end: bool = False) -> None:
+        """Wake-up: open in steps, only after sunrise (spec §9.2, W01–W06)."""
+        now = self.engine.clock_now()
+        if not self.entity_ids() or not self.auto() or not self.prefs()["covers_wake_open"] or self.overridden(now):
+            return
+        if not rules.daylight(now, self.moments(now)):
+            return
+        target = 100 if end else rules.wake_position(progress)
+        if target <= self._wake_pos:
+            return
+        self._wake_pos = target
+        self.engine.log("covers", f"Réveil : volets à {target} %")
+        await self._move_to(target)
+
+    def wake_reset(self) -> None:
+        self._wake_pos = 0
+
+    async def async_tick(self) -> None:
+        """Called on each clock tick of the engine (real minute or simulation)."""
+        now = self.engine.clock_now()
+        previous, self._last = self._last, now
+        if not self.entity_ids() or previous is None:
+            return
+        if now < previous or now - previous > timedelta(days=2):
+            return  # simulated clock moved back, or a long gap: no replay
+        until = self.override_until()
+        if until is not None:
+            if now < until:
+                return
+            self.engine.state["covers_override"] = None
+            self.engine.log("covers", "Fin de la pause des volets : application de la règle actuelle")
+            await self._apply_desired(now, "fin de pause")
+            self.engine.save_and_notify()
+            return
+        if not self.auto():
+            return
+        event = rules.crossed(previous, now, self.moments(now))
+        if event == rules.CLOSE:
+            self.engine.log("covers", "Coucher du soleil : fermeture des volets")
+            await self._call("close_cover")
+        elif event == rules.OPEN:
+            if self.engine.state["asleep"] or self.engine.transition:
+                self.engine.log("covers", "Lever du soleil : la pièce dort, volets laissés fermés")
+            else:
+                self.engine.log("covers", "Lever du soleil : ouverture des volets")
+                await self._call("open_cover")
+
+    async def _apply_desired(self, now: datetime, why: str) -> None:
+        if not self.auto() or not self.entity_ids():
+            return
+        want = rules.desired(now, self.moments(now), bool(self.engine.state["asleep"]))
+        await self._call("open_cover" if want == rules.OPEN else "close_cover")
+
+    # ------------------------------------------------------------- commands
+    async def _move_to(self, position: int) -> None:
+        for entity_id in self.entity_ids():
+            state = self.hass.states.get(entity_id)
+            features = int(state.attributes.get("supported_features", 0)) if state else 0
+            if features & SUPPORT_SET_POSITION:
+                await self._call("set_cover_position", {"position": position}, [entity_id])
+            elif not state or state.state not in ("open", "opening"):
+                # No position: a single plain opening (spec §10).
+                await self._call("open_cover", {}, [entity_id])
+
+    async def _call(self, service: str, data: dict[str, Any] | None = None, ids: list[str] | None = None, own: bool = True) -> None:
+        ids = ids or self.entity_ids()
+        if not ids:
+            return
+        if own:
+            self._own_until = dt_util.utcnow() + OWN_MOVE_GRACE
+        else:
+            self._own_until = dt_util.utcnow()  # a manual command is a hand, not ours
+        await self.engine.call_service("cover", service, {"entity_id": ids, **(data or {})})
+
+    def snapshot(self) -> dict[str, Any]:
+        now = self.engine.clock_now()
+        until = self.override_until()
+        moments = self.moments(now) if self.entity_ids() else []
+        upcoming = next(((when, kind) for when, kind in moments if when > now), None)
+        return {
+            "entities": self.entity_ids(),
+            "auto": self.auto(),
+            "override_until": until.isoformat() if until and now < until else None,
+            "position": self.position(),
+            "status": self.status(),
+            "next_event": {"at": dt_util.as_local(upcoming[0]).isoformat(), "kind": upcoming[1]} if upcoming else None,
+            "control": "desactive" if not self.auto() else "pause" if until and now < until else "auto",
+        }

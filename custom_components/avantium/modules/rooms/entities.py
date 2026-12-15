@@ -211,10 +211,45 @@ class WakeupSwitch(_RoomEntity, SwitchEntity):
         self.module.set_prefs(self.engine.area_id, {"wakeup_enabled": on})
 
 
-def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entity]]:
-    switches: list[Entity] = [AutoSwitch(module, engine, room)]
+class CoversAutoSwitch(_RoomEntity, SwitchEntity):
+    """Automatic shutters allowed (rooms with shutters, spec §12)."""
+
+    _attr_icon = "mdi:window-shutter-auto"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SWITCH, "piece_volets_auto", "volets_auto")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.engine.prefs()["covers_auto"])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        snap = self.engine.covers.snapshot()
+        return {"controle": snap["control"], "pause_jusqu_a": snap["override_until"], "prochain": snap["next_event"]}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._run(self._set(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._run(self._set(False))
+
+    async def _set(self, on: bool) -> None:
+        self.module.set_prefs(self.engine.area_id, {"covers_auto": on})
+
+
+def optional_switches(module, engine, room: Room) -> list[Entity]:
+    """Switches that exist only when the room has the matching feature."""
+    out: list[Entity] = []
     if room.bedroom:
-        switches += [SleepSwitch(module, engine, room), WakeupSwitch(module, engine, room)]
+        out += [SleepSwitch(module, engine, room), WakeupSwitch(module, engine, room)]
+    if engine.covers.entity_ids():
+        out.append(CoversAutoSwitch(module, engine, room))
+    return out
+
+
+def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entity]]:
+    switches: list[Entity] = [AutoSwitch(module, engine, room), *optional_switches(module, engine, room)]
     return {
         Platform.LIGHT: [RoomLight(module, engine, room)],
         Platform.SELECT: [AmbianceSelect(module, engine, room)],

@@ -270,6 +270,16 @@ show: [power, dimmer]  # room-card détaillée : blocs affichés
 - Éditeur visuel (`avantium-card-editor`) : pièce, mode, nom, icône, blocs.
 - Les actions sont celles du panneau, donc permises aux non-admins.
 
+## Volets
+
+Règles pures dans `core/covers.py` (événements lever/coucher avec décalages, `crossed`, `desired`, paliers du réveil), pilotage par pièce dans `modules/rooms/covers.py` (`RoomCovers`, attaché au moteur de la pièce, sur l'horloge d'Avantium donc simulable).
+
+- Coucher du soleil + décalage : fermeture, quelle que soit la présence. Lever + décalage : ouverture, sauf si la pièce dort (elle attend le réveil).
+- Sommeil : fermeture (réglable). Réveil : ouverture en 4 paliers (25/50/75/100 %) seulement si le soleil est levé ; volet sans position : une ouverture simple.
+- Main sur un volet (commande du panneau, d'une carte, ou mouvement non commandé par Avantium) : pause de `covers_override_min` (120 min). À la fin, ou sur « Reprendre », la règle du moment s'applique ; les événements passés ne sont jamais rejoués. Rien ne bouge au démarrage.
+- Entité `switch.<pièce>_volets_auto` (si la pièce a des volets), carte `custom:avantium-covers-card`, bloc Volets dans la carte de pièce et dans les Préférences. Actions : `cover` (`service`, `entity_id`, `position`), `resume_covers`.
+- Pas de capteur de fenêtre ou d'obstacle géré pour l'instant (spec §10) : à ajouter avec un rôle dédié.
+
 ## Diagnostic
 
 Onglet admin, module `modules/diagnostic` (aucun réglage, aucune entité). Il lit `RoomEngine.diagnostic()` de chaque pièce gérée et le panneau l'interroge toutes les 2 s :
