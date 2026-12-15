@@ -32,7 +32,7 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.util import dt as dt_util
 
 from ...core.discovery import Kind, Room, active_equipment
-from ...core.room_light import Profile, auto_power
+from ...core.room_light import Profile, normal_order, source_power
 from ...core.themes import family, model_rule, plan, waiting_color
 from ...core.transitions import LampPoint
 
@@ -249,7 +249,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                 await self.async_turn_off(source)
                 return
             self.module.remember_level(self.area_id, self.profile(), level)
-            self.state.pop("auto_level", None)
+            self._clear_auto()
         self.state["on"] = True
         self.state["suspended"] = False
         if source == "auto":
@@ -260,15 +260,68 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             if self.state["profile"] == str(Profile.SLEEP):
                 self.reason += " · profil Sommeil (heures de sommeil)"
             elif level is None:
-                now = self.module.clock()
-                lux = self.lux()
-                power, source = auto_power(self.prefs(), now.hour * 60 + now.minute, lux)
-                if power is None:
-                    self.state.pop("auto_level", None)
-                else:
-                    self.state["auto_level"] = power
-                    how = f"{lux:.0f} lx" if source == "lux" else f"à {now:%H:%M}"
-                    self.reason += f" · {power} % ({how})"
+                self._clear_auto()
+                power = self._auto_power(first=True)
+                if power is not None:
+                    self.reason += f" · {power} % ({self._auto_how()})"
+        await self.async_apply()
+        self._changed()
+
+    # ------------------------------------------------------- automatic power
+    def _clear_auto(self) -> None:
+        for key in ("auto_level", "auto_source", "auto_lux_part", "auto_lux"):
+            self.state.pop(key, None)
+
+    def _auto_power(self, *, first: bool = False) -> int | None:
+        """Power from the first source that answers (switch-on), or from the
+        source kept since then (adjustment). Stores it as the room level."""
+        now = self.module.clock()
+        minute = now.hour * 60 + now.minute + now.second / 60
+        lux = self.lux()
+        prefs = self.prefs()
+        if first:
+            sources = normal_order(prefs.get("auto_power_order"))
+        else:
+            sources = [self.state.get("auto_source")]
+        for source in sources:
+            if source is None:
+                return None
+            power, part = source_power(prefs, source, minute, lux, None if first else self.state.get("auto_lux_part"))
+            if source == "last":
+                return None
+            if power is None:
+                continue
+            self.state["auto_level"] = power
+            self.state["auto_source"] = source
+            if part is not None:
+                self.state["auto_lux_part"] = round(part, 1)
+                self.state["auto_lux"] = round(lux)
+            return power
+        return None
+
+    def _auto_how(self) -> str:
+        source = self.state.get("auto_source")
+        lux = self.state.get("auto_lux")
+        if source == "lux":
+            return f"{lux} lx"
+        if source == "both":
+            return f"heure × {self.state.get('auto_lux_part', 0):.0f} % à {lux} lx"
+        return f"à {self.module.clock():%H:%M}"
+
+    async def async_follow_auto_power(self) -> None:
+        """Adjust the power chosen at the automatic switch-on while the room
+        stays lit, when the room asks for it (until the dimmer is touched)."""
+        if not (self.state["on"] and self.state.get("auto_level") is not None and self.state.get("auto_source")):
+            return
+        if self.transition or self.profile() is not Profile.STANDARD or not self.prefs().get("auto_power_follow"):
+            return
+        before = self.state["auto_level"]
+        power = self._auto_power()
+        if power is None or abs(power - before) < 2:
+            if power is not None and power != before:
+                self.state["auto_level"] = before
+            return
+        self.reason = f"Puissance ajustée : {power} % ({self._auto_how()})"
         await self.async_apply()
         self._changed()
 
@@ -280,7 +333,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._stop_animation()
         was_on = self.state["on"]
         self.state["on"] = False
-        self.state.pop("auto_level", None)
+        self._clear_auto()
         if source == "user" and self.state["control"] == "auto" and self.presence():
             self.state["suspended"] = True
             self.reason = "Éteint à la main : se rallumera après une absence"

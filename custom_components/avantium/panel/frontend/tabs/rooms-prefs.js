@@ -1,6 +1,6 @@
 /** Préférences of a room (and house defaults): blocks, automatic switch-on, shutters, ambiance order, schedule, lamp distribution. Methods mixed into AvantiumTabRooms. */
 const V = new URL(import.meta.url).search;
-const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
+const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
 export class PrefsMethods {
   /** One preference, for the house defaults or the room being shown. */
@@ -18,24 +18,39 @@ export class PrefsMethods {
     </div>`;
   }
 
-  /** Automatic switch-on: lux threshold, priorities and the two power curves. */
+  /** Automatic switch-on: lux threshold, priorities, follow-up and the power curves in use. */
   _autoPowerCard(r) {
     const p = r.prefs;
-    const names = { last: ["mdi:history", "Dernière valeur", "Le dernier niveau réglé au variateur. Toujours disponible : ce qui suit est ignoré."],
-      time: ["mdi:clock-outline", "Selon l'heure", "La courbe heure → puissance ci-dessous."],
-      lux: ["mdi:brightness-6", "Selon la luminosité", "La courbe lx → puissance, si la pièce a un capteur de luminosité."] };
-    const order = p.auto_power_order || ["last", "time", "lux"];
+    const names = { last: ["mdi:history", "Dernière valeur", "Le dernier niveau réglé au variateur. Toujours disponible : les sources en dessous ne servent jamais."],
+      time: ["mdi:clock-outline", "Selon l'heure", "La courbe « heure → puissance »."],
+      lux: ["mdi:brightness-6", "Selon la luminosité", "La courbe « luminosité → puissance ». Seulement si la pièce a un capteur de luminosité."],
+      both: ["mdi:clock-plus-outline", "Heure × luminosité", "L'heure fixe la puissance maximale, la luminosité dit quelle part en prendre. Il faut un capteur de luminosité."] };
+    const order = autoOrder(p.auto_power_order);
     const lastAt = order.indexOf("last");
+    const used = order.slice(0, lastAt < 0 ? order.length : lastAt);
     const minute = this._data?.clock_minute;
     const lux = r.house ? null : r.engine?.lux;
     const curve = (key, kind, marker, label) => `<avantium-curve-edit data-key="${key}" kind="${kind}" points='${JSON.stringify(p[key])}'
       ${marker != null ? `marker="${marker}" marker-label="${label}"` : ""} ${kind === "lux" ? `threshold="${p.lux_threshold}"` : ""}></avantium-curve-edit>`;
+    const luxAbs = used.includes("lux"), luxShare = used.includes("both");
+    const blocks = {
+      time: `<h3 class="pref-title">Courbe heure → puissance</h3>
+        <div class="hint">${luxShare ? "La puissance selon l'heure. Avec « Heure × luminosité », c'est la puissance maximale à cette heure-là." : "La puissance selon l'heure de la journée."}</div>
+        ${curve("auto_power_time_curve", "time", minute, "Maintenant")}`,
+      lux: `<h3 class="pref-title">Courbe luminosité → ${luxShare && !luxAbs ? "part de la puissance horaire" : "puissance"}</h3>
+        <div class="hint">${luxShare && luxAbs
+          ? "Lue comme une puissance pour « Selon la luminosité », et comme une part de la courbe horaire pour « Heure × luminosité » (100 % = toute la puissance de l'heure)."
+          : luxShare ? "100 % = toute la puissance donnée par l'heure. Plus il fait sombre, plus la part est grande." : "Plus il fait sombre, plus la puissance est forte."}</div>
+        ${curve("auto_power_lux_curve", "lux", lux != null ? Math.round(lux) : null, `${lux != null ? Math.round(lux) : ""} lx`)}`,
+    };
+    const curves = [];
+    for (const k of used) for (const c of k === "both" ? ["time", "lux"] : [k]) if (!curves.includes(c)) curves.push(c);
     return `<div class="card wide ${this._inherited(r, "allumage") ? "inherited" : ""}">
-      ${this._blockHead(r, "allumage", "mdi:lightbulb-auto", "Allumage automatique", ["lux_threshold", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"])}
+      ${this._blockHead(r, "allumage", "mdi:lightbulb-auto", "Allumage automatique", ["lux_threshold", "auto_power_follow", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"])}
       <p class="subtitle">Quand une présence allume la pièce (profil Standard). Toucher au variateur reste prioritaire jusqu'à l'extinction.</p>
       ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "Au-dessus, il fait assez clair : la présence n'allume pas.", 0, 1000, 5)}
-      <h3 class="pref-title">Puissance : par ordre de priorité</h3>
-      <div class="hint">La première source disponible décide.</div>
+      <h3 class="pref-title">Puissance à l'allumage : par ordre de priorité</h3>
+      <div class="hint">La première source disponible décide. Celles qui ne peuvent jamais servir sont grisées.</div>
       <div class="order-list prio">${order.map((k, i) => `
         <div class="order-row ${lastAt >= 0 && i > lastAt ? "unused" : ""}">
           <span class="prio-n">${i + 1}</span>
@@ -44,11 +59,11 @@ export class PrefsMethods {
           <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
           <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
         </div>`).join("")}</div>
-      <h3 class="pref-title">Selon l'heure</h3>
-      ${curve("auto_power_time_curve", "time", minute, "Maintenant")}
-      <h3 class="pref-title">Selon la luminosité</h3>
-      ${curve("auto_power_lux_curve", "lux", lux != null ? Math.round(lux) : null, `${lux != null ? Math.round(lux) : ""} lx`)}
-      <div class="hint">Glissez un point pour le déplacer, cliquez sur la courbe pour en ajouter un, double-cliquez sur un point pour le retirer. Le point bleu montre la valeur actuelle${r.house ? " (heure)" : ""}.</div>
+      ${used.length ? this._prefToggle(r, "auto_power_follow", "Ajuster pendant l'allumage",
+        "Tant que la pièce reste allumée, la puissance suit l'heure en douceur. Avec la luminosité, elle peut seulement monter quand la pièce s'assombrit : le capteur voit aussi la lampe, donc la lumière ne baisse jamais à cause d'elle-même. S'arrête dès qu'on touche au variateur, jusqu'à l'extinction.") : ""}
+      ${curves.map((c) => blocks[c]).join("")}
+      ${curves.length ? `<div class="hint">Glissez un point pour le déplacer, cliquez sur la courbe pour en ajouter un, double-cliquez sur un point pour le retirer. Le point bleu montre la valeur actuelle${r.house ? " (heure)" : ""}.</div>`
+        : `<div class="hint">« Dernière valeur » est en premier : aucune courbe n'est utilisée.</div>`}
     </div>`;
   }
 

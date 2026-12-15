@@ -10,7 +10,7 @@
  */
 const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
-const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
+const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
@@ -237,7 +237,7 @@ class AvantiumTabRooms extends HTMLElement {
         break;
       case "prio-move": {
         const r = this._house ? this._houseRoom() : this._room(this._view.area);
-        const order = [...(r?.prefs?.auto_power_order || ["last", "time", "lux"])];
+        const order = autoOrder(r?.prefs?.auto_power_order);
         const i = order.indexOf(el.dataset.k), j = i + Number(el.dataset.dir);
         if (i < 0 || j < 0 || j >= order.length) break;
         [order[i], order[j]] = [order[j], order[i]];

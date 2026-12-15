@@ -150,6 +150,7 @@ class SleepWake:
     async def async_clock(self, step_s: float = 2) -> None:
         """Advance shutters, bedtime and wake-up to Avantium's clock (real or simulated)."""
         await self.covers.async_tick()
+        await self.async_follow_auto_power()
         now = self._now()
         prefs = self.prefs()
         exit_at = self.state.get("wake_exit_at")

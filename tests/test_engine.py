@@ -429,13 +429,68 @@ def test_auto_power_calculation() -> None:
     assert curve_value([[600, 80], [1320, 40]], 0, wrap=1440) == 40 + 40 * 120 / 720
     prefs = validate_prefs(prefs, {"auto_power_order": ["time", "last", "lux"]})
     assert auto_power(prefs, None, 10) == (None, "last")
-    for bad in ({"auto_power_order": ["lux", "time"]}, {"auto_power_lux_curve": [[0, 50]]},
+    assert validate_prefs(prefs, {"auto_power_order": ["lux", "time"]})["auto_power_order"] == ["lux", "time", "last", "both"]
+    for bad in ({"auto_power_order": ["lux", "lux"]}, {"auto_power_order": ["soleil"]}, {"auto_power_lux_curve": [[0, 50]]},
                 {"auto_power_time_curve": [[0, 50], [0, 60]]}, {"auto_power_lux_curve": [[0, 0], [10, 50]]}):
         try:
             validate_prefs(prefs, bad)
             raise AssertionError(f"accepted {bad}")
         except ValueError:
             pass
+
+
+def test_auto_power_hour_times_brightness() -> None:
+    from custom_components.avantium.core.room_light import PREF_DEFAULTS, auto_power, source_power, validate_prefs
+
+    prefs = validate_prefs(dict(PREF_DEFAULTS), {"auto_power_order": ["both", "time", "last", "lux"],
+                                                 "auto_power_time_curve": [[0, 60], [1439, 60]],
+                                                 "auto_power_lux_curve": [[0, 100], [200, 0 + 20]]})
+    assert auto_power(prefs, 1260, 100) == (36, "both")  # 60 % × 60 %
+    assert auto_power(prefs, 1260, None) == (60, "time")  # no lux reading: next priority
+    # The brightness share only rises, by 5 points or more.
+    assert source_power(prefs, "both", 1260, 150, 60) == (36, 60)  # brighter: kept
+    assert source_power(prefs, "both", 1260, 90, 60) == (36, 60)  # +4 points: kept
+    assert source_power(prefs, "both", 1260, 50, 60) == (48, 80)  # darker: rises
+    assert source_power(prefs, "lux", 1260, 0, 60) == (100, 100)
+
+
+async def test_power_follows_while_lit(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    ent = er.async_get(hass).async_get_or_create("sensor", "demo", "prime_lux", suggested_object_id="prime_lux",
+                                                 original_device_class="illuminance")
+    er.async_get(hass).async_update_entity(ent.entity_id, area_id=prime.id)
+    hass.states.async_set(ent.entity_id, "40", {"device_class": "illuminance"})
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ent.entity_id, "role": "illuminance"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={
+        "auto_power_order": ["lux", "time", "last", "both"], "auto_power_lux_curve": [[0, 100], [200, 20]],
+        "absence_delay_s": 0, "auto_power_follow": True})
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    bright = lambda: hass.states.get("light.prime_eclairage").attributes["brightness"]  # noqa: E731
+    assert bright() == round(84 * 255 / 100)  # 40 lx → 84 %
+
+    async def minute_later() -> None:
+        freezer.tick(60)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    hass.states.async_set(ent.entity_id, "150")  # the lamp lights the sensor: no going down
+    await minute_later()
+    assert bright() == round(84 * 255 / 100)
+    hass.states.async_set(ent.entity_id, "0")  # night falls: up
+    await minute_later()
+    assert bright() == 255
+    # The dimmer stops the adjustment until the room goes off.
+    client = await hass_ws_client(hass)  # fresh socket after moving the clock
+    await _ws(client, action="dimmer", area_id=prime.id, level=50)
+    await hass.async_block_till_done()
+    await minute_later()
+    assert bright() == round(50 * 255 / 100)
 
 
 async def test_presence_switch_on_uses_auto_power(hass: HomeAssistant, house, entry, hass_ws_client) -> None:

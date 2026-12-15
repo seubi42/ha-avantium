@@ -334,7 +334,8 @@ class RoomsModule(AvantiumModule):
 
     def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
         self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done",
-                                                     "covers_override", "t_kind", "t_end", "wake_exit_at", "auto_level") if k in state}
+                                                     "covers_override", "t_kind", "t_end", "wake_exit_at", "auto_level",
+                                                     "auto_source", "auto_lux_part", "auto_lux") if k in state}
         self._save()
 
     def notify(self) -> None:

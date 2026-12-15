@@ -99,4 +99,8 @@ const formatPref = (key, v) => {
   return `${v} %`;
 };
 
-export { copyText, V, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref };
+/** Saved priority order completed with the sources added since (at the end). */
+const AUTO_SOURCES = ["last", "time", "lux", "both"];
+const autoOrder = (order) => { const known = (order || []).filter((k) => AUTO_SOURCES.includes(k)); return [...known, ...AUTO_SOURCES.filter((k) => !known.includes(k))]; };
+
+export { autoOrder, copyText, V, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref };

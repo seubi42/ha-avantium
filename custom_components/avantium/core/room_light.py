@@ -93,7 +93,9 @@ PREF_DEFAULTS: dict[str, Any] = {
     "absence_delay_s": 120,
     # Power when presence turns the room on (Standard profile): sources tried
     # in this order, then two curves of [x, %] points.
-    "auto_power_order": ["last", "time", "lux"],
+    "auto_power_order": ["last", "time", "lux", "both"],
+    # Keep adjusting the power while the room stays lit (hour freely, brightness only upwards).
+    "auto_power_follow": False,
     "auto_power_time_curve": [[0, 30], [420, 50], [600, 80], [1080, 80], [1320, 40]],
     "auto_power_lux_curve": [[0, 100], [50, 70], [200, 25], [500, 10]],
     "lux_threshold": 50,
@@ -124,7 +126,7 @@ PREF_GROUPS: dict[str, tuple[str, ...]] = {
     "sommeil": ("sleep_ceiling", "sleep_kelvin", "sleep_duration_min"),
     "reveil": ("wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"),
     "presence": ("presence_delay_s", "absence_delay_s"),
-    "allumage": ("lux_threshold", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"),
+    "allumage": ("lux_threshold", "auto_power_follow", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"),
     "volets": (
         "covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min",
         "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min",
@@ -161,7 +163,10 @@ PREF_LIMITS: dict[str, Limit] = {
 }
 
 
-AUTO_POWER_SOURCES = ("last", "time", "lux")
+AUTO_POWER_SOURCES = ("last", "time", "lux", "both")
+# The brightness share only rises during a lit period, by at least this many points
+# (the sensor also sees the lamps: going down would make the light oscillate).
+LUX_RISE_MARGIN = 5
 # Curve keys → highest x: minutes of the day, or lux.
 CURVES: dict[str, int] = {"auto_power_time_curve": 1440, "auto_power_lux_curve": 1000}
 CURVE_POINTS = (2, 12)
@@ -203,16 +208,45 @@ def auto_power(prefs: dict[str, Any], minute: float | None, lux: float | None) -
     """Power for an automatic switch-on and the source used.
 
     Sources are tried in ``auto_power_order``: ``lux`` needs a reading,
-    ``time`` the clock, ``last`` always answers (None = keep the dimmer value).
+    ``time`` the clock, ``both`` both of them (hour × share given by the
+    brightness), ``last`` always answers (None = keep the dimmer value).
     """
-    for source in prefs.get("auto_power_order") or AUTO_POWER_SOURCES:
-        if source == "last":
-            return None, "last"
-        if source == "lux" and lux is not None:
-            return round(curve_value(prefs["auto_power_lux_curve"], lux)), "lux"
-        if source == "time" and minute is not None:
-            return round(curve_value(prefs["auto_power_time_curve"], minute % 1440, wrap=1440)), "time"
+    for source in normal_order(prefs.get("auto_power_order")):
+        power, _part = source_power(prefs, source, minute, lux, None)
+        if source == "last" or power is not None:
+            return power, source
     return None, "last"
+
+
+def normal_order(order: Any) -> list[str]:
+    """Saved order completed with the sources added since (at the end)."""
+    known = [s for s in (order or []) if s in AUTO_POWER_SOURCES]
+    return known + [s for s in AUTO_POWER_SOURCES if s not in known]
+
+
+def source_power(
+    prefs: dict[str, Any], source: str, minute: float | None, lux: float | None, lux_part: float | None
+) -> tuple[int | None, float | None]:
+    """Power given by one source and the brightness share it used.
+
+    ``lux_part`` is the share already reached during this lit period: the
+    new share only replaces it when higher by ``LUX_RISE_MARGIN`` or more.
+    """
+    if source == "last":
+        return None, None
+    if source == "time":
+        if minute is None:
+            return None, None
+        return round(curve_value(prefs["auto_power_time_curve"], minute % 1440, wrap=1440)), None
+    if lux is None or (source == "both" and minute is None):
+        return None, None
+    part = curve_value(prefs["auto_power_lux_curve"], lux)
+    if lux_part is not None and part < lux_part + LUX_RISE_MARGIN:
+        part = lux_part
+    if source == "lux":
+        return round(part), part
+    hour = curve_value(prefs["auto_power_time_curve"], minute % 1440, wrap=1440)
+    return max(1, round(hour * part / 100)), part
 
 
 def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -226,9 +260,9 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
             if not isinstance(value, bool):
                 raise ValueError(f"{key} doit être vrai ou faux")
         elif key == "auto_power_order":
-            if not isinstance(value, list) or sorted(value) != sorted(AUTO_POWER_SOURCES):
+            if not isinstance(value, list) or len(set(value)) != len(value) or not set(value) <= set(AUTO_POWER_SOURCES):
                 raise ValueError("Ordre des priorités invalide")
-            value = list(value)
+            value = normal_order(value)
         elif key in CURVES:
             value = validate_curve(value, CURVES[key])
         elif key == "wakeup_time":
