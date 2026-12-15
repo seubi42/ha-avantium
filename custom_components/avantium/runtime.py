@@ -11,12 +11,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .module import AvantiumModule
 from .modules.diagnostic import DiagnosticModule
 from .modules.natural_light import NaturalLightModule
+from .modules.plan import PlanModule
 from .modules.rooms import RoomsModule
 from .modules.themes import ThemesModule
 from .storage import AvantiumStore
 
 # Registered feature modules, in panel tab order.
-MODULE_TYPES: tuple[type[AvantiumModule], ...] = (NaturalLightModule, RoomsModule, ThemesModule, DiagnosticModule)
+MODULE_TYPES: tuple[type[AvantiumModule], ...] = (NaturalLightModule, RoomsModule, ThemesModule, DiagnosticModule, PlanModule)
 
 
 class AvantiumRuntime:

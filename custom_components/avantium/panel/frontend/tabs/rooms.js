@@ -94,6 +94,13 @@ class AvantiumTabRooms extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._view = { name: "list" };
+    // Deep link from the plan card: /avantium?room=<area_id> opens that room.
+    const linked = new URLSearchParams(location.search).get("room");
+    if (linked) {
+      this._view = { name: "room", area: linked };
+      this._roomTab = "pilotage";
+      history.replaceState(history.state, "", location.pathname);
+    }
     this._data = null;
     this._busy = false;
     this._choices = {}; // assistant: entity_id -> {role, include}

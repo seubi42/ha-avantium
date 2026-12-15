@@ -1,0 +1,79 @@
+# Plan Avantium de la maison (converti une fois depuis Easy Floorplan, 15/12/2026).
+# Panneau Avantium > Plan > Importer : coller ce texte, puis Enregistrer.
+width: 1000
+height: 1000
+grid: 20
+walls:
+  - {id: w1, x1: 340, y1: 40, x2: 960, y2: 40}
+  - {id: w2, x1: 340, y1: 180, x2: 340, y2: 40}
+  - {id: w3, x1: 440, y1: 180, x2: 340, y2: 180}
+  - {id: w4, x1: 440, y1: 320, x2: 440, y2: 180}
+  - {id: w5, x1: 60, y1: 320, x2: 440, y2: 320}
+  - {id: w6, x1: 500, y1: 720, x2: 960, y2: 720}
+  - {id: w7, x1: 500, y1: 920, x2: 500, y2: 720}
+  - {id: w8, x1: 60, y1: 320, x2: 60, y2: 920}
+  - {id: w9, x1: 500, y1: 920, x2: 60, y2: 920}
+  - {id: w10, x1: 580, y1: 240, x2: 960, y2: 240}
+  - {id: w11, x1: 960, y1: 40, x2: 960, y2: 240}
+  - {id: w12, x1: 580, y1: 420, x2: 960, y2: 420}
+  - {id: w13, x1: 960, y1: 720, x2: 960, y2: 420}
+  - {id: w14, x1: 580, y1: 240, x2: 580, y2: 420}
+  - {id: w15, x1: 500, y1: 320, x2: 440, y2: 320}
+  - {id: w16, x1: 500, y1: 720, x2: 500, y2: 320}
+  - {id: w17, x1: 380, y1: 500, x2: 500, y2: 500}
+  - {id: w18, x1: 380, y1: 500, x2: 380, y2: 320}
+  - {id: w19, x1: 220, y1: 500, x2: 380, y2: 500}
+  - {id: w20, x1: 220, y1: 560, x2: 220, y2: 320}
+  - {id: w21, x1: 380, y1: 560, x2: 60, y2: 560}
+  - {id: w22, x1: 380, y1: 640, x2: 380, y2: 560}
+  - {id: w23, x1: 60, y1: 640, x2: 500, y2: 640}
+  - {id: w24, x1: 740, y1: 180, x2: 740, y2: 40}
+  - {id: w25, x1: 440, y1: 180, x2: 740, y2: 180}
+  - {id: w26, x1: 540, y1: 180, x2: 540, y2: 40}
+  - {id: w27, x1: 440, y1: 180, x2: 440, y2: 40}
+  - {id: w28, x1: 700, y1: 180, x2: 700, y2: 240}
+  - {id: w29, x1: 280, y1: 560, x2: 280, y2: 640}
+  - {id: w30, x1: 420, y1: 560, x2: 380, y2: 560}
+rooms:
+  - {id: living, area_id: living, points: [[500, 420], [960, 420], [960, 720], [500, 720]]}
+  - {id: lane_c, area_id: lane_c, points: [[500, 320], [580, 320], [580, 420], [500, 420]]}
+  - {id: archive, area_id: archive, points: [[440, 180], [580, 180], [580, 320], [440, 320]]}
+  - {id: lane_n, area_id: lane_n, points: [[580, 180], [700, 180], [700, 240], [580, 240]]}
+  - {id: lab, area_id: lab, points: [[700, 180], [740, 180], [740, 40], [960, 40], [960, 240], [700, 240]]}
+  - {id: nest_room, area_id: nest_room, points: [[540, 40], [740, 40], [740, 180], [540, 180]]}
+  - {id: nest_closet, area_id: nest_closet, points: [[440, 40], [540, 40], [540, 180], [440, 180]]}
+  - {id: nest_h2o, area_id: nest_h2o, points: [[340, 40], [440, 40], [440, 180], [340, 180]]}
+  - {id: h2o, area_id: h2o, points: [[380, 320], [500, 320], [500, 500], [380, 500]]}
+  - {id: echo, area_id: echo, points: [[220, 320], [380, 320], [380, 500], [220, 500]]}
+  - {id: edge, area_id: edge, points: [[60, 320], [220, 320], [220, 560], [60, 560]]}
+  - {id: laundry, area_id: laundry, points: [[60, 560], [280, 560], [280, 640], [60, 640]]}
+  - {id: wc, area_id: wc, points: [[280, 560], [380, 560], [380, 640], [280, 640]]}
+  - {id: hangar51, area_id: hangar51, points: [[60, 640], [500, 640], [500, 920], [60, 920]]}
+  - {id: lane_e, area_id: lane_e, points: [[220, 500], [500, 500], [500, 640], [380, 640], [380, 560], [220, 560]]}
+openings:
+  - {id: d1, type: door, x: 537.2, y: 720, length: 50, angle: 0}
+  - {id: d2, type: door, x: 570.1, y: 180, length: 40, angle: 0}
+  - {id: d3, type: door, x: 540, y: 110, length: 40, angle: -90, flip: true}
+  - {id: d4, type: door, x: 440, y: 112.8, length: 40, angle: -90}
+  - {id: d5, type: door, x: 500, y: 571.1, length: 60, angle: -90}
+  - {id: d6, type: door, x: 436.6, y: 500, length: 40, angle: 0}
+  - {id: d7, type: door, x: 253.9, y: 560, length: 40, angle: 180}
+  - {id: d8, type: door, x: 328.3, y: 560, length: 40, angle: 180, flip: true}
+  - {id: d9, type: door, x: 250, y: 500, length: 40, angle: 0}
+  - {id: d10, type: door, x: 447.2, y: 640, length: 40, angle: 0}
+  - {id: w11, type: window, x: 808.8, y: 420, length: 230, angle: 0}
+  - {id: w12, type: window, x: 821, y: 240, length: 230, angle: 0}
+  - {id: w13, type: window, x: 580, y: 331.6, length: 120, angle: 90}
+  - {id: w14, type: window, x: 760.6, y: 720, length: 160, angle: 0}
+  - {id: w15, type: window, x: 960, y: 598.8, length: 130, angle: -90, entity: cover.bureau_2}
+  - {id: w16, type: window, x: 960, y: 141.7, length: 130, angle: 90}
+  - {id: w17, type: window, x: 834.4, y: 40, length: 150, angle: 0}
+  - {id: w18, type: window, x: 630.2, y: 40, length: 151, angle: 0}
+  - {id: w19, type: window, x: 409.4, y: 180, length: 40, angle: 180}
+  - {id: w20, type: window, x: 408.3, y: 320, length: 40, angle: 0}
+  - {id: w21, type: window, x: 146.4, y: 320, length: 110, angle: 0}
+  - {id: w22, type: window, x: 303.4, y: 320, length: 110, angle: 0}
+  - {id: d23, type: door, x: 276.3, y: 920, length: 400, angle: 180}
+  - {id: d24, type: door, x: 700, y: 210.5, length: 40, angle: 90, flip: true}
+  - {id: w25, type: window, x: 440, y: 254.9, length: 80, angle: -90}
+  - {id: d26, type: door, x: 220, y: 527.2, length: 40, angle: -90}

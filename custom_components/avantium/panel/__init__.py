@@ -46,12 +46,12 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         config={"version": VERSION},
     )
     # Dashboard cards: loaded on every page, nothing to add in Resources.
-    old = hass.data.get(_CARDS_URL)
-    if old:
+    for old in hass.data.get(_CARDS_URL) or []:
         frontend.remove_extra_js_url(hass, old)
-    url = f"{STATIC_URL}/cards/avantium-cards.js?v={token}"
-    frontend.add_extra_js_url(hass, url)
-    hass.data[_CARDS_URL] = url
+    urls = [f"{STATIC_URL}/cards/{name}?v={token}" for name in ("avantium-cards.js", "avantium-plan.js")]
+    for url in urls:
+        frontend.add_extra_js_url(hass, url)
+    hass.data[_CARDS_URL] = urls
 
 
 def _cache_token() -> str:
@@ -63,5 +63,5 @@ def _cache_token() -> str:
 @callback
 def async_unregister_panel(hass: HomeAssistant) -> None:
     frontend.async_remove_panel(hass, PANEL_URL_PATH)
-    if url := hass.data.pop(_CARDS_URL, None):
+    for url in hass.data.pop(_CARDS_URL, None) or []:
         frontend.remove_extra_js_url(hass, url)

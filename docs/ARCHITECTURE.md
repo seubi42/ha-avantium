@@ -282,6 +282,14 @@ Lever et coucher peuvent se faire en crans (`ramp_position`) : `covers_open_step
 - Entité `switch.<pièce>_volets_auto` (si la pièce a des volets), carte `custom:avantium-covers-card`, bloc Volets dans la carte de pièce et dans les Préférences. Actions : `cover` (`service`, `entity_id`, `position`), `resume_covers`.
 - Pas de capteur de fenêtre ou d'obstacle géré pour l'instant (spec §10) : à ajouter avec un rôle dédié.
 
+## Plan
+
+Module `modules/plan` + `core/plan.py` (validation pure). Un seul plan, gardé par Avantium (`.storage`), jamais dans le YAML d'une carte : `width`, `height`, `grid`, `walls` (x1, y1, x2, y2), `rooms` (polygone + `area_id` HA, nom facultatif), `openings` (`window` | `door`, centre, `length`, `angle`, `entity` facultative : volet pour une fenêtre, capteur d'ouverture pour une porte, `flip`). Lecture pour tous (carte), écriture admin : `set_plan`, `import_plan` (texte YAML ou JSON collé).
+
+- Éditeur : `panel/frontend/tabs/plan.js` (onglet Plan, admin) : Sélection, Mur (clics enchaînés), Pièce (rectangle glissé ou coins cliqués), Fenêtre et Porte (clic sur un mur), grille aimantée (Alt : libre), annuler/rétablir, plein écran, importer/exporter.
+- Carte : `panel/frontend/cards/avantium-plan.js` (`custom:avantium-plan-card`, chargée comme les autres cartes). Pièce gérée allumée : dégradé radial de la couleur appliquée, intensité selon le niveau. Fenêtre : verre bleu sur la part ouverte du volet. Porte : ambre si son capteur est ouvert. Témoins seulement ; un appui sur une pièce ouvre la carte pièce en popup et « Ouvrir la pièce » mène à `/avantium?room=<area_id>`.
+- Le plan de la maison de Seb a été converti une fois depuis Easy Floorplan : `specs/plan-maison.yaml` (à coller dans Importer).
+
 ## Diagnostic
 
 Sous-onglet « Diagnostic » de la fiche d'une pièce (mode Configuration, admin), module `modules/diagnostic` (aucun réglage, aucune entité). Il lit `RoomEngine.diagnostic()` de chaque pièce gérée et le panneau l'interroge toutes les 2 s :

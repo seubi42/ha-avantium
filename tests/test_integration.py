@@ -177,7 +177,7 @@ async def test_panel_is_visible_to_every_user(hass: HomeAssistant, entry) -> Non
     from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 
     urls = list(hass.data[DATA_EXTRA_MODULE_URL].urls)
-    assert any("/cards/avantium-cards.js?v=" in u for u in urls)
+    assert any("/cards/avantium-cards.js?v=" in u for u in urls) and any("/cards/avantium-plan.js?v=" in u for u in urls)
 
 
 async def test_websocket_get_update_preview(hass: HomeAssistant, entry, hass_ws_client) -> None:
@@ -221,7 +221,7 @@ async def test_websocket_refuses_non_admin(
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
     await client.send_json({"id": 3, "type": "avantium/info"})
     info = (await client.receive_json())["result"]
-    assert info["is_admin"] is False and info["modules"] == ["rooms"]
+    assert info["is_admin"] is False and info["modules"] == ["rooms", "plan"]
     # Rooms: everyday use allowed, configuration refused
     await client.send_json({"id": 4, "type": "avantium/module/get", "module": "rooms"})
     assert (await client.receive_json())["success"]

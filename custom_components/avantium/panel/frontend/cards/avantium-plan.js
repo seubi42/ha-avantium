@@ -1,0 +1,304 @@
+/**
+ * Avantium house plan.
+ *
+ *   custom:avantium-plan-card   the plan drawn in the panel (Plan tab): rooms
+ *                               light up with their real colour and level,
+ *                               windows show their shutter (open, closed, %),
+ *                               doors their contact. Indicators only: a tap on
+ *                               a room opens its Avantium card in a popup.
+ *
+ * Config: { title, names (true), levels (true) }. The plan itself is kept by
+ * Avantium (plan module), never in the card's YAML.
+ *
+ * `planSvg()` is shared with the panel's editor.
+ */
+const V = new URL(import.meta.url).search;
+const { kelvinToHex } = await import(`../components/theme.js${V}`);
+const { roomStore } = await import(`./avantium-cards.js${V}`);
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const rad = (deg) => (deg * Math.PI) / 180;
+const WALL = 7;
+const COLORS = { wall: "#8b95a5", floor: "#1d2129", floorDim: "#191c23", text: "#8b95a5", open: "#90caf9", closed: "#4a5263", door: "#5c6575", doorOpen: "#ffb74d" };
+
+/** Both ends of an opening (centre, angle, length). */
+export const openingEnds = (o) => {
+  const dx = (Math.cos(rad(o.angle)) * o.length) / 2;
+  const dy = (Math.sin(rad(o.angle)) * o.length) / 2;
+  return [o.x - dx, o.y - dy, o.x + dx, o.y + dy];
+};
+
+const centroid = (pts) => {
+  // Area-weighted centre: the label sits inside L-shaped rooms too.
+  let a = 0, cx = 0, cy = 0;
+  pts.forEach(([x1, y1], i) => {
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    const f = x1 * y2 - x2 * y1;
+    a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f;
+  });
+  if (Math.abs(a) < 1e-6) return pts[0];
+  return [cx / (3 * a), cy / (3 * a)];
+};
+
+/** Colour and strength of a lit room (same rules as the room cards). */
+export const roomGlow = (r, data) => {
+  const en = r?.engine;
+  if (!en?.on) return null;
+  let color = "#ffcc80";
+  if (en.ambiance === "naturel") color = kelvinToHex(en.kelvin || r.reference_k);
+  else if (en.ambiance === "blanc") color = kelvinToHex(r.prefs?.white_kelvin);
+  else color = data?.ambiances?.find((a) => a.id === en.ambiance)?.color || color;
+  return { color, level: Math.max(0, Math.min(100, en.level || 0)) };
+};
+
+/** Shutter opening of a window, 0–100 (null: no shutter or unknown). */
+const coverOpen = (st) => {
+  if (!st || st.state === "unavailable" || st.state === "unknown") return null;
+  const pos = st.attributes.current_position;
+  if (typeof pos === "number") return pos;
+  return st.state === "closed" ? 0 : 100;
+};
+
+/**
+ * SVG of a plan. ctx: { hass, rooms (area_id → room data), data (store data),
+ * names, levels, areaNames, selected, editing }.
+ */
+export const planSvg = (plan, ctx = {}) => {
+  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false } = ctx;
+  const defs = [];
+  const roomEls = plan.rooms.map((room) => {
+    const r = rooms[room.area_id];
+    const glow = !editing && roomGlow(r, data);
+    const pts = room.points.map((p) => p.join(",")).join(" ");
+    const [cx, cy] = centroid(room.points);
+    const label = room.name || areaNames[room.area_id] || r?.name || room.area_id || "Pièce";
+    let fill = r || editing ? COLORS.floor : COLORS.floorDim;
+    let light = "";
+    if (glow) {
+      const id = `g_${room.id.replace(/[^\w-]/g, "")}`;
+      const strength = 0.18 + 0.5 * (glow.level / 100);
+      defs.push(`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${Math.max(...room.points.map(([x, y]) => Math.hypot(x - cx, y - cy)))}" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="${glow.color}" stop-opacity="${strength.toFixed(2)}"/><stop offset="1" stop-color="${glow.color}" stop-opacity="${(strength * 0.35).toFixed(2)}"/></radialGradient>`);
+      light = `<polygon points="${pts}" fill="url(#${id})" pointer-events="none"/>`;
+    }
+    const sel = selected?.kind === "room" && selected.id === room.id;
+    // Label size: fits the room's width (small rooms keep a readable name).
+    const xs = room.points.map(([x]) => x);
+    const roomW = Math.max(...xs) - Math.min(...xs);
+    const size = Math.max(8, Math.min(18, plan.width / 70, (roomW * 0.85) / Math.max(4, label.length * 0.72)));
+    return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
+      <polygon points="${pts}" fill="${fill}" ${sel ? `stroke="#90caf9" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
+      ${names ? `<text x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" fill="${glow ? "#e8eaed" : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      ${levels && glow ? `<text x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" fill="${glow.color}" pointer-events="none">${Math.round(glow.level)} %</text>` : ""}
+    </g>`;
+  });
+  const walls = plan.walls.map((w) => {
+    const sel = selected?.kind === "wall" && selected.id === w.id;
+    return `<line data-wall="${esc(w.id)}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="${sel ? "#90caf9" : COLORS.wall}" stroke-width="${WALL}" stroke-linecap="round"/>`;
+  });
+  const openings = plan.openings.map((o) => {
+    const [x1, y1, x2, y2] = openingEnds(o);
+    const st = o.entity ? hass?.states?.[o.entity] : null;
+    const sel = selected?.kind === "opening" && selected.id === o.id;
+    const cut = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${COLORS.floorDim}" stroke-width="${WALL + 1}"/>`;
+    const hit = `<line data-opening="${esc(o.id)}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? "#90caf966" : "transparent"}" stroke-width="${WALL + 12}"/>`;
+    if (o.type === "window") {
+      const open = o.entity?.startsWith("cover.") ? coverOpen(st) : null;
+      const end = open == null ? 1 : open / 100;
+      const mx = x1 + (x2 - x1) * end, my = y1 + (y2 - y1) * end;
+      const glass = open == null ? "#6f7f99" : COLORS.closed;
+      return `<g class="opening">${cut}
+        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${glass}" stroke-width="${WALL - 2}" stroke-linecap="butt"/>
+        ${open ? `<line x1="${x1}" y1="${y1}" x2="${mx}" y2="${my}" stroke="${COLORS.open}" stroke-width="${WALL - 2}"/>` : ""}
+        ${hit}</g>`;
+    }
+    // Door: a gap and a thin swing; amber when its contact says open.
+    const isOpen = st && st.state === "on";
+    const color = isOpen ? COLORS.doorOpen : COLORS.door;
+    const side = o.flip ? -1 : 1;
+    const nx = -Math.sin(rad(o.angle)) * o.length * side, ny = Math.cos(rad(o.angle)) * o.length * side;
+    const leaf = Math.min(o.length, 120) / o.length; // long doors (garage) keep a short swing
+    const lx = x1 + nx * leaf, ly = y1 + ny * leaf;
+    return `<g class="opening">${cut}
+      ${o.length > 150 ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="2" stroke-dasharray="10 8"/>`
+        : `<line x1="${x1}" y1="${y1}" x2="${lx}" y2="${ly}" stroke="${color}" stroke-width="2"/>
+           <path d="M ${lx} ${ly} A ${o.length} ${o.length} 0 0 ${side > 0 ? 0 : 1} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4"/>`}
+      ${hit}</g>`;
+  });
+  return `<svg class="plan" viewBox="0 0 ${plan.width} ${plan.height}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}</svg>`;
+};
+
+/** Bounding box of the drawing, for a card without empty margins. */
+export const planBox = (plan, pad = 20) => {
+  const xs = [], ys = [];
+  plan.walls.forEach((w) => { xs.push(w.x1, w.x2); ys.push(w.y1, w.y2); });
+  plan.rooms.forEach((r) => r.points.forEach(([x, y]) => { xs.push(x); ys.push(y); }));
+  if (!xs.length) return [0, 0, plan.width, plan.height];
+  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+  return [x0, y0, Math.max(...xs) + pad - x0, Math.max(...ys) + pad - y0];
+};
+
+// ------------------------------------------------------------------ plan store
+window.__avantiumPlan ||= { data: null, at: 0, loading: null, subs: new Set() };
+export const planState = window.__avantiumPlan;
+
+export const loadPlan = async (hass, force = false) => {
+  const s = planState;
+  if (!force && s.data && Date.now() - s.at < 60_000) return s.data;
+  if (s.loading) return s.loading;
+  s.loading = hass.callWS({ type: "avantium/module/get", module: "plan" }).then((d) => {
+    s.data = d;
+    s.at = Date.now();
+    s.subs.forEach((f) => f());
+    return d;
+  }).finally(() => { s.loading = null; });
+  return s.loading;
+};
+
+export const setPlanData = (d) => {
+  planState.data = d;
+  planState.at = Date.now();
+  planState.subs.forEach((f) => f());
+};
+
+// ------------------------------------------------------------------- card
+class AvantiumPlanCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+  }
+
+  setConfig(config) {
+    this._config = { names: true, levels: true, ...config };
+    this._sig = null;
+    this._render();
+  }
+
+  static getStubConfig() {
+    return {};
+  }
+
+  getCardSize() {
+    return 8;
+  }
+
+  getGridOptions() {
+    return { columns: "full", rows: "auto" };
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._store) {
+      this._store = roomStore(hass);
+      this._store.subscribe(() => this._render());
+      planState.subs.add(() => this._render());
+    }
+    this._store.attach(hass);
+    loadPlan(hass).catch((err) => { this._error = err.message; this._render(); });
+    this._render();
+    const pop = this.shadowRoot.querySelector("dialog avantium-room-card");
+    if (pop) pop.hass = hass;
+  }
+
+  /** Re-draw only when something shown changed (hass updates are frequent). */
+  _signature() {
+    const plan = planState.data?.plan;
+    if (!plan) return `none|${this._error || ""}`;
+    const states = this._hass?.states || {};
+    const ents = plan.openings.map((o) => (o.entity ? `${states[o.entity]?.state}:${states[o.entity]?.attributes?.current_position ?? ""}` : "")).join(",");
+    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}`).join(",");
+    return `${planState.at}|${ents}|${rooms}|${JSON.stringify(this._config)}`;
+  }
+
+  _render() {
+    if (!this._config) return;
+    const sig = this._signature();
+    if (sig === this._sig && this.shadowRoot.querySelector("ha-card")) return;
+    this._sig = sig;
+    const d = planState.data;
+    const plan = d?.plan;
+    const rooms = Object.fromEntries((this._store?.data?.rooms || []).filter((r) => r.managed).map((r) => [r.area_id, r]));
+    const areaNames = Object.fromEntries((d?.areas || []).map((a) => [a.area_id, a.name]));
+    let body;
+    if (!plan) body = `<div class="msg">${esc(this._error || "Chargement du plan…")}</div>`;
+    else if (!plan.rooms.length && !plan.walls.length) body = `<div class="msg">Aucun plan pour l'instant. Dessinez-le dans le panneau Avantium, onglet Plan.</div>`;
+    else {
+      const box = planBox(plan);
+      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames })
+        .replace(/viewBox="[^"]*"/, `viewBox="${box.join(" ")}"`);
+    }
+    const dialog = this.shadowRoot.querySelector("dialog");
+    const keep = dialog?.open ? dialog : null;
+    this.shadowRoot.innerHTML = `<style>${STYLES}</style>
+      <ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}<div class="wrap">${body}</div></ha-card>`;
+    if (keep) this.shadowRoot.appendChild(keep);
+  }
+
+  _onClick(ev) {
+    const act = ev.target.closest("[data-act]");
+    if (act) {
+      const dlg = this.shadowRoot.querySelector("dialog");
+      if (act.dataset.act === "close") dlg?.close();
+      if (act.dataset.act === "open-room") {
+        dlg?.close();
+        history.pushState(null, "", `/avantium?room=${encodeURIComponent(act.dataset.area)}`);
+        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      }
+      return;
+    }
+    const g = ev.target.closest("[data-area]");
+    if (!g || !g.dataset.area) return;
+    this._openRoom(g.dataset.area);
+  }
+
+  _openRoom(area) {
+    const r = this._store?.room(area);
+    const name = r?.name || planState.data?.areas?.find((a) => a.area_id === area)?.name || area;
+    this.shadowRoot.querySelector("dialog")?.remove();
+    const dlg = document.createElement("dialog");
+    dlg.innerHTML = `<div class="pop">
+      <div class="pop-head"><b>${esc(name)}</b><span class="grow"></span>
+        <button class="btn" data-act="open-room" data-area="${esc(area)}"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir la pièce</button>
+        <button class="round" data-act="close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="pop-body">${r?.managed ? "" : `<div class="msg">Cette pièce n'est pas gérée par Avantium.</div>`}</div></div>`;
+    if (r?.managed) {
+      const card = document.createElement("avantium-room-card");
+      card.setConfig({ area, mode: "detaille" });
+      card.hass = this._hass;
+      dlg.querySelector(".pop-body").appendChild(card);
+    }
+    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => dlg.remove());
+    this.shadowRoot.appendChild(dlg);
+    dlg.showModal();
+  }
+}
+
+const STYLES = `
+  :host { display: block; }
+  ha-card { border: none; border-radius: 22px; overflow: hidden; background: var(--ha-card-background, var(--card-background-color)); }
+  .title { padding: 16px 20px 0; font-size: 18px; font-weight: 500; }
+  .wrap { padding: 12px; }
+  svg.plan { width: 100%; height: auto; display: block; font-family: var(--paper-font-body1_-_font-family, inherit); }
+  .room.managed { cursor: pointer; }
+  .room.managed:hover polygon:first-child { fill: #252a34; }
+  .msg { padding: 24px; text-align: center; color: var(--secondary-text-color); }
+  dialog { border: none; padding: 0; background: transparent; color: var(--primary-text-color); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); }
+  dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }
+  .pop { background: var(--card-background-color, #1c1f26); border-radius: 24px; padding: 14px; }
+  .pop-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 12px; }
+  .pop-head b { font-size: 18px; font-weight: 500; }
+  .grow { flex: 1; }
+  .btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.06); font-size: 13px; }
+  .btn ha-icon { --mdc-icon-size: 16px; }
+  .round { all: unset; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.06); }
+  .round ha-icon { --mdc-icon-size: 18px; }
+`;
+
+if (!customElements.get("avantium-plan-card")) customElements.define("avantium-plan-card", AvantiumPlanCard);
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "avantium-plan-card")) {
+  window.customCards.push({ type: "avantium-plan-card", name: "Avantium · Plan", description: "Plan de la maison : pièces allumées, volets et portes, popup de la pièce.", preview: false, documentationURL: "https://github.com/seubi42/ha-avantium" });
+}
