@@ -28,6 +28,30 @@ const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "covers"];
 const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets" };
 const DEFAULT_ICONS = { room: "mdi:home-lightbulb-outline", power: "mdi:power", ambiance: "mdi:palette-outline", dimmer: "mdi:knob", presence: "mdi:motion-sensor", lights: "mdi:lightbulb-group-outline" };
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
+/** "12 min", "2 h 05", "à l'instant": time elapsed since or left until an ISO date. */
+const span = (ms) => {
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 1) return "moins d'une minute";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
+};
+/** Card look: the house style (Général › Apparence) unless the card is "Sur mesure". */
+export const APPEARANCE = {
+  forme: [["pilule", "Pilule", "Tout en arrondi, l'esprit Bubble Card"], ["doux", "Doux", "Coins arrondis à 16 px"], ["net", "Net", "Coins à 8 px, plus technique"]],
+  fond: [["plein", "Plein", "La surface des cartes du thème"], ["verre", "Verre", "Translucide : l'image de fond du tableau transparaît"], ["teinte", "Teinté", "Toute la carte prend la couleur de la lumière"]],
+  accent: [["lumiere", "Lumière réelle", "La couleur envoyée aux lampes"], ["ambiance", "Ambiance", "La couleur du thème choisi"], ["fixe", "Fixe", "Une couleur choisie"]],
+  densite: [["confort", "Confort", "56 px, la taille par défaut"], ["compact", "Compact", "44 px, plus de cartes à l'écran"], ["mural", "Mural", "72 px, pour une tablette au mur"]],
+};
+const LOOK_DEFAULTS = { forme: "pilule", fond: "plein", accent: "lumiere", densite: "confort", couleur: "#ffb547" };
+const lookOf = (config, data) => {
+  const house = { ...LOOK_DEFAULTS, ...(data?.appearance || {}) };
+  if (config?.apparence !== "sur_mesure") return house;
+  const own = {};
+  for (const k of Object.keys(LOOK_DEFAULTS)) if (config[k]) own[k] = config[k];
+  return { ...house, ...own };
+};
+const SUB_BUTTONS = [["presence", "Présence"], ["covers", "Volets"], ["ambiance", "Ambiance"], ["auto", "Auto"], ["sleep", "Sommeil"], ["lamps", "Lampes"]];
+const SUB_DEFAULT = ["presence", "covers", "ambiance"];
 
 // ------------------------------------------------------------------ store
 /** One store per HA connection, shared by the panel and every card. */
@@ -190,11 +214,15 @@ class AvantiumCard extends HTMLElement {
 
   connectedCallback() {
     if (this._store && !this._unsub) this._unsub = this._store.subscribe(() => this._render());
+    // "depuis 12 min", countdowns: refresh the text every 30 s.
+    this._tick ||= setInterval(() => { if (!this._pop) this._render(); }, 30_000);
   }
 
   disconnectedCallback() {
     this._unsub?.();
     this._unsub = null;
+    clearInterval(this._tick);
+    this._tick = null;
   }
 
   getCardSize() {
@@ -203,7 +231,8 @@ class AvantiumCard extends HTMLElement {
   }
 
   getGridOptions() {
-    return this._config?.mode === "compact" ? { columns: 6, rows: 1, min_rows: 1 } : { columns: 12, min_columns: 6 };
+    const mural = lookOf(this._config, this._store?.data).densite === "mural";
+    return this._config?.mode === "compact" ? { columns: 6, rows: mural ? "auto" : 1, min_rows: 1 } : { columns: 12, min_columns: 6 };
   }
 
   static getConfigElement() {
@@ -245,6 +274,7 @@ class AvantiumCard extends HTMLElement {
     const r = this._room();
     if (!r?.engine) return;
     const { act, value, entity } = el.dataset;
+    if (act !== "pop" && act !== "close") window.dispatchEvent(new CustomEvent("haptic", { detail: "light" }));
     switch (act) {
       case "power": this._act({ action: "power", on: !r.engine.on }); break;
       case "control": this._act({ action: "room_control", control: value }); break;
@@ -365,7 +395,8 @@ class AvantiumCard extends HTMLElement {
     else if (!r) body = msg("mdi:home-search-outline", `Pièce « ${esc(this._config.area)} » introuvable dans Avantium.`);
     else if (!r.managed || !r.engine) body = msg("mdi:home-plus-outline", `« ${esc(r.name)} » n'est pas encore gérée par Avantium.`);
     else body = this._config.mode === "compact" ? this._compact(r) : this._detailed(r);
-    const glow = r && store?.data ? glowOf(r, store.data) : "";
+    const look = lookOf(this._config, store?.data);
+    const glow = r && store?.data ? this._accent(r, look) : "";
     if (!this.shadowRoot.querySelector("dialog")) {
       this.shadowRoot.innerHTML = `<style>${STYLES}</style><ha-card></ha-card><dialog></dialog>`;
       const dlg = this.shadowRoot.querySelector("dialog");
@@ -391,7 +422,7 @@ class AvantiumCard extends HTMLElement {
       });
     }
     const card = this.shadowRoot.querySelector("ha-card");
-    card.className = `${this._config.mode === "compact" ? "compact" : ""} ${glow ? "lit" : ""}`;
+    card.className = `${this._config.mode === "compact" ? "compact" : ""} ${glow ? "lit" : ""} shape-${look.forme} bg-${look.fond} dens-${look.densite}`;
     card.style.setProperty("--glow", glow || "transparent");
     card.innerHTML = `${body}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}`;
     if (this._pop) this._renderPop();
@@ -401,7 +432,7 @@ class AvantiumCard extends HTMLElement {
     const dlg = this.shadowRoot.querySelector("dialog");
     const r = this._room();
     if (!dlg || !r?.engine) return;
-    const glow = glowOf(r, this._store.data);
+    const glow = this._accent(r, lookOf(this._config, this._store.data));
     dlg.style.setProperty("--glow", glow || "transparent");
     const [icon, title, sub, body] = {
       presence: () => this._popPresence(r),
@@ -409,12 +440,21 @@ class AvantiumCard extends HTMLElement {
       lamps: () => this._popLamps(r),
       ambiances: () => this._popAmbiances(r, false),
       "ambiances-all": () => this._popAmbiances(r, true),
+      covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, "Volets", "", r.engine.covers ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
     }[this._pop]?.() || ["", "", "", ""];
     dlg.innerHTML = `<div class="sheet" tabindex="-1" autofocus>
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head"><span class="sheet-icon">${icon}</span><div class="sheet-title"><b>${esc(title)}</b><span>${esc(r.name)}${sub ? ` · ${sub}` : ""}</span></div>
         <button class="round" data-act="close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
       ${body}</div>`;
+  }
+
+  /** Accent colour of a lit room: the real light, the ambiance colour, or a fixed one. */
+  _accent(r, look) {
+    if (!r?.engine?.on) return "";
+    if (look.accent === "fixe" && /^#[0-9a-f]{6}$/i.test(look.couleur || "")) return look.couleur;
+    if (look.accent === "ambiance") return this._store.data.ambiances?.find((a) => a.id === r.engine.ambiance)?.color || glowOf(r, this._store.data);
+    return glowOf(r, this._store.data);
   }
 
   _title(r) {
@@ -570,7 +610,9 @@ class AvantiumCard extends HTMLElement {
 
   _tile(a, active, r) {
     const sub = a.id === "naturel" && r?.reference_k ? `${r.reference_k} K` : a.id === "blanc" && r?.prefs?.white_kelvin ? `${r.prefs.white_kelvin} K` : "";
-    return `<button class="tile ${active ? "active" : ""}" data-act="ambiance" data-value="${esc(a.id)}" style="--c:${esc(a.color)}"><ha-icon icon="${esc(a.icon)}"></ha-icon><span>${esc(a.name)}${sub ? `<small>${sub}</small>` : ""}</span></button>`;
+    const pal = (a.palette || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+    const strip = pal.length ? `<i class="pal" style="background:linear-gradient(90deg,${pal.length > 1 ? pal.join(",") : `${pal[0]},${pal[0]}`})"></i>` : "";
+    return `<button class="tile ${active ? "active" : ""}" data-act="ambiance" data-value="${esc(a.id)}" style="--c:${esc(a.color)}"><ha-icon icon="${esc(a.icon)}"></ha-icon><span>${esc(a.name)}${sub ? `<small>${sub}</small>` : ""}</span>${strip}</button>`;
   }
 
   _ambianceExtras(r) {
@@ -628,20 +670,57 @@ class AvantiumCard extends HTMLElement {
     </div>`;
   }
 
-  _dimmerC(r) {
+  _dimmerC(r, subs = null) {
     const en = r.engine;
     const lvl = en.on ? en.level : 0;
     const amb = this._store.data.ambiances?.find((a) => a.id === en.ambiance);
-    return `<div class="pill" data-slide="dimmer">
+    const ghost = en.on && en.auto_power === false && en.auto_preview != null;
+    const k = en.kelvin || (en.ambiance === "naturel" ? r.reference_k : en.ambiance === "blanc" ? r.prefs?.white_kelvin : null);
+    const phase = en.phase === "endormissement" ? "Endormissement" : en.phase === "reveil" ? "Réveil" : null;
+    const sub = !en.on ? (en.phase === "sommeil" ? "Sommeil" : "Éteint")
+      : ghost ? `À la main · <span class="ghost-txt">auto ${en.auto_preview} %</span>`
+      : [phase, amb?.name && esc(amb.name), k ? `${k} K` : null, en.control === "manuel" && !phase ? "Manuel" : null].filter(Boolean).join(" · ");
+    const icon = this._config.icon || (this.block === "room" ? (r.icon || (r.bedroom ? "mdi:bed-outline" : DEFAULT_ICONS.room)) : "mdi:lightbulb-on-outline");
+    const tail = subs != null ? subs
+      : `${en.on && en.auto_power != null ? this._autoPill("toggle-auto-power", en.auto_power) : ""}
+        <button class="pill-btn" data-act="pop" data-value="lamps" aria-label="Régler chaque lampe"><ha-icon icon="mdi:tune-variant"></ha-icon></button>`;
+    return `<div class="pill dimmer-pill" data-slide="dimmer">
       <div class="fill" style="width:${lvl}%"></div>
-      <button class="pill-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || (this.block === "room" ? (r.icon || (r.bedroom ? "mdi:bed-outline" : DEFAULT_ICONS.room)) : "mdi:lightbulb-on-outline"))}"></ha-icon></button>
-      <div class="pill-text nohit"><b>${this._title(r)}</b><span><span class="pill-state">${lvl ? `${lvl} %` : "Off"}</span>${amb ? ` · ${esc(amb.name)}` : ""}${en.control === "manuel" ? " · Manuel" : ""}</span></div>
-      <button class="pill-btn" data-act="pop" data-value="lamps" aria-label="Régler chaque lampe"><ha-icon icon="mdi:tune-variant"></ha-icon></button>
+      ${ghost ? `<span class="ghost" style="left:${en.auto_preview}%" title="Niveau que donnerait l'automatique"></span>` : ""}
+      <button class="pill-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(icon)}"></ha-icon></button>
+      <div class="pill-text nohit"><b>${this._title(r)}</b><span>${subs != null ? `<span class="pill-state">${lvl ? `${lvl} %` : ""}</span>${lvl ? "· " : ""}` : ""}${sub}</span></div>
+      ${subs != null ? "" : `<span class="pill-level pill-state">${lvl ? `${lvl} %` : "Off"}</span>`}
+      ${tail}
     </div>`;
   }
 
+  /** Room pill: the dimmer, with Bubble-style sub-buttons (chosen in the editor). */
   _roomC(r) {
-    return this._dimmerC(r);
+    const en = r.engine;
+    const want = Array.isArray(this._config.sub_buttons) ? this._config.sub_buttons : SUB_DEFAULT;
+    const amb = this._store.data.ambiances?.find((a) => a.id === en.ambiance);
+    const btn = (act, value, icon, tone, label, extra = "") => `<button class="sub-btn ${tone}" data-act="${act}" ${value ? `data-value="${value}"` : ""} aria-label="${label}" title="${label}" ${extra}><ha-icon icon="${icon}"></ha-icon></button>`;
+    const html = want.map((key) => {
+      if (key === "presence") {
+        const { p, label } = this._presenceState(r);
+        return btn("pop", "presence", p ? "mdi:account" : "mdi:account-off-outline", p ? "amber" : "", `Présence : ${label}`);
+      }
+      if (key === "covers") {
+        const c = en.covers;
+        if (!c) return "";
+        const pos = c.position;
+        return btn("pop", "covers", pos ? "mdi:window-shutter-open" : "mdi:window-shutter", pos ? "sky" : "", `Volets${pos != null ? ` : ${pos} %` : ""}`);
+      }
+      if (key === "ambiance") return btn("pop", "ambiances-all", amb?.icon || DEFAULT_ICONS.ambiance, "amb", `Ambiance : ${amb?.name || ""}`, `style="--c:${esc(amb?.color || "#888")}"`);
+      if (key === "auto") {
+        const on = this._autoItems(r).filter((i) => i.on).length;
+        return btn("pop", "automations", "mdi:auto-mode", on ? "green" : "", "Automatismes");
+      }
+      if (key === "sleep") return r.bedroom ? btn("sleep", en.phase === "standard" || !en.phase ? "on" : "off", "mdi:weather-night", en.phase && en.phase !== "standard" ? "blue" : "", "Sommeil") : "";
+      if (key === "lamps") return btn("pop", "lamps", "mdi:tune-variant", "", "Régler chaque lampe");
+      return "";
+    }).join("");
+    return this._dimmerC(r, html);
   }
 
   // ----- presence: chips (detailed) or one bubble (compact), choices in a popup
@@ -657,10 +736,25 @@ class AvantiumCard extends HTMLElement {
     return { p: held ? true : p, src, label };
   }
 
+  /** Since when the sensors say what they say; until when the room stays lit. */
+  _presenceTimes(r, p) {
+    const en = r.engine;
+    if (en.pending === "off" && en.pending_until) {
+      const left = new Date(en.pending_until) - Date.now();
+      const total = (r.prefs?.absence_delay_s || 300) * 1000;
+      return { off: true, text: `Extinction dans ${span(left)}`, left: Math.max(0, Math.min(1, left / total)) };
+    }
+    const sensors = active(r, "presence").map((e) => this._hass.states[e.entity_id]).filter((st) => st && st.state !== "unavailable");
+    const pick = sensors.filter((st) => (st.state === "on") === !!p);
+    const at = Math.max(...(pick.length ? pick : sensors).map((st) => new Date(st.last_changed).getTime()), 0);
+    return at && r.manual_presence == null ? { text: `depuis ${span(Date.now() - at)}` } : { text: "" };
+  }
+
   _presenceBits(r) {
     const { p, label } = this._presenceState(r);
     const lux = luxOf(this._hass, r);
-    return `<button class="chip" data-act="pop" data-value="presence"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}" class="${p ? "amber" : ""}"></ha-icon>${esc(label)}</button>
+    const t = this._presenceTimes(r, p);
+    return `<button class="chip ${t.off ? "amber-soft" : ""}" data-act="pop" data-value="presence"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}" class="${p ? "amber" : ""}"></ha-icon>${t.off ? esc(t.text) : `${esc(label)}${t.text ? ` <span class="since">· ${esc(t.text.replace("depuis ", ""))}</span>` : ""}`}</button>
       ${lux !== null ? `<span class="chip static"><ha-icon icon="mdi:brightness-5" class="amber"></ha-icon>${lux} lx</span>` : ""}`;
   }
 
@@ -671,9 +765,13 @@ class AvantiumCard extends HTMLElement {
   _presenceC(r) {
     const { p, label } = this._presenceState(r);
     const lux = luxOf(this._hass, r);
+    const t = this._presenceTimes(r, p);
+    const name = this._config.name || r.name;
+    const title = t.off ? "Personne" : label.charAt(0).toUpperCase() + label.slice(1);
     return `<div class="pill" data-act="pop" data-value="presence">
-      <span class="pill-icon ${p ? "presence-on" : ""}"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}"></ha-icon></span>
-      <div class="pill-text"><b>${esc(this._config.name || "Présence")}</b><span><i class="dot ${p ? "on" : ""}"></i>${esc(label.charAt(0).toUpperCase() + label.slice(1))}${lux !== null ? ` · ${lux} lx` : ""}</span></div>
+      <span class="pill-icon ${p && !t.off ? "presence-on" : ""}"><ha-icon icon="${p && !t.off ? "mdi:account" : "mdi:account-off-outline"}"></ha-icon></span>
+      <div class="pill-text"><b>${esc(title)}</b><span><i class="dot ${p && !t.off ? "on pulse" : ""}"></i>${esc(name)}${t.text ? ` · ${esc(t.text)}` : ""}</span></div>
+      ${t.off ? `<span class="countdown" style="--left:${t.left}" title="${esc(t.text)}"></span>` : lux !== null ? `<span class="lux"><ha-icon icon="mdi:brightness-5"></ha-icon>${lux} lx</span>` : ""}
     </div>`;
   }
 
@@ -852,6 +950,10 @@ class AvantiumCardEditor extends HTMLElement {
     const rooms = this._store?.data?.rooms.filter((r) => r.managed) || [];
     const isRoom = this._type() === "avantium-room-card";
     const show = this._config.show || BLOCKS;
+    const subs = Array.isArray(this._config.sub_buttons) ? this._config.sub_buttons : SUB_DEFAULT;
+    const custom = this._config.apparence === "sur_mesure";
+    const look = lookOf(this._config, this._store?.data);
+    const seg = (key, options, value) => `<div class="seg" role="radiogroup">${options.map(([v, label, hint]) => `<button type="button" data-seg="${key}" data-v="${v}" class="${value === v ? "on" : ""}" title="${esc(hint || "")}">${esc(label)}</button>`).join("")}</div>`;
     this.innerHTML = `<style>
       .ae { display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
       .ae select option { background-color: var(--card-background-color, #1c1f26); color: var(--primary-text-color, #e8eaed); }
@@ -861,18 +963,56 @@ class AvantiumCardEditor extends HTMLElement {
       .ae .checks { display: flex; flex-wrap: wrap; gap: 14px; color: var(--primary-text-color); }
       .ae .checks label { flex-direction: row; align-items: center; color: var(--primary-text-color); }
       .ae .hint { font-size: 12px; color: var(--secondary-text-color); }
+      .ae details { border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,.08)); padding: 4px 12px; }
+      .ae summary { cursor: pointer; padding: 8px 0; font-weight: 500; color: var(--primary-text-color); display: flex; align-items: center; gap: 8px; }
+      .ae summary ha-icon { --mdc-icon-size: 18px; color: var(--avantium-amber, #ffb547); }
+      .ae .look { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 12px; }
+      .ae .field { display: flex; flex-direction: column; gap: 6px; color: var(--secondary-text-color); font-size: 13px; }
+      .ae .seg { display: flex; padding: 3px; gap: 3px; border-radius: 12px; background: rgba(127,127,127,.14); }
+      .ae .seg button { all: unset; cursor: pointer; flex: 1; text-align: center; padding: 7px 6px; border-radius: 9px; font-size: 13px; color: var(--secondary-text-color); }
+      .ae .seg button.on { background: rgba(127,127,127,.28); color: var(--primary-text-color); font-weight: 500; }
+      .ae .seg button:focus-visible { outline: 2px solid var(--avantium-amber, #ffb547); }
+      .ae input[type=color] { width: 48px; height: 32px; border: none; background: none; padding: 0; }
     </style>
     <div class="ae">
       <label>Pièce<select data-k="area">${rooms.length ? "" : `<option value="${this._config.area || ""}">${this._config.area || "Chargement…"}</option>`}${rooms.map((r) => `<option value="${esc(r.area_id)}" ${r.area_id === this._config.area ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
       <label>Mode<select data-k="mode"><option value="compact" ${this._config.mode === "compact" ? "selected" : ""}>Compact : une pilule minimaliste</option><option value="detaille" ${this._config.mode !== "compact" ? "selected" : ""}>Détaillé : comme dans le panneau Avantium</option></select></label>
       <div class="row"><label>Nom (facultatif)<input type="text" data-k="name" value="${esc(this._config.name || "")}" placeholder="Nom de la pièce"></label>
       <label>Icône (facultatif)<input type="text" data-k="icon" value="${esc(this._config.icon || "")}" placeholder="mdi:…"></label></div>
-      ${isRoom ? `<div><div class="hint">Blocs affichés en mode détaillé</div><div class="checks">${BLOCKS.map((b) => `<label><input type="checkbox" data-show="${b}" ${show.includes(b) ? "checked" : ""}>${BLOCK_NAMES[b]}</label>`).join("")}</div></div>` : ""}
+      ${isRoom ? `<div><div class="hint">Blocs affichés en mode détaillé</div><div class="checks">${BLOCKS.map((b) => `<label><input type="checkbox" data-show="${b}" ${show.includes(b) ? "checked" : ""}>${BLOCK_NAMES[b]}</label>`).join("")}</div></div>
+      <div><div class="hint">Sous-boutons de la pilule (mode compact)</div><div class="checks">${SUB_BUTTONS.map(([b, label]) => `<label><input type="checkbox" data-subbtn="${b}" ${subs.includes(b) ? "checked" : ""}>${label}</label>`).join("")}</div></div>` : ""}
+      <details ${custom ? "open" : ""}><summary><ha-icon icon="mdi:palette-swatch-outline"></ha-icon>Apparence · ${custom ? "sur mesure" : "comme la maison"}</summary>
+        <div class="look">
+          ${seg("apparence", [["maison", "Maison", "Suit Avantium › Général › Apparence"], ["sur_mesure", "Sur mesure", "Réglée pour cette carte seulement"]], custom ? "sur_mesure" : "maison")}
+          ${custom ? `${Object.entries(APPEARANCE).map(([key, options]) => `<div class="field">${{ forme: "Forme", fond: "Fond", accent: "Couleur d'accent", densite: "Densité" }[key]}${seg(key, options, look[key])}</div>`).join("")}
+          ${look.accent === "fixe" ? `<label class="field">Couleur<input type="color" data-k="couleur" value="${esc(look.couleur)}"></label>` : ""}` : `<div class="hint">Forme ${look.forme}, fond ${look.fond}, accent ${look.accent}, densité ${look.densite}. Se règle pour toutes les cartes dans Avantium › Général › Apparence.</div>`}
+        </div></details>
     </div>`;
     this.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("change", () => this._set(el.dataset.k, el.value.trim())));
     this.querySelectorAll("[data-show]").forEach((el) => el.addEventListener("change", () => {
       const next = BLOCKS.filter((b) => this.querySelector(`[data-show=${b}]`).checked);
       this._set("show", next.length === BLOCKS.length ? "" : next);
+    }));
+    this.querySelectorAll("[data-subbtn]").forEach((el) => el.addEventListener("change", () => {
+      const next = SUB_BUTTONS.map(([b]) => b).filter((b) => this.querySelector(`[data-subbtn=${b}]`).checked);
+      this._set("sub_buttons", next.join() === SUB_DEFAULT.join() ? "" : next);
+    }));
+    this.querySelectorAll("[data-seg]").forEach((el) => el.addEventListener("click", () => {
+      const { seg: key, v } = el.dataset;
+      if (key !== "apparence") return this._set(key, v);
+      if (v === "maison") {
+        const config = { ...this._config };
+        for (const k of ["apparence", ...Object.keys(LOOK_DEFAULTS)]) delete config[k];
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+        this._render();
+      } else {
+        // Sur mesure starts from the house values.
+        const house = lookOf({}, this._store?.data);
+        this._config = { ...this._config, apparence: "sur_mesure", ...house };
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true }));
+        this._render();
+      }
     }));
   }
 
@@ -882,6 +1022,7 @@ class AvantiumCardEditor extends HTMLElement {
     else config[key] = value;
     this._config = config;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+    if (["accent", "forme", "fond", "densite"].includes(key)) this._render();
   }
 }
 if (!customElements.get("avantium-card-editor")) customElements.define("avantium-card-editor", AvantiumCardEditor);
@@ -1092,4 +1233,189 @@ const STYLES = `
   .bulb { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--secondary-text-color); background: var(--av-soft); transition: all .3s; }
   .lamp.on .bulb { color: var(--bulb); background: color-mix(in srgb, var(--bulb) 20%, transparent); }
   .wide-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 16px; background: var(--av-soft); font-size: 14px; font-weight: 600; }
+  /* ---- v0.35: premium cards ---- */
+  /* dimmer pill: sharp edge, big level, auto ghost (dashed) */
+  .pill .fill { background: color-mix(in srgb, var(--glow, #ffcc80) 24%, transparent); box-shadow: inset -2px 0 0 color-mix(in srgb, var(--glow, #ffcc80) 65%, #fff); transition: width .45s cubic-bezier(.2, .8, .2, 1); min-width: 0; }
+  ha-card:not(.lit) .pill .fill, .pill .fill[style*="width:0%"] { box-shadow: none; }
+  .pill-level { position: relative; flex: none; margin: 0 2px; font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--secondary-text-color); pointer-events: none; }
+  ha-card.lit .pill-level { color: color-mix(in srgb, var(--glow) 75%, #fff); }
+  .pill .ghost { position: absolute; top: 7px; bottom: 7px; width: 0; border-left: 2px dashed color-mix(in srgb, var(--av-green) 60%, #fff); pointer-events: none; }
+  .pill .auto-pill { position: relative; }
+  .pill-text .pill-state { display: inline; }
+  /* room pill sub-buttons */
+  .sub-btn { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); color: var(--secondary-text-color); }
+  .sub-btn ha-icon { --mdc-icon-size: 18px; }
+  .sub-btn.amber { color: var(--av-amber); background: color-mix(in srgb, var(--av-amber) 16%, transparent); }
+  .sub-btn.sky { color: var(--avantium-covers-open, #4fc3f7); background: color-mix(in srgb, var(--avantium-covers-open, #4fc3f7) 16%, transparent); }
+  .sub-btn.amb { color: var(--c); }
+  .sub-btn.green { color: color-mix(in srgb, var(--av-green) 45%, #fff); background: color-mix(in srgb, var(--av-green) 24%, transparent); }
+  .sub-btn.blue { color: #fff; background: var(--av-blue); }
+  /* presence: since when, countdown before switching off */
+  .dot.pulse { animation: av-pulse 1.8s infinite; }
+  @keyframes av-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--avantium-presence, #34c38f) 60%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }
+  .pill .lux { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; margin-right: 4px; border-radius: 16px; background: var(--av-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .pill .lux ha-icon { --mdc-icon-size: 15px; color: var(--av-amber); }
+  .countdown { position: relative; flex: none; width: 30px; height: 30px; margin-right: 6px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--av-amber) calc(var(--left) * 360deg), var(--av-soft2) 0); }
+  .countdown::after { content: ""; width: 22px; height: 22px; border-radius: 50%; background: var(--av-panel); }
+  .chip .since { color: var(--secondary-text-color); font-weight: 400; }
+  .chip.amber-soft { background: color-mix(in srgb, var(--av-amber) 16%, var(--av-panel)); color: var(--av-amber); }
+  /* ambiance tiles: the active one takes its colour, each shows its palette */
+  .tile { position: relative; overflow: hidden; }
+  .tile .pal { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; opacity: .9; }
+  .tile.active, .sheet .tiles .tile.active { background: color-mix(in srgb, var(--c) 24%, var(--av-panel)); box-shadow: inset 0 0 18px -8px var(--c); }
+  /* touch feedback (sober), off when the device asks for less motion */
+  :is(.pill-icon, .head-icon, .sub-btn, .tile, .chip, .round, .pill-btn, .auto-pill, .lamp-pill, .option, .bulb, .wide-btn) { transition: transform .12s, background .3s, color .3s, box-shadow .45s; }
+  :is(.pill-icon, .head-icon, .sub-btn, .tile, .chip:not(.static), .round, .pill-btn, .auto-pill, .lamp-pill, .option, .bulb, .wide-btn):active { transform: scale(.94); }
+  ha-card.lit :is(.pill-icon.on, .head-icon.on) { box-shadow: 0 0 22px -6px var(--glow); }
+  @media (prefers-reduced-motion: reduce) {
+    ha-card *, ha-card *::after { transition: none !important; animation: none !important; }
+    :is(.pill-icon, .head-icon, .sub-btn, .tile, .chip, .round, .pill-btn, .auto-pill, .lamp-pill, .option, .bulb, .wide-btn):active { transform: none; }
+  }
+  /* Apparence: forme */
+  ha-card.shape-doux :is(.pill, .panel, .row, .row-slider, .cover-row, .msg, .tile) { border-radius: 16px; }
+  ha-card.shape-doux :is(.pill-icon, .head-icon, .pill-btn, .round, .sub-btn, .chip, .lamp-pill, .auto-pill) { border-radius: 12px; }
+  ha-card.shape-doux .bar { border-radius: 10px; }
+  ha-card.shape-net :is(.pill, .panel, .row, .row-slider, .cover-row, .msg, .tile) { border-radius: 8px; }
+  ha-card.shape-net :is(.pill-icon, .head-icon, .pill-btn, .round, .sub-btn, .chip, .lamp-pill, .auto-pill, .bar) { border-radius: 6px; }
+  ha-card.shape-net .bar .fill::after { border-radius: 4px; }
+  /* Apparence: fond */
+  ha-card.bg-verre { --av-panel: color-mix(in srgb, var(--avantium-surface, var(--ha-card-background, var(--card-background-color, #222326))) 50%, transparent); }
+  ha-card.bg-verre :is(.pill, .panel, .row, .row-slider, .cover-row, .msg, .tile, .chip) { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  ha-card.bg-teinte.lit { --av-panel: color-mix(in srgb, var(--glow) 15%, var(--avantium-surface, var(--ha-card-background, var(--card-background-color, #222326)))); }
+  /* Apparence: densité */
+  ha-card.dens-compact .pill { height: 44px; gap: 8px; border-radius: 22px; }
+  ha-card.dens-compact .pill-icon { width: 34px; height: 34px; }
+  ha-card.dens-compact :is(.pill-btn, .sub-btn) { width: 30px; height: 30px; }
+  ha-card.dens-compact .pill-level { font-size: 16px; }
+  ha-card.dens-compact .auto-pill { height: 26px; }
+  ha-card.dens-compact .tile { height: 66px; }
+  ha-card.dens-compact .panel { padding: 12px; gap: 10px; }
+  ha-card.dens-mural .pill { height: 72px; gap: 14px; padding: 0 12px 0 8px; border-radius: 36px; }
+  ha-card.dens-mural .pill-icon { width: 58px; height: 58px; }
+  ha-card.dens-mural .pill-icon ha-icon { --mdc-icon-size: 28px; }
+  ha-card.dens-mural :is(.pill-btn, .sub-btn) { width: 46px; height: 46px; }
+  ha-card.dens-mural :is(.pill-btn, .sub-btn) ha-icon { --mdc-icon-size: 22px; }
+  ha-card.dens-mural .pill-text b { font-size: 17px; }
+  ha-card.dens-mural .pill-text span { font-size: 14px; }
+  ha-card.dens-mural .pill-level { font-size: 26px; }
+  ha-card.dens-mural .auto-pill { height: 38px; font-size: 14px; border-radius: 19px; }
+  ha-card.dens-mural .tile { height: 104px; font-size: 15px; }
+  ha-card.dens-mural .tile ha-icon { --mdc-icon-size: 32px; }
+  ha-card.dens-mural .bar { height: 40px; border-radius: 20px; }
+  ha-card.dens-mural .bar .fill { min-width: 40px; }
+  ha-card.dens-mural .bar .fill::after { width: 36px; height: 36px; }
+  ha-card.dens-mural .panel { padding: 20px; gap: 18px; }
+  ha-card.dens-mural .chip { height: 44px; padding: 0 16px; font-size: 15px; border-radius: 22px; }
+  ha-card.dens-mural :is(.head-icon, .round) { width: 50px; height: 50px; }
+  ha-card.dens-mural .big-level { font-size: 26px; }
+  ha-card.shape-doux:is(.dens-mural, .dens-compact) .pill { border-radius: 16px; }
+  ha-card.shape-net:is(.dens-mural, .dens-compact) .pill { border-radius: 8px; }
 `;
+
+// ------------------------------------------------- Général › Apparence
+/** The house style of the dashboard cards, with a live preview (panel, admins). */
+class AvantiumAppearanceSettings extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+    this.shadowRoot.addEventListener("change", (ev) => {
+      if (ev.target.dataset.color != null) this._save({ couleur: ev.target.value });
+    });
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._store) {
+      this._store = roomStore(hass);
+      this._store.subscribe(() => this._render());
+    }
+    this._store.attach(hass);
+    this.shadowRoot.querySelectorAll(".preview > *").forEach((c) => { c.hass = hass; });
+    if (!this.shadowRoot.innerHTML) this._render();
+  }
+
+  async _save(changes) {
+    this._error = "";
+    try {
+      await this._store.act({ action: "set_appearance", changes });
+    } catch (err) {
+      this._error = err.message || String(err);
+      this._render();
+    }
+  }
+
+  _onClick(ev) {
+    const b = ev.target.closest("button[data-k], button[data-reset]");
+    if (!b) return;
+    if (b.dataset.reset != null) {
+      this._store.act({ action: "reset_appearance" }).catch((err) => { this._error = err.message; this._render(); });
+      return;
+    }
+    this._save({ [b.dataset.k]: b.dataset.v });
+  }
+
+  _render() {
+    const data = this._store?.data;
+    const look = lookOf({}, data);
+    const room = data?.rooms.find((r) => r.managed && r.engine?.on) || data?.rooms.find((r) => r.managed);
+    const LABELS = { forme: ["mdi:shape-outline", "Forme"], fond: ["mdi:layers-outline", "Fond"], accent: ["mdi:palette-outline", "Couleur d'accent"], densite: ["mdi:arrow-expand-vertical", "Densité"] };
+    const rows = Object.entries(APPEARANCE).map(([key, options]) => {
+      const cur = options.find(([v]) => v === look[key]) || options[0];
+      return `<div class="opt">
+        <div class="opt-head"><ha-icon icon="${LABELS[key][0]}"></ha-icon><b>${LABELS[key][1]}</b></div>
+        <div class="seg" role="radiogroup" aria-label="${LABELS[key][1]}">${options.map(([v, label]) => `<button data-k="${key}" data-v="${v}" role="radio" aria-checked="${v === look[key]}" class="${v === look[key] ? "on" : ""}">${esc(label)}</button>`).join("")}</div>
+        <span class="hint">${esc(cur[2])}</span>
+        ${key === "accent" && look.accent === "fixe" ? `<label class="color">Couleur <input type="color" data-color value="${esc(look.couleur)}"></label>` : ""}
+      </div>`;
+    }).join("");
+    const keep = this.shadowRoot.querySelector(".preview");
+    this.shadowRoot.innerHTML = `<style>
+      :host { display: block; }
+      .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+      @media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+      .lead { margin: -6px 0 16px; font-size: 13px; color: var(--secondary-text-color); }
+      .opts { display: flex; flex-direction: column; gap: 10px; }
+      .opt { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 22px; background: var(--avantium-surface, var(--card-background-color, #1c1d20)); }
+      .opt-head { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+      .opt-head ha-icon { --mdc-icon-size: 20px; color: var(--avantium-amber, #ffb547); }
+      .seg { display: flex; padding: 3px; gap: 3px; border-radius: 14px; background: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
+      .seg button { all: unset; cursor: pointer; flex: 1; text-align: center; padding: 8px 6px; border-radius: 11px; font-size: 13px; color: var(--secondary-text-color); transition: background .2s, color .2s; }
+      .seg button.on { background: color-mix(in srgb, var(--avantium-amber, #ffb547) 22%, transparent); color: var(--avantium-amber, #ffb547); font-weight: 600; }
+      .seg button:focus-visible { outline: 2px solid var(--avantium-amber, #ffb547); outline-offset: 2px; }
+      .hint { font-size: 12.5px; color: var(--secondary-text-color); }
+      .color { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--secondary-text-color); }
+      .color input { width: 48px; height: 32px; border: none; background: none; padding: 0; cursor: pointer; }
+      .side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 26px; background: radial-gradient(360px 220px at 80% 0, rgba(255, 138, 101, .18), transparent 70%), radial-gradient(300px 200px at 0 100%, rgba(79, 195, 247, .14), transparent 70%), color-mix(in srgb, var(--primary-text-color, #fff) 4%, transparent); }
+      .side-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary-text-color); }
+      .side-head span { flex: 1; }
+      .preview { display: flex; flex-direction: column; gap: 10px; }
+      .reset { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 14px; font-size: 12px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
+      .reset ha-icon { --mdc-icon-size: 15px; }
+      .note { font-size: 12.5px; color: var(--secondary-text-color); }
+      .err { color: var(--avantium-danger, #ef5350); font-size: 13px; }
+    </style>
+    <p class="lead">Le style des cartes Avantium dans vos tableaux de bord. Toutes les cartes le suivent, sauf celles réglées « Sur mesure » dans leur éditeur (section Apparence).</p>
+    <div class="wrap">
+      <div class="opts">${rows}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>
+      <div class="side">
+        <div class="side-head"><ha-icon icon="mdi:eye-outline"></ha-icon><span>Aperçu${room ? ` · ${esc(room.name)}` : ""}</span><button class="reset" data-reset><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button></div>
+        <div class="preview"></div>
+        <span class="note">Les cartes de l'aperçu sont réelles : elles pilotent vraiment la pièce.</span>
+      </div>
+    </div>`;
+    const preview = this.shadowRoot.querySelector(".preview");
+    if (keep && keep.dataset.area === room?.area_id) {
+      preview.replaceWith(keep);
+    } else if (room && this._hass) {
+      preview.dataset.area = room.area_id;
+      for (const [tag, config] of [["avantium-room-card", { area: room.area_id, mode: "compact" }], ["avantium-dimmer-card", { area: room.area_id, mode: "compact" }], ["avantium-ambiance-card", { area: room.area_id, mode: "detaille" }]]) {
+        const card = document.createElement(tag);
+        card.setConfig(config);
+        card.hass = this._hass;
+        preview.appendChild(card);
+      }
+    }
+  }
+}
+if (!customElements.get("avantium-appearance-settings")) customElements.define("avantium-appearance-settings", AvantiumAppearanceSettings);

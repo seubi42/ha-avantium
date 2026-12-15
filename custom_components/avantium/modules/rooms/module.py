@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+import re
 from typing import Any
 
 from homeassistant.const import Platform
@@ -68,6 +69,34 @@ from .engine_const import BLANC, NATUREL
 CURVE_STEP = 5  # dimmer step of the distribution preview, in %
 DEFAULT_REFERENCE_K = 4000
 RECENT_MAX = 4  # recent ambiances kept per room
+
+# Look of the dashboard cards ("Apparence", Général tab): the house style every
+# card follows unless its editor says "Sur mesure".
+APPEARANCE_CHOICES: dict[str, tuple[str, ...]] = {
+    "forme": ("pilule", "doux", "net"),
+    "fond": ("plein", "verre", "teinte"),
+    "accent": ("lumiere", "ambiance", "fixe"),
+    "densite": ("confort", "compact", "mural"),
+}
+APPEARANCE_DEFAULTS: dict[str, str] = {
+    "forme": "pilule", "fond": "plein", "accent": "lumiere", "densite": "confort", "couleur": "#ffb547",
+}
+_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def validate_appearance(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, str]:
+    """The house card style after ``changes`` (unknown keys or values refused)."""
+    values = {**APPEARANCE_DEFAULTS, **current}
+    for key, value in changes.items():
+        if key == "couleur":
+            if not isinstance(value, str) or not _HEX_COLOR.match(value):
+                raise ValueError("La couleur doit être au format #rrggbb")
+        elif key not in APPEARANCE_CHOICES:
+            raise ValueError(f"Réglage d'apparence inconnu : {key}")
+        elif value not in APPEARANCE_CHOICES[key]:
+            raise ValueError(f"Valeur inconnue pour {key} : {value}")
+        values[key] = value
+    return values
 
 ROLE_NAMES: dict[str, str] = {
     Role.CEILING: "Plafonnier",
@@ -151,6 +180,10 @@ class RoomsModule(AvantiumModule):
         self._validated = dict(stored.get("validated", {}))
         self._prefs = dict(stored.get("prefs", {}))
         self._house = {k: v for k, v in (stored.get("house") or {}).items() if k in GROUP_OF}
+        try:
+            self._appearance = validate_appearance({}, dict(stored.get("appearance") or {}))
+        except ValueError:
+            self._appearance = dict(APPEARANCE_DEFAULTS)
         if "custom" in stored:
             self._custom = {k: [g for g in v if g in PREF_GROUPS] for k, v in stored["custom"].items()}
         else:
@@ -574,6 +607,12 @@ class RoomsModule(AvantiumModule):
                 await engine.async_reevaluate()
         elif action == "set_custom":
             self.set_custom(self._room(changes["area_id"]).area.id, str(changes.get("group")), bool(changes.get("custom")))
+        elif action == "set_appearance":
+            self._appearance = validate_appearance(self._appearance, changes.get("changes", {}))
+            self._save()
+        elif action == "reset_appearance":
+            self._appearance = dict(APPEARANCE_DEFAULTS)
+            self._save()
         elif action == "set_house_prefs":
             self.set_house_prefs(changes.get("changes", {}))
             for engine in self.engines.values():
@@ -736,6 +775,7 @@ class RoomsModule(AvantiumModule):
             "schedules": self._schedules, "recent": self._recent,
             "order": self._order, "commands": self._commands,
             "house": self._house, "custom": self._custom,
+            "appearance": self._appearance,
         })
 
     def command_mapping(self, area_id: str, entity_id: str) -> dict[str, str]:
@@ -782,6 +822,8 @@ class RoomsModule(AvantiumModule):
             "pref_defaults": self.house_prefs(),
             "factory_defaults": PREF_DEFAULTS,
             "house_prefs": self.house_prefs(),
+            "appearance": dict(self._appearance),
+            "appearance_defaults": APPEARANCE_DEFAULTS,
             "clock_minute": (lambda now: now.hour * 60 + now.minute)(self.clock()),
             "pref_groups": PREF_GROUPS,
             "rooms": data,
@@ -797,9 +839,12 @@ class RoomsModule(AvantiumModule):
         themes_module = self.runtime.modules.get("themes")
         themes = themes_module.themes if themes_module else []
         return [
-            {"id": NATUREL, "name": "Naturel", "icon": "mdi:white-balance-sunny", "color": "#ffcc80"},
-            {"id": BLANC, "name": "Blanc", "icon": "mdi:lightbulb-on-outline", "color": "#e0e0e0"},
-            *({"id": t["id"], "name": t["name"], "icon": t["icon"], "color": t["color"]} for t in themes),
+            {"id": NATUREL, "name": "Naturel", "icon": "mdi:white-balance-sunny", "color": "#ffcc80",
+             "palette": ["#ff9e4f", "#ffcc80", "#fff1dc", "#dfe9ff"]},
+            {"id": BLANC, "name": "Blanc", "icon": "mdi:lightbulb-on-outline", "color": "#e0e0e0",
+             "palette": ["#ffe2bd", "#fff6ec", "#f2f5ff"]},
+            *({"id": t["id"], "name": t["name"], "icon": t["icon"], "color": t["color"],
+               "palette": list((t.get("rgb") or {}).get("colors") or [t["color"]])} for t in themes),
         ]
 
     def _room_data(self, room: Room) -> dict[str, Any]:

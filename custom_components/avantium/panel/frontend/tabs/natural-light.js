@@ -17,6 +17,7 @@ const SUBTABS = [
   ["sommeil", "mdi:weather-night", "Sommeil et réveil"],
   ["presence", "mdi:motion-sensor", "Présence"],
   ["volets", "mdi:window-shutter-auto", "Volets"],
+  ["apparence", "mdi:palette-swatch-outline", "Apparence"],
 ];
 const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
@@ -90,6 +91,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
     }
     const house = this.shadowRoot.querySelector("avantium-house-prefs");
     if (house) house.hass = hass;
+    const look = this.shadowRoot.querySelector("avantium-appearance-settings");
+    if (look) look.hass = hass;
   }
 
   connectedCallback() {
@@ -250,7 +253,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .house-lead { margin: -6px 0 16px; font-size: 13px; color: var(--secondary-text-color); }
       </style>
       <div class="subtabs" role="tablist">
-        ${SUBTABS.map(([key, icon, label], i) => `${i === 1 ? `<span class="sep"></span>` : ""}<button data-sub="${key}" role="tab"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}
+        ${SUBTABS.map(([key, icon, label], i) => `${i === 1 || key === "apparence" ? `<span class="sep"></span>` : ""}<button data-sub="${key}" role="tab"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}
       </div>
       <div class="sub" data-sub="naturel">
 
@@ -334,7 +337,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
       <div class="sub house" data-sub="house">
         <p class="subtitle house-lead">Réglages par défaut des pièces : elles les utilisent tant que ce bloc n'est pas réglé « sur mesure » dans leurs Préférences.</p>
         <avantium-house-prefs></avantium-house-prefs>
-      </div>`;
+      </div>
+      <div class="sub" data-sub="apparence"><avantium-appearance-settings></avantium-appearance-settings></div>`;
 
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._chart = $("avantium-curve-chart");
@@ -346,8 +350,9 @@ class AvantiumTabNaturalLight extends HTMLElement {
       localStorage.setItem("avantium.generalTab", key);
       this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => b.classList.toggle("active", b.dataset.sub === key));
       $('.sub[data-sub="naturel"]').classList.toggle("active", key === "naturel");
-      $('.sub[data-sub="house"]').classList.toggle("active", key !== "naturel");
-      if (key !== "naturel") $("avantium-house-prefs").setAttribute("section", key);
+      $('.sub[data-sub="house"]').classList.toggle("active", key !== "naturel" && key !== "apparence");
+      $('.sub[data-sub="apparence"]').classList.toggle("active", key === "apparence");
+      if (key !== "naturel" && key !== "apparence") $("avantium-house-prefs").setAttribute("section", key);
       if (key === "naturel") this._chart?.requestUpdate?.();
     };
     const urlOf = (key) => routeUrl("general", key === "naturel" ? null : key);

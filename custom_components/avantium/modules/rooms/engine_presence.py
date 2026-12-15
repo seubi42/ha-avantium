@@ -4,7 +4,7 @@ Mixed into :class:`RoomEngine` (``self`` is the engine)."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 
 from homeassistant.core import callback
@@ -138,11 +138,13 @@ class PresenceRules:
     def _schedule(self, kind: str, delay: float) -> None:
         self._cancel_pending()
         self._pending_kind = kind
+        self._pending_until = dt_util.now() + timedelta(seconds=delay) if delay > 0 else None
 
         @callback
         def _fire(_now: datetime | None = None) -> None:
             self._pending = None
             self._pending_kind = None
+            self._pending_until = None
             if kind == "on":
                 self.hass.async_create_task(self.async_turn_on(source="auto"))
             else:
@@ -158,5 +160,6 @@ class PresenceRules:
             self._pending()
         self._pending = None
         self._pending_kind = None
+        self._pending_until = None
 
     # ------------------------------------------------------------- commands

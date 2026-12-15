@@ -154,6 +154,8 @@ class RoomReport:
             "reason": self.reason,
             "presence": self.presence(),
             "presence_source": self.source,
+            "pending": self._pending_kind,
+            "pending_until": self._pending_until.isoformat() if self._pending_until else None,
             "lux": self.lux(),
             "effects": dict(self._effects) if theme else {},
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,

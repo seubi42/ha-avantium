@@ -249,6 +249,23 @@ async def test_assign_entity_from_another_room(hass: HomeAssistant, house, entry
     assert not msg["success"]
 
 
+async def test_card_appearance(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    data = (await client.receive_json())["result"]
+    assert data["appearance"]["forme"] == "pilule" and data["appearance"]["densite"] == "confort"
+    assert all(a.get("palette") for a in data["ambiances"])
+    msg = await _ws(client, action="set_appearance", changes={"fond": "verre", "accent": "fixe", "couleur": "#112233"})
+    assert msg["success"], msg
+    assert msg["result"]["appearance"] == {"forme": "pilule", "fond": "verre", "accent": "fixe", "densite": "confort", "couleur": "#112233"}
+    # Unknown keys, values and colours are refused, the style is kept.
+    for bad in ({"fond": "bois"}, {"taille": "xl"}, {"couleur": "rouge"}):
+        msg = await _ws(client, action="set_appearance", changes=bad)
+        assert not msg["success"]
+    msg = await _ws(client, action="reset_appearance")
+    assert msg["result"]["appearance"]["fond"] == "plein"
+
+
 async def test_house_defaults_and_custom_blocks(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
     prime, hub, _ids = house
     client = await hass_ws_client(hass)

@@ -81,6 +81,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self.source: str | None = None  # where presence came from
         self._pending: CALLBACK_TYPE | None = None  # delayed on / off
         self._pending_kind: str | None = None
+        self._pending_until: datetime | None = None  # when the pending switch fires
         self._watched: tuple[str, ...] = ()
         self._step = 0
         self._last_step = dt_util.utcnow()

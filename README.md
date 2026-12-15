@@ -21,7 +21,7 @@ propose un rôle pour chacun, et crée lui-même les étiquettes manquantes.
 | **Réveil** | Montée progressive avant l'heure choisie, chevets d'abord ; ouverture des volets en paliers si le soleil est levé. |
 | **Volets** | Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort), pause après une commande manuelle. |
 | **Habitudes de la semaine** | Planning de présence et de sommeil, utile sans capteur ou en secours d'un capteur. |
-| **Cartes** | Cartes Lovelace façon Bubble Card (`custom:avantium-room-card`, `-power-`, `-presence-`, `-dimmer-`, `-lights-`, `-ambiance-`, `-covers-card`), en mode détaillé ou compact. |
+| **Cartes** | Cartes Lovelace façon Bubble Card (`custom:avantium-room-card`, `-power-`, `-presence-`, `-dimmer-`, `-lights-`, `-ambiance-`, `-covers-card`), en mode détaillé ou compact. Style réglable : un style « Maison » dans Général › Apparence (forme, fond, couleur d'accent, densité jusqu'au mode Mural), que chaque carte peut passer « Sur mesure » dans son éditeur ; sous-boutons au choix sur la pilule de la pièce. |
 | **Diagnostic** | Dans la fiche de chaque pièce (mode Configuration) : pourquoi elle fait ce qu'elle fait, ce que le moteur voit, lampes réelles contre cibles, dernières commandes, journal. |
 | **Plan** | Dessin de la maison (murs, pièces reliées aux pièces HA, fenêtres et portes) dans l'onglet Plan, plein écran. Carte `custom:avantium-plan-card` : les pièces s'allument avec leur vraie couleur, les volets et portes sont des témoins, un appui sur une pièce ouvre sa carte Avantium. |
 
