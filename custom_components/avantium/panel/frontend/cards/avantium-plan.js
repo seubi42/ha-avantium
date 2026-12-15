@@ -17,6 +17,11 @@ const V = new URL(import.meta.url).search;
 const { kelvinToHex } = await import(`../components/theme.js${V}`);
 const { roomStore } = await import(`./avantium-cards.js${V}`);
 
+/** Presence sensors of a room (active, confirmed by the user or the label). */
+function sensorsOf(r) {
+  return (r?.equipment || []).filter((e) => e.role === "presence" && e.source === "etiquette" && !e.excluded).map((e) => e.entity_id);
+}
+
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const rad = (deg) => (deg * Math.PI) / 180;
 const WALL = 7;
@@ -127,9 +132,14 @@ export const planSvg = (plan, ctx = {}) => {
     const xs = room.points.map(([x]) => x);
     const roomW = Math.max(...xs) - Math.min(...xs);
     const size = Math.max(8, Math.min(18, plan.width / 70, (roomW * 0.85) / Math.max(4, label.length * 0.72)));
+    // Green figure when a presence sensor of the room detects someone (manual presence ignored).
+    const detected = !editing && sensorsOf(r).some((id) => hass?.states?.[id]?.state === "on");
+    const ps = size * 1.5;
+    const person = detected ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" pointer-events="none"><title>Présence détectée</title>
+      <circle cx="12" cy="12" r="12" fill="#66bb6a" fill-opacity=".22"/><path fill="#66bb6a" d="M12 4.5a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 0 1 0-5.2ZM12 11c2.9 0 5.2 1.4 5.2 3.2V17H6.8v-2.8C6.8 12.4 9.1 11 12 11Z"/></g>` : "";
     return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
       <polygon points="${pts}" fill="${fill}" ${sel ? `stroke="#90caf9" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
-      ${names ? `<text x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" fill="${glow ? "#e8eaed" : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      ${person}${names ? `<text x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" fill="${glow ? "#e8eaed" : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
       ${levels && glow ? `<text x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" fill="${glow.color}" pointer-events="none">${Math.round(glow.level)} %</text>` : ""}
     </g>`;
   });
@@ -289,7 +299,7 @@ class AvantiumPlanCard extends HTMLElement {
       const st = l.entity ? states[l.entity] : null;
       return st ? `${st.state}:${st.attributes.brightness}:${st.attributes.rgb_color}:${st.attributes.color_temp_kelvin}` : "";
     }).join(",");
-    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}`).join(",");
+    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}`).join(",");
     return `${planState.at}|${this._floor}|${ents}|${lamps}|${rooms}|${JSON.stringify(this._config)}`;
   }
 
