@@ -113,6 +113,18 @@ class RoomsModule(AvantiumModule):
         {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers"}
     )
 
+    # Hardware limits of a room (white range): set in the room's hardware
+    # configuration, so by administrators only.
+    admin_prefs = frozenset({"range_min_k", "range_max_k"})
+
+    def allowed(self, is_admin: bool, changes: dict[str, Any] | None = None) -> bool:
+        if not super().allowed(is_admin, changes):
+            return False
+        if is_admin or changes is None:
+            return True
+        touched = set(changes.get("changes") or {}) | set(changes.get("keys") or [])
+        return not touched & self.admin_prefs
+
     def __init__(self, runtime) -> None:
         super().__init__(runtime)
         self._validated: dict[str, dict[str, Any]] = {}

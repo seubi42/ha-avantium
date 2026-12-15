@@ -161,6 +161,13 @@ async def test_non_admin_can_use_room(hass: HomeAssistant, house, entry, hass_ws
     assert msg["success"]
     msg = await _ws(user, action="room_control", area_id=prime.id, control="manuel")
     assert msg["success"]
+    # The white range is hardware configuration: administrators only
+    msg = await _ws(user, action="set_prefs", area_id=prime.id, changes={"range_min_k": 2700})
+    assert not msg["success"]
+    msg = await _ws(user, action="reset_prefs", area_id=prime.id, keys=["range_max_k"])
+    assert not msg["success"]
+    msg = await _ws(user, action="set_prefs", area_id=prime.id, changes={"neutral_pct": 40})
+    assert msg["success"]
 
 
 async def test_themes_module(hass: HomeAssistant, entry, hass_ws_client, hass_admin_user) -> None:

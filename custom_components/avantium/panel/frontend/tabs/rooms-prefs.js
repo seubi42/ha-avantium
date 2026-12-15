@@ -105,8 +105,6 @@ export class PrefsMethods {
         </div>
       </div>
 
-      ${r.house ? "" : this._whiteRangeCard(r, lights)}
-
       ${r.house ? "" : `<div class="card">
         <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._resetBtn(r, [], true)}${this._profileSwitch()}</div>
         <p class="subtitle">Chaque lampe a une <b>part</b> (sa puissance quand le variateur est à fond${this._profile === "sommeil" ? `, dans la limite du plafond Sommeil de ${p.sleep_ceiling} %` : ""}) et un <b>seuil</b> (la position du variateur où elle s'allume). Le graphique montre qui s'allume, et à quel niveau.</p>

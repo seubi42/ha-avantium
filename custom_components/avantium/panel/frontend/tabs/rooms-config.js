@@ -57,7 +57,7 @@ export class ConfigMethods {
       <div class="layout">
         <div class="main">
           ${this._addCard(r)}
-          ${KIND_ORDER.map((k) => this._kindCard(k, byKind[k])).join("")}
+          ${KIND_ORDER.map((k) => this._kindCard(k, byKind[k]) + (k === "light" && r.managed ? this._whiteRangeCard(r, this._active(r, "light")) : "")).join("")}
           ${unknown.length ? this._kindCard(null, unknown, true) : ""}
         </div>
         <aside>
