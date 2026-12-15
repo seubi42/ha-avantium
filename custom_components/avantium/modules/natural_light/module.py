@@ -119,7 +119,6 @@ class NaturalLightModule(AvantiumModule):
             self._unsub_play()
             self._unsub_play = None
         self.simulation_speed = speed if self.simulated_minute is not None else 0
-        self._sim_seconds = 0.0
         if self.simulation_speed:
             self._unsub_play = async_track_time_interval(
                 self.hass, self._async_play, timedelta(seconds=1), name="avantium simulation"
@@ -133,9 +132,8 @@ class NaturalLightModule(AvantiumModule):
             return
         self._sim_seconds += self.simulation_speed
         steps, self._sim_seconds = divmod(self._sim_seconds, 60)
-        if steps:
-            self.simulated_minute = (self.simulated_minute + int(steps)) % (24 * 60)
-            self._refresh(force=True)
+        self.simulated_minute = (self.simulated_minute + int(steps)) % (24 * 60)
+        self._refresh(force=True)
 
     # ----------------------------------------------------------- computing
     def _solar(self) -> AstralSolarModel:
@@ -152,7 +150,8 @@ class NaturalLightModule(AvantiumModule):
         if simulated_minute is None:
             return now
         hours, minutes = divmod(simulated_minute, 60)
-        return datetime.combine(now.date(), time(hours, minutes), tzinfo=now.tzinfo)
+        seconds = int(self._sim_seconds) if simulated_minute == self.simulated_minute else 0
+        return datetime.combine(now.date(), time(hours, minutes, seconds), tzinfo=now.tzinfo)
 
     def _refresh(self, force: bool = False) -> None:
         """Recompute and publish when the change is significant."""
@@ -303,6 +302,7 @@ class NaturalLightModule(AvantiumModule):
                 "active": simulated_minute is not None,
                 "minute": simulated_minute,
                 "speed": self.simulation_speed if simulated_minute is not None else 0,
+                "second": int(self._sim_seconds) if simulated_minute is not None and simulated_minute == self.simulated_minute else 0,
             },
             "real_minute": real_now.hour * 60 + real_now.minute,
             "now": {

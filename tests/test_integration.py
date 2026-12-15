@@ -115,7 +115,7 @@ async def test_simulated_time_is_published_and_not_persisted(
     )
     msg = await client.receive_json()
     assert msg["success"], msg
-    assert msg["result"]["simulation"] == {"active": True, "minute": 765, "speed": 0}
+    assert msg["result"]["simulation"] == {"active": True, "minute": 765, "speed": 0, "second": 0}
     state = hass.states.get("sensor.avantium_eclairage_temperature_couleur")
     assert int(state.state) >= 5400
     assert state.attributes["heure_simulee"] == "12:45"
@@ -274,6 +274,14 @@ async def test_simulation_plays(hass, entry, hass_ws_client, freezer) -> None:  
         await hass.async_block_till_done()
     msg = await update({"simulation_speed": 0})
     assert msg["result"]["simulation"]["minute"] == 610 and msg["result"]["simulation"]["speed"] == 0
+    # Real-time speed: seconds tick on and show.
+    await update({"simulation_speed": 1})
+    for _ in range(3):
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    msg = await update({"simulation_speed": 0})
+    assert msg["result"]["simulation"]["minute"] == 610 and msg["result"]["simulation"]["second"] == 3
     msg = await update({"simulation_speed": 7})
     assert not msg["success"]
     # Back to real time: playing stops.

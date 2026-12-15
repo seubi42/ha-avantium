@@ -310,7 +310,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
     const sim = $("#simulated_minute");
     sim.addEventListener("input", () => {
       this._draft.simulated_minute = Number(sim.value);
-      $(".sim-time").textContent = formatMinute(Number(sim.value));
+      $(".sim-time").textContent = `${formatMinute(Number(sim.value))}:00`;
       this._preview();
     });
     sim.addEventListener("change", () => this._apply({ simulated_minute: Number(sim.value) }));
@@ -391,7 +391,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
     if (!("simulated_minute" in this._draft)) {
       const minute = data.simulation.minute ?? data.real_minute;
       $("#simulated_minute").value = minute;
-      $(".sim-time").textContent = formatMinute(minute);
+      $(".sim-time").textContent = `${formatMinute(minute)}:${String(data.simulation.active && minute === data.simulation.minute ? data.simulation.second || 0 : 0).padStart(2, "0")}`;
     }
     $(".sim-kelvin").textContent = `${data.now.kelvin} K · ${PHASES[data.now.phase] ?? ""}`;
     $(".sim-chips").innerHTML = [...EVENTS, [null, "Minuit"]]
