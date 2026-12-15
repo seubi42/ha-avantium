@@ -647,7 +647,8 @@ class AvantiumTabRooms extends HTMLElement {
     const pos = c.position;
     const open = pos == null ? c.entities.some((id) => ["open", "opening"].includes(this._hass.states[id]?.state)) : pos > 0;
     const label = pos == null ? (open ? "Ouverts" : "Fermés") : pos === 0 ? "Fermés" : pos === 100 ? "Ouverts" : `${pos} %`;
-    return `<button class="ucover ${open ? "open" : ""}" style="--pos:${pos ?? (open ? 100 : 0)}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
+    const p = pos ?? (open ? 100 : 0);
+    return `<button class="ucover ${p >= 100 ? "open" : p <= 0 ? "" : "open partial"}" style="--pos:${p}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
   }
 
   /** Padlock of a room: closed when every opening is shut and every lock locked. */
@@ -1655,9 +1656,10 @@ const STYLES = `
   .umode { font-size: 12px; color: var(--secondary-text-color); }
   .upower { all: unset; cursor: pointer; flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.06); color: var(--secondary-text-color); transition: all .2s; }
   .upower ha-icon { --mdc-icon-size: 20px; }
-  .ucover { all: unset; cursor: pointer; flex: none; height: 36px; padding: 0 12px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); background: linear-gradient(90deg, color-mix(in srgb, #90caf9 18%, transparent) calc(var(--pos) * 1%), transparent calc(var(--pos) * 1%)), var(--secondary-background-color); transition: all .2s; }
+  .ucover { all: unset; cursor: pointer; flex: none; height: 36px; padding: 0 12px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); background: linear-gradient(90deg, color-mix(in srgb, #4fc3f7 32%, transparent) calc(var(--pos) * 1%), transparent calc(var(--pos) * 1%)), var(--secondary-background-color); transition: all .2s; }
   .ucover ha-icon { --mdc-icon-size: 18px; }
-  .ucover.open { color: #90caf9; }
+  .ucover.open { color: #4fc3f7; }
+  .ucover.partial span { font-weight: 600; }
   .ulock { flex: none; height: 36px; min-width: 36px; padding: 0 8px; box-sizing: border-box; border-radius: 19px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 12px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
   .ulock ha-icon { --mdc-icon-size: 18px; }
   .ulock.open { color: #ffb74d; background: color-mix(in srgb, #ffb74d 14%, var(--secondary-background-color)); }

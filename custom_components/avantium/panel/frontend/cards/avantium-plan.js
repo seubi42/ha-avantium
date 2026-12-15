@@ -20,7 +20,7 @@ const { roomStore } = await import(`./avantium-cards.js${V}`);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const rad = (deg) => (deg * Math.PI) / 180;
 const WALL = 7;
-const COLORS = { wall: "#8b95a5", floor: "#1d2129", floorDim: "#191c23", text: "#8b95a5", open: "#90caf9", closed: "#4a5263", door: "#5c6575", doorOpen: "#ffb74d" };
+const COLORS = { wall: "#8b95a5", floor: "#1d2129", floorDim: "#191c23", text: "#8b95a5", open: "#4fc3f7", closed: "#3a414e", slat: "#7a8496", door: "#5c6575", doorOpen: "#ffb74d" };
 
 /** Both ends of an opening (centre, angle, length). */
 export const openingEnds = (o) => {
@@ -147,11 +147,31 @@ export const planSvg = (plan, ctx = {}) => {
       const open = o.entity?.startsWith("cover.") ? coverOpen(st) : null;
       const end = open == null ? 1 : open / 100;
       const mx = x1 + (x2 - x1) * end, my = y1 + (y2 - y1) * end;
-      const glass = open == null ? "#6f7f99" : COLORS.closed;
+      if (open == null) {
+        // No shutter (or unknown): plain glass.
+        return `<g class="opening">${cut}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#6f7f99" stroke-width="${WALL - 2}"/>${hit}</g>`;
+      }
+      // Closed part: a slatted apron (dark bar crossed by short slats); open part: thick sky blue.
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+      const slats = [];
+      const gap = 7;
+      for (let d = len * end + gap / 2; d < len; d += gap) {
+        const sx = x1 + ux * d, sy = y1 + uy * d;
+        slats.push(`<line x1="${sx - uy * (WALL / 2 + 1)}" y1="${sy + ux * (WALL / 2 + 1)}" x2="${sx + uy * (WALL / 2 + 1)}" y2="${sy - ux * (WALL / 2 + 1)}" stroke="${COLORS.slat}" stroke-width="1.6"/>`);
+      }
+      const partial = open > 0 && open < 100;
+      // The % goes on the room side (towards the centre of the drawing).
+      let nx = -uy, ny = ux;
+      const xs = plan.walls.flatMap((w) => [w.x1, w.x2]), ys = plan.walls.flatMap((w) => [w.y1, w.y2]);
+      const mxc = (Math.min(...xs) + Math.max(...xs)) / 2, myc = (Math.min(...ys) + Math.max(...ys)) / 2;
+      if ((mxc - o.x) * nx + (myc - o.y) * ny < 0) { nx = -nx; ny = -ny; }
+      const fs = Math.max(11, plan.width / 80);
+      const label = partial && !editing ? `<text x="${o.x + nx * fs * 1.9}" y="${o.y + ny * fs * 1.9 + fs * 0.35}" font-size="${fs}" text-anchor="middle" fill="${COLORS.open}" font-weight="600" pointer-events="none">${Math.round(open)} %</text>` : "";
       return `<g class="opening">${cut}
-        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${glass}" stroke-width="${WALL - 2}" stroke-linecap="butt"/>
-        ${open ? `<line x1="${x1}" y1="${y1}" x2="${mx}" y2="${my}" stroke="${COLORS.open}" stroke-width="${WALL - 2}"/>` : ""}
-        ${hit}</g>`;
+        ${end < 1 ? `<line x1="${mx}" y1="${my}" x2="${x2}" y2="${y2}" stroke="${COLORS.closed}" stroke-width="${WALL + 1}"/>${slats.join("")}` : ""}
+        ${open ? `<line x1="${x1}" y1="${y1}" x2="${mx}" y2="${my}" stroke="${COLORS.open}" stroke-width="${WALL + 2}" stroke-linecap="butt"/>` : ""}
+        ${label}${hit}</g>`;
     }
     // Door: a gap and a thin swing; amber when its contact says open.
     const isOpen = st && st.state === "on";

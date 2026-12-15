@@ -619,7 +619,7 @@ class AvantiumCard extends HTMLElement {
     if (!st) return "introuvable";
     const pos = st.attributes.current_position;
     const word = { open: "Ouvert", closed: "Fermé", opening: "Ouverture…", closing: "Fermeture…", unavailable: "Indisponible" }[st.state] || st.state;
-    return typeof pos === "number" && !["opening", "closing"].includes(st.state) ? (pos === 0 ? "Fermé" : pos === 100 ? "Ouvert" : `Ouvert à ${pos} %`) : word;
+    return typeof pos === "number" && !["opening", "closing"].includes(st.state) ? (pos === 0 ? "Fermé" : pos === 100 ? "Ouvert · 100 %" : `Ouvert à ${pos} %`) : word;
   }
 
   _coversD(r, inRoom) {
@@ -629,8 +629,9 @@ class AvantiumCard extends HTMLElement {
       const st = this._hass.states[e.entity_id];
       const pos = st?.attributes.current_position;
       const fillPos = typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0;
-      return `<div class="cover-row soft-fill cover-fill ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
-        <button class="cover-ico" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0}"><ha-icon icon="mdi:window-shutter${st?.state === "open" || pos > 0 ? "-open" : ""}"></ha-icon></button>
+      const cls = fillPos >= 100 ? "is-open" : fillPos <= 0 ? "is-closed" : "is-partial";
+      return `<div class="cover-row soft-fill cover-fill ${cls} ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
+        <button class="cover-ico ${cls}" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${fillPos}"><ha-icon icon="mdi:window-shutter${fillPos > 0 ? "-open" : ""}"></ha-icon></button>
         <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
         <div class="cover-btns">
           <button class="round" data-act="cover" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
@@ -655,7 +656,7 @@ class AvantiumCard extends HTMLElement {
     if (!c) return `<div class="msg">Aucun volet dans cette pièce.</div>`;
     const [tone, text] = this._coversState(r);
     const pos = c.position;
-    return `<div class="pill soft-fill cover-fill" style="--fill:${pos ?? 0}">
+    return `<div class="pill soft-fill cover-fill ${pos == null ? "" : pos >= 100 ? "is-open" : pos <= 0 ? "is-closed" : "is-partial"}" style="--fill:${pos ?? 0}">
       <button class="pill-icon ${tone ? "on" : ""}" data-act="covers-auto" title="Auto volets"><ha-icon icon="mdi:window-shutter-auto"></ha-icon></button>
       <div class="pill-text"><b>${this._title(r)}</b><span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
       <button class="pill-btn" data-act="cover" data-value="open_cover" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
@@ -805,8 +806,15 @@ const STYLES = `
   /* soft fill (Bubble idea, toned down): the level tints the block, fading out at its edge */
   :is(.panel, .pill, .cover-row).soft-fill { --tint: color-mix(in srgb, var(--glow, #ffcc80) 13%, transparent); background: linear-gradient(90deg, var(--tint) 0, var(--tint) max(0%, calc(var(--fill, 0) * 1% - 12%)), transparent calc(var(--fill, 0) * 1%)) , var(--av-panel); }
   ha-card:not(.lit) .panel.soft-fill { --tint: transparent; }
-  .soft-fill.cover-fill { --tint: color-mix(in srgb, #90caf9 10%, transparent); }
-  .cover-ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, #64b5f6 calc(var(--pos) * .3%), rgba(255,255,255,.06)); }
+  /* Shutters, one code everywhere: open = sky blue, closed = slate, partial = blue on the open part only. */
+  .soft-fill.cover-fill { --tint: color-mix(in srgb, #4fc3f7 20%, transparent); }
+  .cover-ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #8a93a3;
+    background: linear-gradient(0deg, #4fc3f7 0, #4fc3f7 calc(var(--pos, 0) * 1%), #3a414e calc(var(--pos, 0) * 1%)); }
+  .cover-ico.is-open { color: #0b2a38; }
+  .cover-ico.is-partial { color: #fff; }
+  .cover-ico.is-partial ha-icon { filter: drop-shadow(0 0 2px #0008); }
+  .cover-row.is-closed .cover-text span, .pill.is-closed .pill-text span { color: #8a93a3; }
+  .cover-row.is-open .cover-text span, .cover-row.is-partial .cover-text span, .pill.is-open .pill-text span, .pill.is-partial .pill-text span { color: #4fc3f7; }
   .cover-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .cover-text span { font-size: 12px; color: var(--secondary-text-color); }
   .cover-btns { display: flex; gap: 6px; }
