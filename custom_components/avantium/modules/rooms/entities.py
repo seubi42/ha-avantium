@@ -175,6 +175,29 @@ class AutoSwitch(_RoomEntity, SwitchEntity):
         await self._run(self.engine.async_set(control="manuel"))
 
 
+class AutoPowerSwitch(_RoomEntity, SwitchEntity):
+    """« Auto variateur »: the power follows the automatic switch-on rules (hour, brightness)."""
+
+    _attr_icon = "mdi:brightness-auto"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SWITCH, "piece_auto_variateur", "auto_variateur")
+
+    @property
+    def available(self) -> bool:
+        return self.engine.auto_power_state() is not None
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.engine.auto_power_state())
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_set_auto_power(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_set_auto_power(False))
+
+
 class SleepSwitch(_RoomEntity, SwitchEntity):
     """Sommeil (bedrooms): ON starts the natural bedtime, OFF leaves Sommeil (spec §12.3)."""
 
@@ -279,7 +302,7 @@ def optional_switches(module, engine, room: Room) -> list[Entity]:
 
 
 def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entity]]:
-    switches: list[Entity] = [AutoSwitch(module, engine, room), *optional_switches(module, engine, room)]
+    switches: list[Entity] = [AutoSwitch(module, engine, room), AutoPowerSwitch(module, engine, room), *optional_switches(module, engine, room)]
     return {
         Platform.BUTTON: [ReevaluateButton(module, engine, room)],
         Platform.LIGHT: [RoomLight(module, engine, room)],

@@ -110,7 +110,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers", "reevaluate"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers", "reevaluate", "auto_power"}
     )
 
     # Hardware limits of a room (white range): set in the room's hardware
@@ -560,6 +560,8 @@ class RoomsModule(AvantiumModule):
                 if group in self._custom.get(area_id, []):
                     self._custom[area_id].remove(group)
             self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys if k not in GROUP_OF})
+        elif action == "auto_power":
+            await self._engine(self._room(changes["area_id"]).area.id).async_set_auto_power(bool(changes.get("on")))
         elif action == "reevaluate":
             # One room, or the whole house (admin) without area_id.
             if changes.get("area_id"):

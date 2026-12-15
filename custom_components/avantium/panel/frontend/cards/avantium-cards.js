@@ -248,6 +248,7 @@ class AvantiumCard extends HTMLElement {
     switch (act) {
       case "power": this._act({ action: "power", on: !r.engine.on }); break;
       case "control": this._act({ action: "room_control", control: value }); break;
+      case "toggle-auto-power": this._act({ action: "auto_power", on: !r.engine.auto_power }); break;
       case "toggle-control": this._act({ action: "room_control", control: r.engine.control === "auto" ? "manuel" : "auto" }); break;
       case "ambiance": this._close(); this._act({ action: "room_control", ambiance: value }); break;
       case "profile": this._act({ action: "room_control", profile: value }); break;
@@ -433,6 +434,7 @@ class AvantiumCard extends HTMLElement {
     const en = r.engine;
     return `${dimmerShown ? "" : `<button class="chip ${en.on ? "lit" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="mdi:power"></ha-icon>${en.on ? "Allumé" : "Éteint"}</button>`}
       <button class="chip ${en.control === "auto" ? "green" : ""}" data-act="toggle-control" title="${en.control === "auto" ? "Passer en manuel" : "Revenir en automatique"}"><ha-icon icon="mdi:lightbulb-auto-outline"></ha-icon>Auto éclairage</button>
+      ${en.auto_power == null ? "" : `<button class="chip ${en.auto_power ? "green" : ""}" data-act="toggle-auto-power" ${en.on ? "" : "disabled"} title="${!en.on ? "La puissance sera calculée au prochain allumage automatique" : en.auto_power ? "Puissance automatique (heure, luminosité). Appuyer pour la garder telle quelle" : "Réglée à la main. Appuyer pour recalculer la puissance tout de suite"}"><ha-icon icon="mdi:brightness-auto"></ha-icon>Auto variateur</button>`}
       ${r.bedroom ? this._sleepChip(r) : en.profile === "sommeil" ? `<button class="chip blue" data-act="toggle-profile" title="Revenir au profil Standard"><ha-icon icon="mdi:weather-night"></ha-icon>Profil Sommeil</button>` : ""}`;
   }
 
@@ -813,6 +815,7 @@ const STYLES = `
   /* chips (pills of the top bar) */
   .chipbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 18px; background: var(--av-panel); font-size: 13px; font-weight: 500; transition: background .25s; }
+  .chip:disabled { opacity: .55; cursor: default; }
   .chip ha-icon { --mdc-icon-size: 17px; }
   .chip.static { cursor: default; padding: 0 12px; }
   .chip.green { background: var(--av-green); color: #fff; }

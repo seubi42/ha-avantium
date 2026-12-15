@@ -54,6 +54,9 @@
       },
       "piece_volets_auto": {
         "name": "Automatic shutters"
+      },
+      "piece_auto_variateur": {
+        "name": "Auto dimmer"
       }
     },
     "number": {

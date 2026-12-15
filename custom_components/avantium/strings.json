@@ -54,6 +54,9 @@
       },
       "piece_volets_auto": {
         "name": "Volets automatiques"
+      },
+      "piece_auto_variateur": {
+        "name": "Auto variateur"
       }
     },
     "number": {

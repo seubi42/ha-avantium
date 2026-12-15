@@ -308,6 +308,36 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             return f"heure × {self.state.get('auto_lux_part', 0):.0f} % à {lux} lx"
         return f"à {self.module.clock():%H:%M}"
 
+    def auto_power_state(self) -> bool | None:
+        """Automatic power (« Auto variateur »): None when no source can give one
+        (« Dernière valeur » first, or Sommeil), else whether it drives the level.
+        Off between a hand on the dimmer and the switch-off; a lit-off room is on."""
+        if self.profile() is not Profile.STANDARD:
+            return None
+        order = normal_order(self.prefs().get("auto_power_order"))
+        if order[0] == "last":
+            return None
+        if not self.state["on"]:
+            return True
+        return self.state.get("auto_source") is not None
+
+    async def async_set_auto_power(self, on: bool) -> None:
+        """Pill « Auto variateur »: on = compute the power now; off = keep the current level by hand."""
+        if not self.state["on"]:
+            return
+        if on:
+            self._clear_auto()
+            power = self._auto_power(first=True)
+            if power is None:
+                raise ValueError("Aucune source de puissance disponible (capteur de luminosité ou heure)")
+            self.reason = f"Puissance automatique : {power} % ({self._auto_how()})"
+            await self.async_apply()
+        elif self.state.get("auto_level") is not None:
+            self.module.remember_level(self.area_id, self.profile(), self.state["auto_level"])
+            self._clear_auto()
+            self.reason = "Puissance réglée à la main"
+        self._changed()
+
     async def async_reevaluate(self) -> None:
         """Decide again as if someone had just come in: on or off, and the
         automatic power (the dimmer value and a hand switch-off are forgotten)."""

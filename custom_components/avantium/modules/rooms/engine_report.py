@@ -147,6 +147,7 @@ class RoomReport:
             "transition_end": self._t_end.isoformat() if self.transition and self._t_end else None,
             "next_wakeup": (nw.isoformat() if (nw := self.next_wakeup()) else None),
             "level": self.level(),
+            "auto_power": self.auto_power_state(),
             "kelvin": self.applied_kelvin(),
             "reason": self.reason,
             "presence": self.presence(),
