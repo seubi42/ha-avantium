@@ -398,10 +398,15 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             state = self.hass.states.get(eid)
             if not (target["kelvin"] and target["brightness"] and state and state.state == "on"):
                 continue
-            if self._last_kelvin.get(eid) == int(target["kelvin"]):
+            # The level is sent again with the colour: on many Zigbee bulbs a new
+            # transition halts the one in progress, which could strand the level
+            # halfway (e.g. 38 % instead of 34 %).
+            level_ok = abs((state.attributes.get("brightness") or 0) - target["brightness"]) <= 3
+            if self._last_kelvin.get(eid) == int(target["kelvin"]) and level_ok:
                 continue
             await self.call_service("light", "turn_on", {
                 "entity_id": eid,
+                "brightness": target["brightness"],
                 "color_temp_kelvin": target["kelvin"],
                 "transition": transition,
             }, gap=FOLLOW_GAP_S)

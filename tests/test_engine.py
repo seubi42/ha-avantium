@@ -192,7 +192,8 @@ async def test_natural_light_moves_temperature_only(hass: HomeAssistant, house, 
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     follow = [c.data for c in on[before:]]
-    assert follow and all(set(d) == {"entity_id", "color_temp_kelvin", "transition"} for d in follow)
+    # Never a state change: the colour moves, the level is only restated.
+    assert follow and all(set(d) == {"entity_id", "brightness", "color_temp_kelvin", "transition"} for d in follow)
 
 
 async def _ws_nl(client, changes):
@@ -483,3 +484,14 @@ async def test_simulated_hour_is_followed_quickly_and_paced(hass: HomeAssistant,
     again = [c.data for c in on[count:] if c.data.get("entity_id") == ids["bedside"]
              and c.data.get("color_temp_kelvin") != last]
     assert not again
+    # A level left halfway by the bulb is put back with the next update.
+    brightness = sent[-1]["brightness"]
+    hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"], "brightness": brightness + 10,
+                                                 "min_color_temp_kelvin": 1851, "max_color_temp_kelvin": 6500})
+    count = len(on)
+    await _ws_nl(client, {"simulated_minute": 13 * 60 - 20})
+    freezer.tick(2)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    fixed = [c.data for c in on[count:] if c.data.get("entity_id") == ids["bedside"]]
+    assert fixed and fixed[-1]["brightness"] == brightness
