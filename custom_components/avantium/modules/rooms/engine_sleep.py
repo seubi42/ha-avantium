@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from ...core.discovery import Kind, active_equipment
-from ...core.room_light import Profile
+from ...core.room_light import Profile, clamp_kelvin
 from ...core.transitions import LampPoint, bedtime_frame, wakeup_frame, wakeup_progress, wakeup_window
 from .engine_const import NATUREL, TRANSITION_TICK
 
@@ -216,9 +216,10 @@ class SleepWake:
             state = self.hass.states.get(point.entity_id)
             modes = (state.attributes.get("supported_color_modes") or []) if state else []
             if point.kelvin and "color_temp" in modes:
-                low = state.attributes.get("min_color_temp_kelvin") or point.kelvin
-                high = state.attributes.get("max_color_temp_kelvin") or point.kelvin
-                data["color_temp_kelvin"] = max(low, min(high, point.kelvin))
+                kelvin = clamp_kelvin(point.kelvin, self.prefs())
+                low = state.attributes.get("min_color_temp_kelvin") or kelvin
+                high = state.attributes.get("max_color_temp_kelvin") or kelvin
+                data["color_temp_kelvin"] = max(low, min(high, kelvin))
             await self._call("turn_on", data)
 
     def next_wakeup(self) -> datetime | None:

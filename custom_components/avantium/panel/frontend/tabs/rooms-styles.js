@@ -51,6 +51,22 @@ export const STYLES = `
   .time { margin-top: 8px; height: 38px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); padding: 0 10px; font-size: 16px; color-scheme: dark; }
   .temp-preview { margin: 14px 0 6px; }
   .temp-bar { position: relative; height: 16px; border-radius: 8px; }
+  .wr-chart { display: grid; gap: 8px; margin: 10px 0 14px; }
+  .wr-row { display: grid; grid-template-columns: minmax(110px, 180px) 1fr 130px; align-items: center; gap: 12px; font-size: 13px; }
+  .wr-name { display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wr-name i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+  .wr-name b { font-weight: 500; }
+  .wr-track { position: relative; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .wr-span { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; background: var(--c); }
+  .wr-room { position: absolute; top: -3px; bottom: -3px; border-radius: 7px; border: 2px solid #fff; box-shadow: 0 0 6px rgba(0,0,0,.6); }
+  .wr-val { font-size: 12px; color: var(--secondary-text-color); text-align: right; }
+  .wr-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 6px; }
+  .wr-btn { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); border: 1px solid transparent; }
+  .wr-btn span { display: flex; flex-direction: column; gap: 2px; }
+  .wr-btn small { font-size: 11px; color: var(--secondary-text-color); }
+  .wr-btn.on { border-color: var(--primary-color, #ff9800); }
+  .wr-btn[disabled] { opacity: .4; cursor: default; }
+  .wr-btn:hover:not([disabled]) { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
   .temp-bar i { position: absolute; top: -4px; bottom: -4px; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.6); transform: translateX(-50%); }
   .temp-preview.off .temp-bar i { display: none; }
   .temp-scale { position: relative; height: 34px; margin-top: 6px; font-size: 11px; color: var(--secondary-text-color); }

@@ -172,6 +172,12 @@ avec elle. Son état (`rooms.state`) survit aux redémarrages.
   appliquées aux lampes allumées.
 - **Ambiances** : Naturel (variateur + lumière naturelle, spec §6), Blanc
   (température fixe `white_kelvin`), puis les thèmes.
+- **Plage de blanc** (par pièce, `range_min_k` / `range_max_k`) : toute
+  température envoyée aux lampes de la pièce y est bornée (`room_kelvin`, et le
+  coucher naturel), quelle que soit l'ambiance, puis chaque lampe reste bornée à
+  sa propre plage. Par défaut la plage complète (1500–6500 K) ; la page Pièce
+  propose la plage commune aux lampes (`white_common` du snapshot), où toutes
+  donnent le même blanc.
 - **Lumière naturelle** : à chaque nouvelle référence, seules les températures
   des lampes allumées changent (transition 30 s, 1 s quand l'heure est simulée, avec le niveau redonné pour qu'une ampoule Zigbee ne reste pas bloquée à mi-chemin), jamais leur état. Au plus une commande par lampe et par seconde, et aucune si sa température (bornée à sa plage) ne change pas.
 - **Entités par pièce** (un appareil « Pièce » par pièce) :

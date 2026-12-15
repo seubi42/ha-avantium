@@ -495,3 +495,36 @@ async def test_simulated_hour_is_followed_quickly_and_paced(hass: HomeAssistant,
     await hass.async_block_till_done()
     fixed = [c.data for c in on[count:] if c.data.get("entity_id") == ids["bedside"]]
     assert fixed and fixed[-1]["brightness"] == brightness
+
+
+async def test_room_white_range_bounds_every_lamp(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"
+
+    on.clear()
+    msg = await _ws(client, action="set_prefs", area_id=prime.id, changes={"range_min_k": 3000, "range_max_k": 3000})
+    assert msg["success"]
+    await hass.async_block_till_done()
+    sent = [c.data for c in on if c.data.get("entity_id") == ids["bedside"] and "color_temp_kelvin" in c.data]
+    assert sent and sent[-1]["color_temp_kelvin"] == 3000
+
+    # Blanc at 6000 K stays inside the room range too.
+    on.clear()
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"white_kelvin": 6000, "range_min_k": 2500, "range_max_k": 4000})
+    await hass.async_block_till_done()
+    sent = [c.data for c in on if c.data.get("entity_id") == ids["bedside"] and "color_temp_kelvin" in c.data]
+    assert sent and all(2500 <= d["color_temp_kelvin"] <= 4000 for d in sent)
+
+    # The snapshot gives the range every lamp shares (the bedside: 2200–6500 K).
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["white_common"] == [2200, 6500]
+
+    # A minimum above the maximum is refused.
+    msg = await _ws(client, action="set_prefs", area_id=prime.id, changes={"range_min_k": 5000, "range_max_k": 4000})
+    assert not msg["success"]

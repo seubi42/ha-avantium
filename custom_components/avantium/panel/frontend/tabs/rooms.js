@@ -247,6 +247,9 @@ class AvantiumTabRooms extends HTMLElement {
         }
         this._act({ action: "reset_prefs", area_id: this._view.area, keys: el.dataset.keys ? el.dataset.keys.split(",") : [], zones: el.dataset.zones === "1" }, "Valeurs par défaut rétablies");
         break;
+      case "white-range-set":
+        this._act({ action: "set_prefs", area_id: this._view.area, changes: { range_min_k: Number(el.dataset.min), range_max_k: Number(el.dataset.max) } }, "Plage de blanc enregistrée");
+        break;
       case "reset-zone":
         this._act({ action: "reset_zone", area_id: this._view.area, entity_id: entity }, "Valeurs par défaut du rôle rétablies");
         break;
@@ -360,6 +363,16 @@ class AvantiumTabRooms extends HTMLElement {
     } else if (action === "pref") {
       const value = el.type === "checkbox" ? el.checked : el.type === "time" || el.tagName === "SELECT" ? el.value : Number(el.value);
       this._act({ action: "set_prefs", area_id: this._view.area, changes: { [el.dataset.key]: value } }, "Préférence enregistrée");
+    } else if (action === "white-range") {
+      // The other bound follows when the two cross, so the range stays valid.
+      const card = el.closest(".card");
+      let min = Number(card.querySelector("[data-key=range_min_k]").value);
+      let max = Number(card.querySelector("[data-key=range_max_k]").value);
+      if (min > max) {
+        if (el.dataset.key === "range_min_k") max = min;
+        else min = max;
+      }
+      this._act({ action: "set_prefs", area_id: this._view.area, changes: { range_min_k: min, range_max_k: max } }, "Plage de blanc enregistrée");
     } else if (action === "zone") {
       const row = el.closest("[data-zone]");
       const ratio = Number(row.querySelector("[data-field=ratio]").value);

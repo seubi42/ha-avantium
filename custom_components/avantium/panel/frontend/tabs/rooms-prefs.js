@@ -105,6 +105,8 @@ export class PrefsMethods {
         </div>
       </div>
 
+      ${r.house ? "" : this._whiteRangeCard(r, lights)}
+
       ${r.house ? "" : `<div class="card">
         <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._resetBtn(r, [], true)}${this._profileSwitch()}</div>
         <p class="subtitle">Chaque lampe a une <b>part</b> (sa puissance quand le variateur est à fond${this._profile === "sommeil" ? `, dans la limite du plafond Sommeil de ${p.sleep_ceiling} %` : ""}) et un <b>seuil</b> (la position du variateur où elle s'allume). Le graphique montre qui s'allume, et à quel niveau.</p>
@@ -142,6 +144,55 @@ export class PrefsMethods {
       ${r.house ? "" : `${this._orderCard(r)}
       ${this._scheduleCard(r)}`}
       <p class="hint center">${r.house ? "Les réglages sont enregistrés dès que vous relâchez un curseur, et s'appliquent aux pièces qui ne sont pas « sur mesure »." : "Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer."}</p>`;
+  }
+
+  // ----- white range
+  /** White range of each lamp, as Home Assistant reports it. */
+  _lampRanges(lights) {
+    return lights.map((e, i) => {
+      const a = this._hass.states[e.entity_id]?.attributes || {};
+      const ok = (a.supported_color_modes || []).includes("color_temp") && a.min_color_temp_kelvin && a.max_color_temp_kelvin;
+      return { e, i, min: ok ? a.min_color_temp_kelvin : null, max: ok ? a.max_color_temp_kelvin : null };
+    });
+  }
+
+  /** Room white range: min / max for every lamp, with the common and full ranges one click away. */
+  _whiteRangeCard(r, lights) {
+    const SCALE = [1500, 6500];
+    const p = r.prefs;
+    const pos = (k) => ((Math.max(SCALE[0], Math.min(SCALE[1], k)) - SCALE[0]) * 100) / (SCALE[1] - SCALE[0]);
+    const ranges = this._lampRanges(lights);
+    const known = ranges.filter((x) => x.min);
+    const common = r.white_common || null; // computed by the server, same rule as the engine
+    const isFull = p.range_min_k === SCALE[0] && p.range_max_k === SCALE[1];
+    const isCommon = common && p.range_min_k === common[0] && p.range_max_k === common[1];
+    const commonHint = !known.length ? "Aucune lampe de la pièce ne donne sa plage de blanc."
+      : !common ? "Les plages des lampes ne se recouvrent pas : pas de blanc commun à toutes."
+      : `${common[0]} – ${common[1]} K : toutes les lampes donnent le même blanc.`;
+    const span = (min, max, color) => `<span class="wr-span" style="left:${pos(min)}%;width:${Math.max(0.8, pos(max) - pos(min))}%;--c:${color}"></span>`;
+    return `<div class="card">
+      <div class="kind-head"><ha-icon icon="mdi:thermometer-lines"></ha-icon><h2>Plage de blanc</h2></div>
+      <p class="subtitle">Les températures envoyées aux lampes de la pièce restent dans cette plage, quelle que soit l'ambiance (Naturel, Blanc, Sommeil, réveil). Chaque lampe reste aussi bornée à ses propres limites.</p>
+      <div class="wr-chart">
+        <div class="wr-row"><span class="wr-name"><b>Pièce</b></span><div class="wr-track" style="background:${kelvinGradient(SCALE[0], SCALE[1])}"><span class="wr-room" style="left:${pos(p.range_min_k)}%;width:${Math.max(0.8, pos(p.range_max_k) - pos(p.range_min_k))}%"></span></div><span class="wr-val">${p.range_min_k} – ${p.range_max_k} K</span></div>
+        ${ranges.map((x) => `<div class="wr-row"><span class="wr-name"><i style="background:${PALETTE[x.i % PALETTE.length]}"></i>${esc(x.e.name)}</span><div class="wr-track">${x.min ? span(x.min, x.max, PALETTE[x.i % PALETTE.length]) : ""}</div><span class="wr-val">${x.min ? `${x.min} – ${x.max} K` : "pas de blanc réglable"}</span></div>`).join("")}
+      </div>
+      <div class="wr-presets">
+        <button class="wr-btn ${isCommon ? "on" : ""}" data-do="white-range-set" ${common ? `data-min="${common[0]}" data-max="${common[1]}"` : "disabled"} title="${esc(commonHint)}"><ha-icon icon="mdi:set-center"></ha-icon><span><b>Plage commune</b><small>Conseillée · ${esc(commonHint)}</small></span></button>
+        <button class="wr-btn ${isFull ? "on" : ""}" data-do="white-range-set" data-min="${SCALE[0]}" data-max="${SCALE[1]}"><ha-icon icon="mdi:arrow-expand-horizontal"></ha-icon><span><b>Plage complète</b><small>Par défaut · chaque lampe va jusqu'à ses propres limites.</small></span></button>
+      </div>
+      <div class="prefs-grid">
+        ${this._rangeSlider(p, "range_min_k", "Minimum (le plus chaud)")}
+        ${this._rangeSlider(p, "range_max_k", "Maximum (le plus froid)")}
+      </div>
+    </div>`;
+  }
+
+  _rangeSlider(p, key, label) {
+    return `<div class="pref" data-out>
+      <div class="pref-head"><label>${label}</label><output>${formatPref(key, p[key])}</output></div>
+      <input type="range" min="1500" max="6500" step="50" value="${p[key]}" data-do="white-range" data-key="${key}">
+    </div>`;
   }
 
   // ----- shutters

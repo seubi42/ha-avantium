@@ -98,6 +98,10 @@ PREF_DEFAULTS: dict[str, Any] = {
     "auto_power_lux_curve": [[0, 100], [50, 70], [200, 25], [500, 10]],
     "lux_threshold": 50,
     "white_kelvin": 3500,
+    # White range of the room: every temperature sent to its lamps stays inside
+    # (the full scale by default; each lamp then uses its own limits).
+    "range_min_k": 1500,
+    "range_max_k": 6500,
     "schedule_assist": True,
     "schedule_sleep_profile": True,
     "schedule_absence_factor": 3,
@@ -144,6 +148,8 @@ PREF_LIMITS: dict[str, Limit] = {
     "absence_delay_s": Limit(0, 3600),
     "lux_threshold": Limit(0, 10000),
     "white_kelvin": Limit(1500, 6500),
+    "range_min_k": Limit(1500, 6500),
+    "range_max_k": Limit(1500, 6500),
     "schedule_absence_factor": Limit(1, 10),
     "covers_open_offset_min": Limit(-120, 120),
     "covers_close_offset_min": Limit(-120, 120),
@@ -241,7 +247,38 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
                 raise ValueError(f"{key} doit être entre {limit.low:g} et {limit.high:g}")
             value = int(round(value))
         result[key] = value
+    if result["range_min_k"] > result["range_max_k"]:
+        raise ValueError("Le minimum de la plage de blanc dépasse son maximum")
     return result
+
+
+KELVIN_SCALE = (1500, 6500)
+
+
+def lamp_ranges(attrs_list: list[dict[str, Any]]) -> list[tuple[int, int]]:
+    """White range of each lamp that has one (min, max in K)."""
+    ranges = []
+    for attrs in attrs_list:
+        if "color_temp" not in (attrs.get("supported_color_modes") or []):
+            continue
+        low, high = attrs.get("min_color_temp_kelvin"), attrs.get("max_color_temp_kelvin")
+        if low and high:
+            ranges.append((int(low), int(high)))
+    return ranges
+
+
+def common_range(ranges: list[tuple[int, int]]) -> tuple[int, int] | None:
+    """The temperatures every lamp can show, clipped to the scale; None if they do not overlap."""
+    if not ranges:
+        return None
+    low = max(KELVIN_SCALE[0], max(r[0] for r in ranges))
+    high = min(KELVIN_SCALE[1], min(r[1] for r in ranges))
+    return (low, high) if low <= high else None
+
+
+def clamp_kelvin(kelvin: int, prefs: dict[str, Any]) -> int:
+    """A temperature brought inside the room's white range."""
+    return max(prefs["range_min_k"], min(prefs["range_max_k"], int(kelvin)))
 
 
 def zone_setting(role: str | None, stored: dict[str, Any] | None, profile: Profile) -> ZoneSetting:

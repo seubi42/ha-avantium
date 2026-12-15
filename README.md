@@ -15,7 +15,7 @@ propose un rôle pour chacun, et crée lui-même les étiquettes manquantes.
 |---|---|
 | **Lumière naturelle** | Une température de couleur de référence qui suit le soleil (courbe lissée, réglable, simulable). |
 | **Moteur de pièce** | Allumage sur présence et luminosité, extinction après absence, mode Auto ou Manuel, luminaire virtuel `light.<pièce>_eclairage`. |
-| **Variateur** | Une seule position pilote toutes les lampes : part et seuil par lampe, température locale autour de la lumière naturelle. |
+| **Variateur** | Une seule position pilote toutes les lampes : part et seuil par lampe, température locale autour de la lumière naturelle, bornée à la plage de blanc de la pièce (plage commune aux lampes en un clic). |
 | **Ambiances** | Naturel, Blanc et thèmes animés (palettes douces pour les lampes couleur, scènes natives en rotation pour les modèles à effets). Ordre réglable par pièce. |
 | **Sommeil** | Coucher naturel (la lumière se réchauffe et s'éteint en 10 min), puis la présence n'allume plus rien. |
 | **Réveil** | Montée progressive avant l'heure choisie, chevets d'abord ; ouverture des volets en paliers si le soleil est levé. |

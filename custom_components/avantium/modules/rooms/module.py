@@ -51,6 +51,9 @@ from ...core.room_light import (
     PREF_DEFAULTS,
     PREF_GROUPS,
     Profile,
+    clamp_kelvin,
+    common_range,
+    lamp_ranges,
     local_temperature,
     to_brightness,
     validate_prefs,
@@ -642,14 +645,16 @@ class RoomsModule(AvantiumModule):
         """Colour temperature the room applies at ``level`` (before each lamp's own limits)."""
         prefs = self.prefs(area_id)
         if profile is Profile.SLEEP:
-            return int(prefs["sleep_kelvin"])
-        if kelvin_override is not None:
-            return int(kelvin_override)
-        if prefs["dimmer_temperature"]:
-            return local_temperature(
+            kelvin = prefs["sleep_kelvin"]
+        elif kelvin_override is not None:
+            kelvin = kelvin_override
+        elif prefs["dimmer_temperature"]:
+            kelvin = local_temperature(
                 self._reference(), level, prefs["neutral_pct"], prefs["warm_offset_k"], prefs["cool_offset_k"]
             )
-        return self._reference()
+        else:
+            kelvin = self._reference()
+        return clamp_kelvin(kelvin, prefs)
 
     def room_targets(
         self, room: Room, level: float, profile: Profile, kelvin_override: int | None = None
@@ -675,6 +680,13 @@ class RoomsModule(AvantiumModule):
                 "kelvin": lamp_k,
             })
         return targets
+
+    def white_common(self, room: Room) -> list[int] | None:
+        """White range every active lamp of the room can show (None: none, or no overlap)."""
+        attrs = [state.attributes for eq in active_equipment(room, Kind.LIGHT)
+                 if (state := self.hass.states.get(eq.entity.entity_id))]
+        common = common_range(lamp_ranges(attrs))
+        return list(common) if common else None
 
     def _purge(self, area_id: str | None) -> None:
         """A deleted area leaves nothing behind (its engine stops in _sync_engines)."""
@@ -786,6 +798,7 @@ class RoomsModule(AvantiumModule):
             "prefs": self.prefs(room.area.id),
             "custom_groups": list(self._custom.get(room.area.id, [])),
             "reference_k": self._reference(),
+            "white_common": self.white_common(room),
             "manual_presence": self._presence.get(room.area.id),
             "recent_ambiances": self._recent.get(room.area.id, []),
             "ambiance_order": self._order.get(room.area.id, []),
