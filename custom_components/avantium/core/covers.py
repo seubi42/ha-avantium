@@ -19,7 +19,7 @@ import math
 
 OPEN = "open"
 CLOSE = "close"
-WAKE_STEPS = 4  # wake-up opening: 25 %, 50 %, 75 %, 100 %
+WAKE_STEPS = 4  # legacy fixed wake-up steps (the wake-up now uses the opening ramp)
 
 
 def events(

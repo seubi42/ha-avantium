@@ -159,18 +159,18 @@ class RoomCovers:
             await self._call("close_cover")
 
     async def async_wake(self, progress: float, end: bool = False) -> None:
-        """Wake-up: open in steps, only after sunrise (spec §9.2, W01–W06)."""
+        """Wake-up: open with the sunrise steps, only after sunrise (spec §9.2, W01–W06)."""
         now = self.engine.clock_now()
         if not self.entity_ids() or not self.auto() or not self.prefs()["covers_wake_open"] or self.overridden(now):
             return
         if not rules.daylight(now, self.moments(now)):
             return
-        target = 100 if end else rules.wake_position(progress)
-        if target <= self._wake_pos:
-            return
-        self._wake_pos = target
-        self.engine.log("covers", f"Réveil : volets à {target} %")
-        await self._move_to(target)
+        if self._wake_pos or (progress <= 0 and not end):
+            return  # already opening: the ramp brings them to 100 %
+        # Same steps as a sunrise opening (« crans à l'ouverture »).
+        self._wake_pos = 1
+        self.engine.log("covers", "Réveil : ouverture des volets" + self._steps_text(rules.OPEN))
+        await self._start_ramp(rules.OPEN, now)
 
     def wake_reset(self) -> None:
         self._wake_pos = 0

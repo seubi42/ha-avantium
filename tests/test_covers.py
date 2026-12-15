@@ -121,3 +121,26 @@ async def test_covers_open_steps_in_real_time(hass: HomeAssistant, house, entry,
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
     assert [c.data["position"] for c in position] == [33, 67, 100]
+
+
+async def test_wakeup_opens_with_the_opening_steps(hass: HomeAssistant, house, entry, hass_ws_client) -> None:  # noqa: F811
+    """The wake-up uses the « crans à l'ouverture » setting, like a sunrise."""
+    from homeassistant.const import SUN_EVENT_SUNRISE
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "cover", "open_cover")
+    position = async_mock_service(hass, "cover", "set_cover_position")
+    prime, _hub, ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["cover"], "role": "cover"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"covers_open_steps": 2, "covers_open_duration_min": 10})
+    sunrise = dt_util.as_local(get_astral_event_date(hass, SUN_EVENT_SUNRISE, dt_util.now().date()))
+    await _sim(client, hass, sunrise.hour * 60 + sunrise.minute + 60)  # daylight, no sun event crossed
+    covers = entry.runtime_data.modules["rooms"].engines[prime.id].covers
+    covers.wake_reset()
+    await covers.async_wake(0.1)
+    await covers.async_wake(0.6)
+    await hass.async_block_till_done()
+    assert [c.data["position"] for c in position] == [50]  # first of 2 notches; the ramp does the rest

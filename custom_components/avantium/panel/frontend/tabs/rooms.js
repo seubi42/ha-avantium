@@ -1107,7 +1107,7 @@ class AvantiumTabRooms extends HTMLElement {
       </div>
       <div class="${p.covers_auto ? "" : "dim"}">
         ${this._prefToggle(r, "covers_close_on_sleep", "Fermer au Sommeil", "Les volets se ferment quand la pièce passe en Sommeil.")}
-        ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Ouverture en quelques paliers pendant le réveil, seulement si le soleil est levé.") : ""}
+        ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Au début du réveil, avec les mêmes crans qu'à l'ouverture, seulement si le soleil est levé.") : ""}
       </div>
     </div>`;
   }
