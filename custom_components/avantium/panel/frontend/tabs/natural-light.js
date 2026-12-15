@@ -11,6 +11,13 @@
  * published); releasing it applies the value. The panel never computes
  * anything itself: every number comes from the engine.
  */
+const SUBTABS = [
+  ["naturel", "mdi:white-balance-sunny", "Lumière naturelle"],
+  ["variateur", "mdi:knob", "Variateur"],
+  ["sommeil", "mdi:weather-night", "Sommeil et réveil"],
+  ["presence", "mdi:motion-sensor", "Présence"],
+  ["volets", "mdi:window-shutter-auto", "Volets"],
+];
 const V = new URL(import.meta.url).search;
 const { cardStyles, formatMinute, minuteOfDay, kelvinGradient } = await import(`../components/theme.js${V}`);
 await import(`../components/curve-chart.js${V}`);
@@ -211,8 +218,27 @@ class AvantiumTabNaturalLight extends HTMLElement {
         :host([mode=manuel]) .manual-note { display: block; }
         .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; }
         .flash { font-size: 12px; color: var(--secondary-text-color); }
+        .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 20px; }
+        .subtabs button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-size: 14px; color: var(--secondary-text-color); background: var(--secondary-background-color); transition: background .2s, color .2s; }
+        .subtabs button ha-icon { --mdc-icon-size: 18px; }
+        .subtabs button.active { background: color-mix(in srgb, var(--primary-color) 22%, var(--secondary-background-color)); color: var(--primary-text-color); }
+        .subtabs .sep { width: 1px; background: var(--divider-color); margin: 4px 6px; }
+        .sub { display: none; }
+        .sub.active { display: block; }
+        
+        details.accordion > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 0; margin: 0; font-size: inherit; color: var(--primary-text-color); }
+        details.accordion > summary::-webkit-details-marker { display: none; }
+        details.accordion > summary h2 { margin: 0; }
+        details.accordion > summary .grow { flex: 1; }
+        details.accordion > summary .chev { transition: transform .2s; color: var(--secondary-text-color); }
+        details.accordion[open] > summary .chev { transform: rotate(180deg); }
+        details.accordion > .acc-body { padding-top: 18px; }
+        .house-lead { margin: -6px 0 16px; font-size: 13px; color: var(--secondary-text-color); }
       </style>
-      <h2 class="house-title first">Lumière naturelle</h2>
+      <div class="subtabs" role="tablist">
+        ${SUBTABS.map(([key, icon, label], i) => `${i === 1 ? `<span class="sep"></span>` : ""}<button data-sub="${key}" role="tab"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}
+      </div>
+      <div class="sub" data-sub="naturel">
 
       <div class="card hero">
         <div class="swatch"></div>
@@ -275,8 +301,9 @@ class AvantiumTabNaturalLight extends HTMLElement {
         <div class="events"></div>
       </div>
 
-      <div class="card curve-settings">
-        <h2>Réglages de la courbe</h2>
+      <details class="card accordion curve-settings">
+        <summary><ha-icon icon="mdi:tune-vertical"></ha-icon><div class="grow"><h2>Réglages de la courbe</h2><span class="subtitle" style="margin:0">Températures de nuit et de midi, décalages, forme de la courbe.</span></div><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></summary>
+        <div class="acc-body">
         <p class="subtitle">La courbe se redessine pendant que vous déplacez un curseur ; la valeur est enregistrée quand vous le relâchez.</p>
         <div class="manual-note">Utilisés en mode automatique. Vous pouvez les préparer pendant que la lumière est en manuel.</div>
         <div class="grid">${CURVE_SLIDERS.map(sliderRow).join("")}</div>
@@ -286,14 +313,31 @@ class AvantiumTabNaturalLight extends HTMLElement {
           <summary>Réglages avancés</summary>
           <div class="grid">${ADVANCED.map(sliderRow).join("")}</div>
         </details>
-      </div>
+        </div>
+      </details>
       <div class="footer"><span class="error"></span><span class="flash"></span></div>
-      <h2 class="house-title">Réglages par défaut des pièces</h2>
-      <p class="subtitle house-sub">Les pièces les utilisent tant qu'un bloc n'est pas réglé « sur mesure » dans leurs Préférences.</p>
-      <avantium-house-prefs></avantium-house-prefs>`;
+      </div>
+      <div class="sub house" data-sub="house">
+        <p class="subtitle house-lead">Réglages par défaut des pièces : elles les utilisent tant que ce bloc n'est pas réglé « sur mesure » dans leurs Préférences.</p>
+        <avantium-house-prefs></avantium-house-prefs>
+      </div>`;
 
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._chart = $("avantium-curve-chart");
+
+    // Sub-tabs: natural light first, then one per family of room defaults.
+    const showSub = (key) => {
+      if (!SUBTABS.some(([k]) => k === key)) key = "naturel";
+      this._sub = key;
+      localStorage.setItem("avantium.generalTab", key);
+      this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => b.classList.toggle("active", b.dataset.sub === key));
+      $('.sub[data-sub="naturel"]').classList.toggle("active", key === "naturel");
+      $('.sub[data-sub="house"]').classList.toggle("active", key !== "naturel");
+      if (key !== "naturel") $("avantium-house-prefs").setAttribute("section", key);
+      if (key === "naturel") this._chart?.requestUpdate?.();
+    };
+    this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => b.addEventListener("click", () => showSub(b.dataset.sub)));
+    showSub(localStorage.getItem("avantium.generalTab") || "naturel");
 
     // Mode
     this.shadowRoot.querySelectorAll(".modes button").forEach((btn) =>

@@ -1087,7 +1087,7 @@ class AvantiumTabRooms extends HTMLElement {
 
   /** Header of a preferences block: house defaults (reset) or room (Maison / Sur mesure). */
   _blockHead(r, group, icon, title, keys) {
-    if (r.house) return `<div class="kind-head"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>${this._resetBtn(r, keys)}</div>`;
+    if (r.house) return `<div class="kind-head" data-block="${group}"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>${this._resetBtn(r, keys)}</div>`;
     const custom = !this._inherited(r, group);
     return `<div class="kind-head"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>
       <label class="toggle small-toggle custom-toggle" title="${custom ? "Réglé pour cette pièce. Décocher pour revenir aux réglages de la maison." : "Suit les réglages de la maison. Cocher pour régler cette pièce à part."}"><input type="checkbox" data-do="custom" data-group="${group}" ${custom ? "checked" : ""}><span>${custom ? "Sur mesure" : "Maison"}</span></label></div>`;
@@ -1923,10 +1923,26 @@ class AvantiumHousePrefs extends AvantiumTabRooms {
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
       <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+    // One sub-tab of Général shows only its blocks.
+    const keep = HOUSE_SECTIONS[this.getAttribute("section")];
+    if (keep) {
+      this.shadowRoot.querySelectorAll(".kind-head[data-block]").forEach((head) => {
+        if (!keep.includes(head.dataset.block)) head.closest(".card").style.display = "none";
+      });
+    }
     if (this._flash && !this._error) {
       clearTimeout(this._flashTimer);
       this._flashTimer = setTimeout(() => { this._flash = ""; this.shadowRoot.querySelector(".toast")?.classList.remove("show"); }, 2500);
     }
   }
+
+  static get observedAttributes() {
+    return ["section"];
+  }
+
+  attributeChangedCallback() {
+    if (this._data) this._render();
+  }
 }
+const HOUSE_SECTIONS = { variateur: ["variateur"], sommeil: ["sommeil", "reveil"], presence: ["presence"], volets: ["volets"] };
 if (!customElements.get("avantium-house-prefs")) customElements.define("avantium-house-prefs", AvantiumHousePrefs);
