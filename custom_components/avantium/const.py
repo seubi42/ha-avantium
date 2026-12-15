@@ -7,7 +7,7 @@ from typing import Final
 from homeassistant.const import Platform
 
 DOMAIN: Final = "avantium"
-VERSION: Final = "0.21.0"
+VERSION: Final = "0.22.0"
 
 PLATFORMS: Final = [Platform.LIGHT, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 

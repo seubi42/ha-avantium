@@ -62,6 +62,9 @@ def test_sensors_and_covers():
     assert classify(ent("sensor.lux", "Lux", device_class="illuminance")).role is Role.ILLUMINANCE
     assert classify(ent("cover.volet", "Volet", device_class="shutter")).role is Role.COVER
     assert classify(ent("cover.garage", "Garage", device_class="garage")).role is None
+    assert classify(ent("binary_sensor.porte", "Porte", device_class="door")).role is Role.OPENING
+    assert classify(ent("binary_sensor.fenetre", "Fenêtre", device_class="window")).role is Role.OPENING
+    assert classify(ent("lock.entree", "Serrure entrée")).role is Role.LOCK
 
 
 def test_capabilities():

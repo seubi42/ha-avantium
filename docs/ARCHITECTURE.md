@@ -131,7 +131,7 @@ Module `modules/rooms/`, logique pure dans `core/discovery.py`.
   sinon de son appareil), le *domaine* dit ce qu'il sait faire, l'*étiquette*
   dit son rôle. Sans étiquette, AVANTIUM **propose** un rôle (nom, type,
   classe d'appareil) avec un niveau de confiance : sûr, à vérifier, à préciser.
-- **Étiquettes** : 12 étiquettes standard HA (« AVANTIUM · Pièce gérée »,
+- **Étiquettes** : 14 étiquettes standard HA (« AVANTIUM · Pièce gérée »,
   « AVANTIUM · Chevet »…), créées par l'assistant si elles manquent. Les ids
   de la spec (`avantium_managed`, `avantium_light_bedside`…) sont reconnus si
   on les a créés à la main. Changer un rôle ne touche jamais aux autres
@@ -281,6 +281,10 @@ Lever et coucher peuvent se faire en crans (`ramp_position`) : `covers_open_step
 - Main sur un volet (commande du panneau, d'une carte, ou mouvement non commandé par Avantium) : pause de `covers_override_min` (120 min). À la fin, ou sur « Reprendre », la règle du moment s'applique ; les événements passés ne sont jamais rejoués. Rien ne bouge au démarrage.
 - Entité `switch.<pièce>_volets_auto` (si la pièce a des volets), carte `custom:avantium-covers-card`, bloc Volets dans la carte de pièce et dans les Préférences. Actions : `cover` (`service`, `entity_id`, `position`), `resume_covers`.
 - Pas de capteur de fenêtre ou d'obstacle géré pour l'instant (spec §10) : à ajouter avec un rôle dédié.
+
+## Ouvertures et serrures
+
+Rôles `opening` (binary_sensor door / window / opening / garage_door) et `lock` (domaine lock), famille `security`, étiquettes « AVANTIUM · Ouverture » et « AVANTIUM · Serrure ». Témoins seulement : rien n'est piloté. Dans la vue Cartes de l'onglet Pièces, un cadenas fermé quand tout est clos et verrouillé, ouvert (orange, avec le nombre) sinon ; le détail est dans l'infobulle.
 
 ## Plan
 

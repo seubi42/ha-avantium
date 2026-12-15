@@ -74,6 +74,8 @@ ROLE_NAMES: dict[str, str] = {
     Role.ILLUMINANCE: "Luminosité",
     Role.COVER: "Volet",
     Role.COMMAND: "Commande",
+    Role.OPENING: "Ouverture",
+    Role.LOCK: "Serrure",
 }
 KIND_NAMES: dict[str, str] = {
     Kind.LIGHT: "Éclairage",
@@ -81,6 +83,7 @@ KIND_NAMES: dict[str, str] = {
     Kind.ILLUMINANCE: "Luminosité",
     Kind.COVER: "Volets",
     Kind.COMMAND: "Commandes",
+    Kind.SECURITY: "Ouvertures et serrures",
 }
 # Every label id that carries a role or the exclusion, on an entity.
 _ROLE_LABEL_IDS = frozenset().union(

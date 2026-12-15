@@ -39,14 +39,15 @@ const REFRESH_MS = 15_000;
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const KIND_ORDER = ["light", "presence", "illuminance", "cover", "command"];
-const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", command: "mdi:knob" };
+const KIND_ORDER = ["light", "presence", "illuminance", "cover", "security", "command"];
+const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", command: "mdi:knob", security: "mdi:shield-lock-outline" };
 const KIND_HELP = {
   light: "Les lampes que la pièce pilotera, chacune avec son rôle (plafonnier, chevet…).",
   presence: "Ce qui dit si quelqu'un est là. Un radar (mmWave) voit aussi une personne immobile.",
   illuminance: "Mesure de lumière (lux), pour ne pas allumer quand il fait déjà clair.",
   cover: "Volets et stores, utilisés pour le réveil naturel et la nuit.",
   command: "Variateurs et boutons physiques de la pièce.",
+  security: "Capteurs d'ouverture et serrures : la pièce affiche un cadenas fermé quand tout est clos et verrouillé. Témoins seulement, rien n'est piloté.",
 };
 const CONFIDENCE = {
   sur: ["Sûr", "ok"],
@@ -649,6 +650,23 @@ class AvantiumTabRooms extends HTMLElement {
     return `<button class="ucover ${open ? "open" : ""}" style="--pos:${pos ?? (open ? 100 : 0)}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
   }
 
+  /** Padlock of a room: closed when every opening is shut and every lock locked. */
+  _lockBadge(r) {
+    const items = this._active(r, "security");
+    if (!items.length) return "";
+    const states = this._hass.states;
+    const name = (id) => states[id]?.attributes.friendly_name || id;
+    const open = [], unknown = [];
+    items.forEach((e) => {
+      const st = states[e.entity_id];
+      if (!st || ["unavailable", "unknown"].includes(st.state)) unknown.push(name(e.entity_id));
+      else if (e.entity_id.startsWith("lock.") ? st.state !== "locked" : st.state === "on") open.push(`${name(e.entity_id)} : ${e.entity_id.startsWith("lock.") ? ({ unlocked: "déverrouillée", open: "ouverte", jammed: "bloquée", locking: "verrouillage…", unlocking: "déverrouillage…" }[st.state] || st.state) : "ouverte"}`);
+    });
+    const closed = !open.length && !unknown.length;
+    const title = closed ? "Pièce fermée : tout est clos et verrouillé" : [...open, ...unknown.map((n) => `${n} : état inconnu`)].join("\n");
+    return `<span class="ulock ${closed ? "closed" : open.length ? "open" : "unknown"}" title="${esc(title)}"><ha-icon icon="${closed ? "mdi:lock" : open.length ? "mdi:lock-open-variant" : "mdi:lock-question"}"></ha-icon>${open.length ? `<b>${open.length}</b>` : ""}</span>`;
+  }
+
   _renderUsage() {
     const rooms = this._data.rooms.filter((r) => r.managed);
     if (!rooms.length) {
@@ -682,6 +700,7 @@ class AvantiumTabRooms extends HTMLElement {
     return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "#ffd54f"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
       ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="${r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"></ha-icon></button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
+      ${this._lockBadge(r)}
       ${en ? this._coverBtn(r) : ""}
     </div>`;
   }
@@ -826,6 +845,8 @@ class AvantiumTabRooms extends HTMLElement {
     const domain = entityId.split(".")[0];
     const st = this._hass.states[entityId];
     if (domain === "cover") return "cover";
+    if (domain === "lock") return "lock";
+    if (domain === "binary_sensor" && ["door", "window", "opening", "garage_door"].includes(st?.attributes.device_class)) return "opening";
     if (domain === "binary_sensor") return "presence";
     if (domain === "sensor" && st?.attributes.device_class === "illuminance") return "illuminance";
     if (domain === "event" || domain === "sensor") return "command";
@@ -836,7 +857,7 @@ class AvantiumTabRooms extends HTMLElement {
     const q = this._search.trim().toLowerCase();
     if (q.length < 2) return "";
     const area = this._view.area;
-    const domains = new Set(["light", "switch", "binary_sensor", "sensor", "cover", "event"]);
+    const domains = new Set(["light", "switch", "binary_sensor", "sensor", "cover", "event", "lock"]);
     const hits = Object.keys(this._hass.states)
       .filter((id) => domains.has(id.split(".")[0]))
       .map((id) => ({ id, name: this._hass.states[id].attributes.friendly_name || id }))
@@ -1634,6 +1655,10 @@ const STYLES = `
   .ucover { all: unset; cursor: pointer; flex: none; height: 36px; padding: 0 12px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); background: linear-gradient(90deg, color-mix(in srgb, #90caf9 18%, transparent) calc(var(--pos) * 1%), transparent calc(var(--pos) * 1%)), var(--secondary-background-color); transition: all .2s; }
   .ucover ha-icon { --mdc-icon-size: 18px; }
   .ucover.open { color: #90caf9; }
+  .ulock { flex: none; height: 36px; min-width: 36px; padding: 0 8px; box-sizing: border-box; border-radius: 19px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 12px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+  .ulock ha-icon { --mdc-icon-size: 18px; }
+  .ulock.open { color: #ffb74d; background: color-mix(in srgb, #ffb74d 14%, var(--secondary-background-color)); }
+  .ulock.unknown { opacity: .6; }
   .upower.on { background: var(--glow); color: #1a1a1a; box-shadow: 0 0 16px -4px var(--glow); }
   .sched-card { --pc: #4fc3f7; --sc: #9575cd; }
   .sched-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }

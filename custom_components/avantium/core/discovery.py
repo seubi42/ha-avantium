@@ -32,6 +32,8 @@ class Role(StrEnum):
     ILLUMINANCE = "illuminance"
     COVER = "cover"
     COMMAND = "command"
+    OPENING = "opening"
+    LOCK = "lock"
 
 
 class Kind(StrEnum):
@@ -42,6 +44,7 @@ class Kind(StrEnum):
     ILLUMINANCE = "illuminance"
     COVER = "cover"
     COMMAND = "command"
+    SECURITY = "security"
 
 
 ROLE_KIND: dict[Role, Kind] = {
@@ -54,7 +57,11 @@ ROLE_KIND: dict[Role, Kind] = {
     Role.ILLUMINANCE: Kind.ILLUMINANCE,
     Role.COVER: Kind.COVER,
     Role.COMMAND: Kind.COMMAND,
+    Role.OPENING: Kind.SECURITY,
+    Role.LOCK: Kind.SECURITY,
 }
+# Contacts that say a door or a window is open.
+OPENING_CLASSES = ("door", "window", "opening", "garage_door")
 
 
 class Confidence(StrEnum):
@@ -100,6 +107,8 @@ LABELS: tuple[LabelSpec, ...] = (
     LabelSpec(Role.ILLUMINANCE, "avantium_illuminance", "AVANTIUM · Luminosité", "mdi:brightness-5", "green", "Rôle : mesure de luminosité (lux)"),
     LabelSpec(Role.COVER, "avantium_cover", "AVANTIUM · Volet", "mdi:window-shutter", "blue", "Rôle : volet roulant"),
     LabelSpec(Role.COMMAND, "avantium_rotary", "AVANTIUM · Commande", "mdi:knob", "purple", "Rôle : variateur ou bouton physique"),
+    LabelSpec(Role.OPENING, "avantium_opening", "AVANTIUM · Ouverture", "mdi:door-sensor", "cyan", "Rôle : capteur d'ouverture de porte ou de fenêtre"),
+    LabelSpec(Role.LOCK, "avantium_lock", "AVANTIUM · Serrure", "mdi:lock-outline", "cyan", "Rôle : serrure connectée"),
     LabelSpec("excluded", "avantium_excluded", "AVANTIUM · Exclu", "mdi:cancel", "grey", "Jamais piloté par AVANTIUM"),
 )
 LABELS_BY_KEY: dict[str, LabelSpec] = {spec.key: spec for spec in LABELS}
@@ -239,7 +248,14 @@ def classify(entity: EntityInfo) -> Classification:
                 Role.PRESENCE, Source.SUGGESTION, Confidence.CHECK,
                 "Détecteur de mouvement : il ne voit pas une personne immobile",
             )
+        if entity.device_class in OPENING_CLASSES:
+            return Classification(
+                Role.OPENING, Source.SUGGESTION, Confidence.SURE, "Capteur d'ouverture (porte ou fenêtre)"
+            )
         return Classification(None, None, Confidence.ASK, "Capteur sans rôle AVANTIUM")
+
+    if domain == "lock":
+        return Classification(Role.LOCK, Source.SUGGESTION, Confidence.SURE, "Serrure connectée")
 
     if domain == "sensor" and entity.device_class == "illuminance":
         return Classification(
