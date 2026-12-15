@@ -35,6 +35,7 @@ c'est le script qui tranchera.
 
 ### Govee 38cm RGBICWW Smart Ceiling Light Pro — H60A6
 - SKU confirmé par l'étiquette de la lampe de Seb : « H60A6301-YZ-EU » (variante européenne de H60A6).
+- [NON OFFICIEL, catalogue de l'app récupéré par Seb le 15/12, `data/app-library_H60A6.json`] **86 scènes** en 5 catégories Govee : Natural 25, Festival 10, Soothing 24, Life 21, Zootopia 2 (6). Chaque scène a `sceneId` + `scenceParamId` (= `id`/`paramId` de l'API officielle, à confirmer quand la lampe sera sur le compte).
 - [OFFICIEL fiche EU] 120+ segments lumineux (133 LED), 66+ scènes, modes musique, DreamView, Wi-Fi + BLE, Matter.
 - [OFFICIEL] Liste LAN : « Govee Ceiling Light Pro » H60A6.
 - [NON OFFICIEL] LAN limité à 2700-6500 K (firmware 1.00.41), pas de segments pilotables en LAN dans la lib.

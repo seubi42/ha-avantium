@@ -88,6 +88,21 @@ PAL = {
 
 # (motif regex, pictogramme, palette, catégorie). Le premier qui correspond gagne.
 R = [
+ (r'volcano', 'mountain','fire','Nature'),
+ (r'dandelion|herbal|peach', 'flower','spring','Nature'),
+ (r'wheat|cornfield|haystack', 'leaf','summer','Nature'),
+ (r'lightning', 'storm','storm','Météo'),
+ (r'thick fog|red mist', 'mist','mist','Météo'),
+ (r'cloudy day|colorful clouds|clear sky', 'cloud','sky','Météo'),
+ (r'windy day', 'mist','sky','Météo'),
+ (r'father.s day|mother.s day|blessing', 'gift','love','Fêtes'),
+ (r'unspoken love|passion|sweet|care$|fascination', 'heart','love','Ambiance'),
+ (r'ice drinks', 'party','aqua','Ambiance'),
+ (r'skyline', 'city','dusk','Ambiance'),
+ (r'stream', 'water','aqua','Nature'),
+ (r'twilight|dusk', 'sunset','dusk','Nature'),
+ (r'mild|^blue$|gleam', 'breathe','calm','Ambiance'),
+ (r'rainbow circle', 'rainbow','rainbow','Dynamique'),
  (r'sunrise|morning$|morning mist', 'sunrise','dawn','Nature'),
  (r'sunset tide|sunset beach', 'sunset','dusk','Nature'),
  (r'sunset glow|sunset|evening', 'sunset','dusk','Nature'),
@@ -164,7 +179,7 @@ R = [
  (r'bubble|bouncing|marbles', 'breathe','aqua','Dynamique'),
  (r'drinks', 'party','party','Fêtes'),
  (r'profound', 'zen','calm','Ambiance'),
- (r'gary|judy|nick|zdp', 'spark','neon','Collab'),
+ (r'gary|judy|nick|zdp', 'spark','neon','Zootopia 2'),
 ]
 def classify(n):
     k = n.lower()
@@ -238,7 +253,7 @@ json.dump(catalog, open(os.path.join(OUT, 'scenes-catalog.json'), 'w'), ensure_a
 labels = {'H1270': 'Plafonnier Lab — Ceiling Light Ultra (H1270)', 'H6022': 'Table Lamp 1 — Table Lamp 2 (H6022)',
           'H1250': 'Ceiling Light Pro 46 cm (H1250) — pas encore possédée', 'H60A6': 'RGBICWW Ceiling Light Pro 38 cm (H60A6) — pas encore possédée'}
 SRCLBL = {'openapi': 'liste complète, API officielle', 'app-library': 'catalogue complet de l’app (non officiel)', 'firmware-public': 'partiel : scènes firmware seulement, catalogue complet à récupérer'}
-order = ['Nature','Saisons','Météo','Espace','Ambiance','Éclairage','Vivant','Art','Dynamique','Fêtes','Collab','Autres']
+order = ['Nature','Saisons','Météo','Espace','Ambiance','Éclairage','Vivant','Art','Dynamique','Fêtes','Zootopia 2','Autres']
 out = ['<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Icônes des scènes Govee — AVANTIUM</title><style>',
  ':root{--bg:#14161c;--card:#1d2028;--line:#2a2e39;--tx:#e8eaf0;--mu:#8c93a4}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
  'header{padding:32px 32px 8px}h1{font-size:22px;margin:0 0 6px;font-weight:600}header p{color:var(--mu);margin:0;max-width:760px}',
