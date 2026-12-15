@@ -59,6 +59,7 @@ JOURNAL_MAX = 60  # decisions kept per room for the Diagnostic tab
 COMMANDS_MAX = 15  # last light commands kept per room
 PRELIGHT_S = 0.6  # an off lamp is first lit at 1/255 in the right colour, then raised
 PRELIGHT_FADE_S = 1  # soft rise to its level, once the colour is right
+PRELIGHT_GAP_K = 150  # below this gap with the lamp's last known colour, it is lit directly
 MIN_GAP_S = 0.4  # one command per lamp at most this often; in between, only the latest is kept
 
 STATE_DEFAULTS: dict[str, Any] = {
@@ -97,6 +98,9 @@ class RoomEngine:
         self._step = 0
         self._last_step = dt_util.utcnow()
         self._effects: dict[str, str] = {}
+        # Last colour temperature each lamp had (sent by us or seen while on):
+        # HA forgets it once the lamp is off.
+        self._last_kelvin: dict[str, int] = {}
         self._next_effect: dict[str, datetime] = {}
         self._rng = random.Random()
         # Bedtime / wake-up in progress (not persisted: a restart never replays one, §15.4).
@@ -241,7 +245,7 @@ class RoomEngine:
         sensors = active_equipment(room, Kind.PRESENCE)
         manual = self.module.manual_presence(self.area_id)
         if not sensors or manual is not None:
-            # No sensor, or the sensor is overridden by hand (Je suis là / Pièce vide / Planning).
+            # No sensor, or the sensor is overridden by hand (Présent / Pièce vide / Planning).
             if manual == "planning":
                 self.source = "planning"
                 return self.habit("presence")
@@ -717,7 +721,11 @@ class RoomEngine:
         if not theme:
             for target in targets:
                 state = self.hass.states.get(target["entity_id"])
-                if target["kelvin"] and target["brightness"] > 1 and state is not None and state.state == "off":
+                if state is not None and state.state == "on" and state.attributes.get("color_temp_kelvin"):
+                    self._last_kelvin[target["entity_id"]] = int(state.attributes["color_temp_kelvin"])
+                last = self._last_kelvin.get(target["entity_id"])
+                close = last is not None and target["kelvin"] and abs(last - target["kelvin"]) < PRELIGHT_GAP_K
+                if target["kelvin"] and target["brightness"] > 1 and state is not None and state.state == "off" and not close:
                     prelit.add(target["entity_id"])
                     await self._call("turn_on", {"entity_id": target["entity_id"], "brightness": 1, "color_temp_kelvin": target["kelvin"]})
         for index, target in enumerate(targets):
@@ -835,6 +843,11 @@ class RoomEngine:
         the previous one, only the latest is kept and sent when the gap is over.
         """
         entity = data.get("entity_id")
+        if domain == "light" and isinstance(entity, str):
+            if service == "turn_on" and data.get("color_temp_kelvin"):
+                self._last_kelvin[entity] = int(data["color_temp_kelvin"])
+            elif service == "turn_on" and (data.get("effect") or data.get("rgb_color") or data.get("hs_color")):
+                self._last_kelvin.pop(entity, None)
         # Timed steps (bedtime, wake-up, natural light) are already paced by their tick.
         if domain == "light" and isinstance(entity, str) and "transition" not in data:
             now = self.hass.loop.time()

@@ -543,14 +543,19 @@ class AvantiumCard extends HTMLElement {
   _presenceState(r) {
     const p = presenceOf(this._hass, r);
     const src = r.manual_presence == null ? (active(r, "presence").length ? "capteur" : null) : r.manual_presence === "planning" ? "planning" : "manuel";
-    const label = { capteur: "capteur", planning: "planning", manuel: r.manual_presence ? "Je suis là" : "Pièce vide" }[src] || "à choisir";
-    return { p, src, label };
+    // While the absence countdown runs, the sensor is still counted as a detection.
+    const held = src === "capteur" && p === false && r.engine?.pending === "off";
+    const label = src === "capteur" ? (p || held ? "Détecté" : p === false ? "Non détecté" : "Capteur indisponible")
+      : src === "planning" ? "Planning"
+      : src === "manuel" ? (r.manual_presence ? "Présent" : "Pièce vide")
+      : "Présence";
+    return { p: held ? true : p, src, label };
   }
 
   _presenceBits(r) {
     const { p, label } = this._presenceState(r);
     const lux = luxOf(this._hass, r);
-    return `<button class="chip" data-act="pop" data-value="presence"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}" class="${p ? "amber" : ""}"></ha-icon>${p ? "Présent" : p === false ? "Absent" : "Présence"} · ${esc(label)}</button>
+    return `<button class="chip" data-act="pop" data-value="presence"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}" class="${p ? "amber" : ""}"></ha-icon>${esc(label)}</button>
       ${lux !== null ? `<span class="chip static"><ha-icon icon="mdi:brightness-5" class="amber"></ha-icon>${lux} lx</span>` : ""}`;
   }
 
@@ -568,16 +573,16 @@ class AvantiumCard extends HTMLElement {
   }
 
   _popPresence(r) {
-    const { p, src } = this._presenceState(r);
+    const { p, src, label } = this._presenceState(r);
     const sensors = active(r, "presence");
     const now = r.schedule_now || {};
     const choice = (key, icon, label, sub, on) => `<button class="option ${on ? "active" : ""}" data-act="presence" data-value="${key}"><ha-icon icon="${icon}"></ha-icon><span><b>${label}</b><small>${sub}</small></span>${on ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</button>`;
     const planSub = !r.schedule_saved ? "Planning à régler dans les Préférences de la pièce" : now.presence ? `Présence prévue${now.presence_until ? ` jusqu'à ${hhmm(now.presence_until)}` : ""}` : `Absence prévue${now.presence_until ? ` jusqu'à ${hhmm(now.presence_until)}` : ""}`;
     return [`<ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}"></ha-icon>`, "Présence",
-      `${p ? "Quelqu'un est là" : p === false ? "Personne" : "Inconnue"}${r.engine.presence_source === "secours" ? " · capteur indisponible, planning utilisé" : ""}`,
+      `${src === "planning" ? `Planning · ${p ? "présence prévue" : "absence prévue"}` : label}${r.engine.presence_source === "secours" ? " · capteur indisponible, planning utilisé" : ""}`,
       `<div class="options">
         ${sensors.length ? choice("capteur", "mdi:motion-sensor", "Capteur", esc(sensors.map((e) => e.name).join(", ")), src === "capteur") : ""}
-        ${choice("on", "mdi:account", "Je suis là", "Occupé jusqu'à ce que je change", r.manual_presence === true)}
+        ${choice("on", "mdi:account", "Présent", "Occupé jusqu'à ce que je change", r.manual_presence === true)}
         ${choice("off", "mdi:account-off-outline", "Pièce vide", "La pièce s'éteint et reste éteinte", r.manual_presence === false)}
         ${choice("planning", "mdi:calendar-clock", "Planning", planSub, r.manual_presence === "planning")}
       </div>`];

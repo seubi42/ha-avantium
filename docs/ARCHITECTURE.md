@@ -240,7 +240,7 @@ panneau est construit avec ces mêmes cartes.
 | `custom:avantium-power-card` | pastilles Allumé / Auto éclairage / Sommeil (détaillé) ou bulle Auto avec interrupteur (compact) |
 | `custom:avantium-ambiance-card` | tuiles : Naturel, Blanc, ambiances récentes de la pièce, « Autres » en popup |
 | `custom:avantium-dimmer-card` | variateur (barre à glisser), bouton vers la popup des lampes |
-| `custom:avantium-presence-card` | pastille présence ; popup Capteur / Je suis là / Pièce vide / Planning |
+| `custom:avantium-presence-card` | pastille présence ; popup Capteur / Présent / Pièce vide / Planning |
 | `custom:avantium-lights-card` | ligne de résumé (détaillé) ou pastilles de lampes ; popup : intensité et blanc par lampe, Standard / Sommeil |
 
 ```yaml
@@ -265,7 +265,7 @@ show: [power, dimmer]  # room-card détaillée : blocs affichés
   tableau), rendu à part de la carte et pas rafraîchi pendant un glissé.
 - **Ambiances récentes** : le module `rooms` garde les 4 dernières ambiances
   choisies par pièce (`recent_ambiances`), quelle que soit l'origine du choix.
-- **Présence manuelle** : Je suis là / Pièce vide / Planning remplacent le
+- **Présence manuelle** : Présent / Pièce vide / Planning remplacent le
   capteur tant qu'on ne revient pas sur « Capteur » (`present: null`).
 - Éditeur visuel (`avantium-card-editor`) : pièce, mode, nom, icône, blocs.
 - Les actions sont celles du panneau, donc permises aux non-admins.

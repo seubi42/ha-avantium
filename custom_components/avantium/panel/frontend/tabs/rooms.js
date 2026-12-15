@@ -875,7 +875,7 @@ class AvantiumTabRooms extends HTMLElement {
   _renderCards(r) {
     const cards = [
       ["avantium-room-card", "Pièce entière", "Pastilles, éclairage et ambiances. En compact : une pilule variateur."],
-      ["avantium-presence-card", "Présence", "Pastille de présence ; un appui ouvre les choix Capteur, Je suis là, Pièce vide, Planning."],
+      ["avantium-presence-card", "Présence", "Pastille de présence ; un appui ouvre les choix Capteur, Présent, Pièce vide, Planning."],
       ["avantium-power-card", "Marche", "Allumé, Auto éclairage, Sommeil. En compact : bulle Auto avec interrupteur."],
       ["avantium-dimmer-card", "Variateur", "Barre à glisser et bouton vers la popup des lampes."],
       ["avantium-lights-card", "Lampes", "Ligne de résumé, ou une pastille par lampe en compact."],
@@ -957,7 +957,7 @@ class AvantiumTabRooms extends HTMLElement {
     const room = this._room(this._view.area);
     if (room && !this._active(room, "presence").length) anyPresence = room.manual_presence === "planning" ? room.schedule_now.presence : room.manual_presence ?? null;
     if (pv) {
-      pv.textContent = anyPresence === null ? "Inconnue" : anyPresence ? "Quelqu'un est là" : "Personne";
+      pv.textContent = anyPresence === null ? "Inconnue" : anyPresence ? "Présent" : "Personne";
       root.querySelector("[data-live-presence]").classList.toggle("on", !!anyPresence);
     }
     const r = this._room(this._view.area);
@@ -1075,7 +1075,7 @@ class AvantiumTabRooms extends HTMLElement {
           <p class="subtitle">Quand allumer et éteindre automatiquement.</p>
           ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "En dessous, il fait assez sombre pour allumer.", 0, 1000, 5)}
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
-          ${this._prefSlider(r, "absence_delay_s", "Délai avant extinction", "Temps sans présence avant d'éteindre.", 0, 3600, 10)}
+          ${this._prefSlider(r, "absence_delay_s", "Délai d'absence", "Temps sans détection avant que le capteur passe à « Non détecté » et que la pièce s'éteigne.", 0, 3600, 10)}
         </div>
       </div>
       ${this._coversCard(r)}

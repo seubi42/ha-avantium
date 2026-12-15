@@ -378,3 +378,19 @@ async def test_off_lamp_gets_colour_before_brightness(hass: HomeAssistant, house
     assert len(calls) == 2
     assert calls[1]["brightness"] > 1 and calls[1]["transition"] == 1
     assert calls[1]["color_temp_kelvin"] == first[0]["color_temp_kelvin"]
+
+    # Lit again with the same colour it last had: no need for the colour-first step.
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"absence_delay_s": 0})
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+    hass.states.async_set(ids["bedside"], "off", dict(bedside.attributes))
+    on.clear()
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done()
+    calls = [c.data for c in on if c.data["entity_id"] == ids["bedside"]]
+    assert len(calls) == 1 and calls[0]["brightness"] > 1, calls
