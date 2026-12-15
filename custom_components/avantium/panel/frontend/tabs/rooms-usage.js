@@ -91,7 +91,7 @@ export class UsageMethods {
     const cards = [
       ["avantium-room-card", "Pièce entière", "Pastilles, éclairage et ambiances. En compact : une pilule variateur."],
       ["avantium-presence-card", "Présence", "Pastille de présence ; un appui ouvre les choix Capteur, Présent, Pièce vide, Planning."],
-      ["avantium-power-card", "Marche", "Allumé, Auto éclairage, Sommeil. En compact : bulle Auto avec interrupteur."],
+      ["avantium-power-card", "Marche", "Éclairage et Puissance automatiques, Sommeil. En compact : bulle Auto avec interrupteur."],
       ["avantium-dimmer-card", "Variateur", "Barre à glisser et bouton vers la popup des lampes."],
       ["avantium-lights-card", "Lampes", "Ligne de résumé, ou une pastille par lampe en compact."],
       ["avantium-ambiance-card", "Ambiances", "Naturel, Blanc, ambiances récentes et « Autres ». En compact : une bulle."],

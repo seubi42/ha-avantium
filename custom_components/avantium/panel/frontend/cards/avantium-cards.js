@@ -433,8 +433,8 @@ class AvantiumCard extends HTMLElement {
   _powerBits(r, dimmerShown = false) {
     const en = r.engine;
     return `${dimmerShown ? "" : `<button class="chip ${en.on ? "lit" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="mdi:power"></ha-icon>${en.on ? "Allumé" : "Éteint"}</button>`}
-      <button class="chip ${en.control === "auto" ? "green" : ""}" data-act="toggle-control" title="${en.control === "auto" ? "Passer en manuel" : "Revenir en automatique"}"><ha-icon icon="mdi:lightbulb-auto-outline"></ha-icon>Auto éclairage</button>
-      ${en.auto_power == null ? "" : `<button class="chip ${en.auto_power ? "green" : ""}" data-act="toggle-auto-power" ${en.on ? "" : "disabled"} title="${!en.on ? "La puissance sera calculée au prochain allumage automatique" : en.auto_power ? "Puissance automatique (heure, luminosité). Appuyer pour la garder telle quelle" : "Réglée à la main. Appuyer pour recalculer la puissance tout de suite"}"><ha-icon icon="mdi:brightness-auto"></ha-icon>Auto variateur</button>`}
+      <button class="chip ${en.control === "auto" ? "green" : ""}" data-act="toggle-control" title="${en.control === "auto" ? "Éclairage automatique (présence). Appuyer pour passer en manuel" : "Éclairage manuel. Appuyer pour revenir en automatique"}"><ha-icon icon="mdi:lightbulb-auto-outline"></ha-icon>Éclairage</button>
+      ${en.auto_power == null ? "" : `<button class="chip ${en.auto_power ? "green" : ""}" data-act="toggle-auto-power" ${en.on ? "" : "disabled"} title="${!en.on ? "La puissance sera calculée au prochain allumage automatique" : en.auto_power ? "Puissance automatique (heure, luminosité). Appuyer pour la garder telle quelle" : "Réglée à la main. Appuyer pour recalculer la puissance tout de suite"}"><ha-icon icon="mdi:brightness-auto"></ha-icon>Puissance</button>`}
       ${r.bedroom ? this._sleepChip(r) : en.profile === "sommeil" ? `<button class="chip blue" data-act="toggle-profile" title="Revenir au profil Standard"><ha-icon icon="mdi:weather-night"></ha-icon>Profil Sommeil</button>` : ""}`;
   }
 
@@ -672,7 +672,7 @@ class AvantiumCard extends HTMLElement {
     const title = !c.auto ? "Activer l'automatisme des volets"
       : c.override_until ? `Volet bougé à la main : automatisme en pause jusqu'à ${hhmm(c.override_until)}. Touchez pour le reprendre maintenant.`
       : "Désactiver l'automatisme des volets";
-    return `<button class="chip ${tone}" data-act="covers-auto" title="${title}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Auto volets</button>`;
+    return `<button class="chip ${tone}" data-act="covers-auto" title="${title}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Volets</button>`;
   }
 
   _coversC(r) {
