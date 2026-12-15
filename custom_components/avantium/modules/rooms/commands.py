@@ -91,7 +91,8 @@ class RoomCommands:
         label = next((a[1] for a in rules.ACTIONS if a[0] == action), action)
         self.engine._log("commande", f"{name} : {gesture} → {label}")
         if action in ("brighter", "dimmer"):
-            self._dim_steps += 1 if action == "brighter" else -1
+            steps = rules.dim_factor(str(gesture))
+            self._dim_steps += steps if action == "brighter" else -steps
             if not self._dimming:
                 self._dimming = True
                 self.hass.async_create_task(self._run_dim())

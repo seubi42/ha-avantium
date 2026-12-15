@@ -11,7 +11,13 @@
 # Gestes émis (noms reconnus par le mapping par défaut d'Avantium) :
 #   Variateur (molette + son poussoir) :
 #     click → allumer/éteindre, double_click → ambiance suivante,
-#     long_press → Sommeil, rotate_right → plus fort, rotate_left → moins fort
+#     long_press → Sommeil, rotate_right_* → plus fort, rotate_left_* → moins fort
+#   Rotation, comme le Philips Hue dial (Zigbee2MQTT) :
+#     rotate_<sens>_step : 1er cran, envoyé tout de suite
+#     rotate_<sens>_slow : 1 à 2 crans de plus dans la fenêtre suivante
+#     rotate_<sens>_fast : 3 crans ou plus dans la fenêtre
+#   Pendant qu'on tourne, un seul événement part par fenêtre (rotation_fenetre) :
+#   les crans sont regroupés au lieu de partir un par un.
 #   Bouton (poussoir à côté) : click, double_click, long_press
 #
 # Brochage :
@@ -30,6 +36,8 @@ substitutions:
   clic_max: 400ms        # appui plus court = clic
   entre_clics: 300ms     # attente d'un 2e clic avant de valider un clic simple
   appui_long: 700ms      # appui tenu au moins ce temps = appui long
+  rotation_fenetre: "200"  # ms : regroupement des crans pendant la rotation
+  rotation_rapide: "3"     # crans par fenêtre à partir desquels c'est « fast »
 
 esphome:
   name: presknob-lab
@@ -74,8 +82,12 @@ event:
       - click
       - double_click
       - long_press
-      - rotate_left
-      - rotate_right
+      - rotate_left_step
+      - rotate_left_slow
+      - rotate_left_fast
+      - rotate_right_step
+      - rotate_right_slow
+      - rotate_right_fast
   - platform: template
     id: ev_bouton
     name: Bouton
@@ -84,6 +96,32 @@ event:
       - click
       - double_click
       - long_press
+
+# ---------- Regroupement des crans (entrée seulement, aucune action) ----------
+globals:
+  - id: crans
+    type: int
+    initial_value: '0'
+  - id: en_rotation
+    type: bool
+    initial_value: 'false'
+  - id: dernier_cran
+    type: uint32_t
+    initial_value: '0'
+
+interval:
+  - interval: ${rotation_fenetre}ms
+    then:
+      - lambda: |-
+          const int n = id(crans);
+          if (n != 0) {
+            id(crans) = 0;
+            const char *sens = n > 0 ? "right" : "left";
+            const char *vitesse = abs(n) >= ${rotation_rapide} ? "fast" : "slow";
+            id(ev_variateur).trigger(std::string("rotate_") + sens + "_" + vitesse);
+          } else if (id(en_rotation) && millis() - id(dernier_cran) > 2 * ${rotation_fenetre}) {
+            id(en_rotation) = false;   // la prochaine rotation repartira par un « step »
+          }
 
 # ---------- Présence (capteurs bruts) ----------
 binary_sensor:
@@ -165,7 +203,7 @@ sensor:
     detection_distance:
       name: Distance LD
 
-  # ---------- Molette : un événement par cran ----------
+  # ---------- Molette ----------
   - platform: rotary_encoder
     id: encodeur
     internal: true
@@ -177,6 +215,12 @@ sensor:
       mode: INPUT_PULLUP
     resolution: 1
     on_clockwise:
-      - event.trigger: { id: ev_variateur, event_type: rotate_right }
+      - lambda: |-
+          id(dernier_cran) = millis();
+          if (!id(en_rotation)) { id(en_rotation) = true; id(ev_variateur).trigger("rotate_right_step"); }
+          else id(crans) += 1;
     on_anticlockwise:
-      - event.trigger: { id: ev_variateur, event_type: rotate_left }
+      - lambda: |-
+          id(dernier_cran) = millis();
+          if (!id(en_rotation)) { id(en_rotation) = true; id(ev_variateur).trigger("rotate_left_step"); }
+          else id(crans) -= 1;

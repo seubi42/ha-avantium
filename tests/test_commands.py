@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_mock_service
 
-from custom_components.avantium.core.commands import default_action, effective_mapping, next_ambiance, validate_mapping
+from custom_components.avantium.core.commands import default_action, dim_factor, effective_mapping, next_ambiance, validate_mapping
 
 from .test_integration import entry  # noqa: F401
 from .test_rooms import _ws, house  # noqa: F401
@@ -22,6 +22,10 @@ def test_defaults_and_validation():
     assert default_action("short_release") == "none"
     assert default_action("rotate_right") == "brighter"
     assert default_action("rotate_left") == "dimmer"
+    for kind in ("step", "slow", "fast"):  # PresKnob and Hue dial (Zigbee2MQTT) names
+        assert default_action(f"rotate_right_{kind}") == "brighter"
+        assert default_action(f"dial_rotate_left_{kind}") == "dimmer"
+    assert (dim_factor("rotate_right_step"), dim_factor("rotate_left_slow"), dim_factor("dial_rotate_right_fast")) == (1, 1, 3)
     assert effective_mapping(["press", "hold"], {"press": "covers_toggle"}) == {"press": "covers_toggle", "hold": "sleep"}
     assert next_ambiance("blanc", ["naturel", "blanc", "spatial"]) == "spatial"
     assert next_ambiance("spatial", ["naturel", "blanc", "spatial"]) == "naturel"
@@ -86,7 +90,8 @@ async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_
     ent_reg = er.async_get(hass)
     ev = ent_reg.async_get_or_create("event", "esphome", "presknob_variateur", suggested_object_id="presknob_variateur", original_name="Variateur")
     ent_reg.async_update_entity(ev.entity_id, area_id=prime.id)
-    types = ["click", "double_click", "long_press", "rotate_left", "rotate_right"]
+    types = ["click", "double_click", "long_press", "rotate_left_step", "rotate_left_slow", "rotate_left_fast",
+             "rotate_right_step", "rotate_right_slow", "rotate_right_fast"]
     hass.states.async_set(ev.entity_id, "unknown", {"event_types": types, "friendly_name": "Variateur"})
     client = await hass_ws_client(hass)
     await _ws(client, action="manage_area", area_id=prime.id, managed=True)
@@ -98,7 +103,8 @@ async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_
     room = next(r for r in data["rooms"] if r["area_id"] == prime.id)
     assert room["engine"]["controls"][ev.entity_id]["mapping"] == {
         "click": "toggle", "double_click": "ambiance_next", "long_press": "sleep",
-        "rotate_left": "dimmer", "rotate_right": "brighter",
+        **{f"rotate_left_{k}": "dimmer" for k in ("step", "slow", "fast")},
+        **{f"rotate_right_{k}": "brighter" for k in ("step", "slow", "fast")},
     }
     rt = entry.runtime_data
     engine = rt.modules["rooms"].engines[prime.id]
@@ -120,12 +126,12 @@ async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_
         await real_turn_on(level, source)
 
     engine.async_turn_on = slow_turn_on
-    for n in range(2, 5):  # three notches right, one left, while the first is still being sent
-        send("rotate_right", n)
-        await asyncio.sleep(0)
-    send("rotate_left", 5)
+    send("rotate_right_step", 2)
     await asyncio.sleep(0)
+    for n, kind in ((3, "rotate_right_slow"), (4, "rotate_right_fast"), (5, "rotate_left_slow")):
+        send(kind, n)  # arrive while the first one is still being sent
+        await asyncio.sleep(0)
     gate.set()
     await hass.async_block_till_done()
-    assert sent == [start + 10, start + 20]  # first notch, then the other three summed (+2 −1)
-    assert engine.level() == start + 20
+    assert sent == [start + 10, min(100, start + 40)]  # +1, then +1 +3 −1 in one command
+    assert engine.level() == min(100, start + 40)

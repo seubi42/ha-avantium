@@ -37,6 +37,16 @@ _DEFAULTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("none", ("release", "stop", "triple", "multi_press_3")),
     ("toggle", ("press", "single", "click", "short", "toggle", "on", "off", "initial")),
 )
+# Rotation speed in the gesture name (Philips Hue dial style: *_step, *_slow, *_fast):
+# how many brighter / dimmer steps one event is worth.
+FAST_FACTOR = 3
+
+
+def dim_factor(event_type: str) -> int:
+    """Steps one rotation event stands for: ``*_fast`` counts for several notches."""
+    return FAST_FACTOR if event_type.lower().endswith("fast") else 1
+
+
 # Event types that come right after another gesture and must not act twice.
 _FOLLOW_UPS = ("short_release", "long_release", "release", "stop", "up_release")
 
