@@ -115,7 +115,7 @@ async def test_simulated_time_is_published_and_not_persisted(
     )
     msg = await client.receive_json()
     assert msg["success"], msg
-    assert msg["result"]["simulation"] == {"active": True, "minute": 765}
+    assert msg["result"]["simulation"] == {"active": True, "minute": 765, "speed": 0}
     state = hass.states.get("sensor.avantium_eclairage_temperature_couleur")
     assert int(state.state) >= 5400
     assert state.attributes["heure_simulee"] == "12:45"
@@ -254,3 +254,29 @@ async def test_config_flow_single_instance(hass: HomeAssistant, entry) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] == "abort"
     assert result["reason"] == "single_instance_allowed"
+
+
+async def test_simulation_plays(hass, entry, hass_ws_client, freezer) -> None:  # noqa: F811
+    from datetime import timedelta
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    async def update(changes):
+        client = await hass_ws_client(hass)
+        await client.send_json_auto_id({"type": "avantium/module/update", "module": "natural_light", "changes": changes})
+        return (await client.receive_json())
+
+    msg = await update({"simulated_minute": 600, "simulation_speed": 300})
+    assert msg["success"] and msg["result"]["simulation"]["speed"] == 300
+    for _ in range(2):
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    msg = await update({"simulation_speed": 0})
+    assert msg["result"]["simulation"]["minute"] == 610 and msg["result"]["simulation"]["speed"] == 0
+    msg = await update({"simulation_speed": 7})
+    assert not msg["success"]
+    # Back to real time: playing stops.
+    await update({"simulation_speed": 60})
+    msg = await update({"simulated_minute": None})
+    assert msg["result"]["simulation"]["speed"] == 0

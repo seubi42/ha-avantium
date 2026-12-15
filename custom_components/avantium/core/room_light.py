@@ -108,6 +108,21 @@ PREF_DEFAULTS: dict[str, Any] = {
     "covers_close_steps": 1,
     "covers_close_duration_min": 10,
 }
+# Blocks of preferences that a room can take from the house defaults
+# ("Maison") or set for itself ("Sur mesure"). Other keys are always the room's.
+PREF_GROUPS: dict[str, tuple[str, ...]] = {
+    "variateur": ("dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"),
+    "sommeil": ("sleep_ceiling", "sleep_kelvin", "sleep_duration_min"),
+    "reveil": ("wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"),
+    "presence": ("lux_threshold", "presence_delay_s", "absence_delay_s"),
+    "volets": (
+        "covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min",
+        "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min",
+        "covers_close_steps", "covers_close_duration_min",
+    ),
+}
+GROUP_OF: dict[str, str] = {key: group for group, keys in PREF_GROUPS.items() for key in keys}
+
 PREF_LIMITS: dict[str, Limit] = {
     "neutral_pct": Limit(10, 90),
     "warm_offset_k": Limit(0, 3000),

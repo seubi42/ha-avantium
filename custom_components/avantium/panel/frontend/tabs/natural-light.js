@@ -73,6 +73,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
       this._build();
       this._load();
     }
+    const house = this.shadowRoot.querySelector("avantium-house-prefs");
+    if (house) house.hass = hass;
   }
 
   connectedCallback() {
@@ -83,6 +85,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._interval);
+    clearInterval(this._playTimer);
+    this._playTimer = null;
   }
 
   // ---------------------------------------------------------------- server
@@ -139,6 +143,9 @@ class AvantiumTabNaturalLight extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         ${cardStyles}
+        .house-title { font-size: 20px; font-weight: 500; margin: 36px 0 4px; }
+        .house-sub { margin: 0 0 14px; }
+        .house-title.first { margin-top: 0; margin-bottom: 14px; }
         .hero { display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: center; }
         @media (max-width: 720px) { .hero { grid-template-columns: auto 1fr; } .hero .modes { grid-column: 1 / -1; } }
         .swatch { width: 96px; height: 96px; border-radius: 50%; background: var(--c, #888); box-shadow: 0 0 40px 6px color-mix(in srgb, var(--c, #888) 55%, transparent), inset 0 0 0 1px rgba(0,0,0,.25); transition: background .5s, box-shadow .5s; }
@@ -172,6 +179,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         .chips button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 12px; background: var(--secondary-background-color); }
         .chips button:hover { outline: 1px solid var(--primary-color); }
+        .chips button.on { background: color-mix(in srgb, var(--primary-color) 30%, var(--secondary-background-color)); font-weight: 600; }
+        .play-label { align-self: center; font-size: 12px; color: var(--secondary-text-color); }
         .chips i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
         .chips b { font-weight: 500; }
         .sim-off { color: var(--secondary-text-color); font-size: 13px; margin-top: 10px; }
@@ -203,6 +212,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; }
         .flash { font-size: 12px; color: var(--secondary-text-color); }
       </style>
+      <h2 class="house-title first">Lumière naturelle</h2>
 
       <div class="card hero">
         <div class="swatch"></div>
@@ -234,6 +244,13 @@ class AvantiumTabNaturalLight extends HTMLElement {
           <div class="row" style="margin-top:14px"><span class="big sim-time">--:--</span><span class="muted sim-kelvin"></span></div>
           <div class="track"><input type="range" id="simulated_minute" min="0" max="1435" step="5"></div>
           <div class="scale"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span></div>
+          <div class="chips play-chips">
+            <span class="muted small play-label">Faire avancer l'heure :</span>
+            <button data-speed="0">⏸ Pause</button>
+            <button data-speed="60">▶ 1 min / s</button>
+            <button data-speed="300">▶▶ 5 min / s</button>
+            <button data-speed="900">▶▶▶ 15 min / s</button>
+          </div>
           <div class="chips sim-chips"></div>
           <div class="banner">Simulation : la référence publiée correspond à l'heure choisie, pas à l'heure réelle. Elle n'est pas enregistrée : un redémarrage de Home Assistant revient toujours à l'heure réelle.</div>
         </div>
@@ -267,7 +284,10 @@ class AvantiumTabNaturalLight extends HTMLElement {
           <div class="grid">${ADVANCED.map(sliderRow).join("")}</div>
         </details>
       </div>
-      <div class="footer"><span class="error"></span><span class="flash"></span></div>`;
+      <div class="footer"><span class="error"></span><span class="flash"></span></div>
+      <h2 class="house-title">Réglages par défaut des pièces</h2>
+      <p class="subtitle house-sub">Les pièces les utilisent tant qu'un bloc n'est pas réglé « sur mesure » dans leurs Préférences.</p>
+      <avantium-house-prefs></avantium-house-prefs>`;
 
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._chart = $("avantium-curve-chart");
@@ -291,6 +311,9 @@ class AvantiumTabNaturalLight extends HTMLElement {
       this._preview();
     });
     sim.addEventListener("change", () => this._apply({ simulated_minute: Number(sim.value) }));
+    this.shadowRoot.querySelectorAll(".play-chips button").forEach((btn) =>
+      btn.addEventListener("click", () => this._apply({ simulation_speed: Number(btn.dataset.speed) })),
+    );
 
     // Manual temperature
     const manual = $("#manual_kelvin");
@@ -334,6 +357,14 @@ class AvantiumTabNaturalLight extends HTMLElement {
 
     this.setAttribute("mode", s.mode);
     this.toggleAttribute("simulating", data.simulation.active);
+    const speed = data.simulation.speed || 0;
+    this.shadowRoot.querySelectorAll(".play-chips button").forEach((b) => b.classList.toggle("on", Number(b.dataset.speed) === speed));
+    if (speed && !this._playTimer) {
+      this._playTimer = setInterval(() => { if (!Object.keys(this._draft).length) this._load(); }, 1000);
+    } else if (!speed && this._playTimer) {
+      clearInterval(this._playTimer);
+      this._playTimer = null;
+    }
 
     // Hero
     $(".swatch").style.setProperty("--c", hex);

@@ -333,3 +333,8 @@ Le framework de test HA tourne sous Linux : sous Windows, passer par WSL ou Dock
 configuration et redémarre HA si `HA_TOKEN` est défini. Le cache du navigateur
 est contourné automatiquement : l'URL du panneau porte la date de modification
 des fichiers JS.
+
+
+## Réglages par défaut de la maison
+
+Les préférences des pièces sont rangées en blocs (`PREF_GROUPS` dans `core/room_light.py` : variateur, sommeil, réveil, présence, volets). La maison a ses valeurs par défaut (`house` dans le stockage du module Pièces, réglées dans l'onglet Général par les actions `set_house_prefs` / `reset_house_prefs`). Chaque pièce suit la maison bloc par bloc, sauf les blocs « sur mesure » (`custom`, action `set_custom`). Changer un réglage d'un bloc dans une pièce le passe sur mesure, en partant des valeurs de la maison. La puissance mémorisée, la répartition des lampes, le blanc, le planning et l'ordre des ambiances restent propres à chaque pièce. À la première lecture, les blocs déjà modifiés d'une pièce deviennent sur mesure, pour ne rien perdre.

@@ -41,6 +41,8 @@ _LOGGER = logging.getLogger(__name__)
 CURVE_STEP_MINUTES = 10
 # Runtime-only change keys, accepted next to the settings.
 SIMULATION_KEY = "simulated_minute"
+SPEED_KEY = "simulation_speed"
+SPEEDS = (0, 60, 300, 900)  # simulated seconds per real second (0 = paused)
 
 
 class Status(StrEnum):
@@ -67,6 +69,10 @@ class NaturalLightModule(AvantiumModule):
         self.point: CircadianPoint | None = None  # last curve evaluation
         self.published_kelvin: int | None = None  # value lamps follow
         self.simulated_minute: int | None = None  # None = real time
+        self.simulation_speed = 0
+        self._speed_change: int | None = None
+        self._sim_seconds = 0.0
+        self._unsub_play: CALLBACK_TYPE | None = None
         self.status = Status.DEGRADED
         self.error: str | None = None
         self._listeners: list[Callable[[], None]] = []
@@ -87,6 +93,7 @@ class NaturalLightModule(AvantiumModule):
         self._schedule()
 
     async def async_stop(self) -> None:
+        self._set_speed(0)
         if self._unsub_timer:
             self._unsub_timer()
             self._unsub_timer = None
@@ -105,6 +112,30 @@ class NaturalLightModule(AvantiumModule):
     @callback
     def _async_tick(self, _now: datetime) -> None:
         self._refresh()
+
+    # ----------------------------------------------------- simulation play
+    def _set_speed(self, speed: int) -> None:
+        if self._unsub_play:
+            self._unsub_play()
+            self._unsub_play = None
+        self.simulation_speed = speed if self.simulated_minute is not None else 0
+        self._sim_seconds = 0.0
+        if self.simulation_speed:
+            self._unsub_play = async_track_time_interval(
+                self.hass, self._async_play, timedelta(seconds=1), name="avantium simulation"
+            )
+
+    @callback
+    def _async_play(self, _now: datetime) -> None:
+        """Simulated time running: the hour moves on by itself."""
+        if self.simulated_minute is None:
+            self._set_speed(0)
+            return
+        self._sim_seconds += self.simulation_speed
+        steps, self._sim_seconds = divmod(self._sim_seconds, 60)
+        if steps:
+            self.simulated_minute = (self.simulated_minute + int(steps)) % (24 * 60)
+            self._refresh(force=True)
 
     # ----------------------------------------------------------- computing
     def _solar(self) -> AstralSolarModel:
@@ -163,6 +194,10 @@ class NaturalLightModule(AvantiumModule):
         changes = dict(changes)
         has_sim = SIMULATION_KEY in changes
         minute = changes.pop(SIMULATION_KEY, None)
+        speed = changes.pop(SPEED_KEY, None)
+        if speed is not None and speed not in SPEEDS:
+            raise ValueError("Vitesse de simulation inconnue")
+        self._speed_change = speed
         if minute is not None:
             minute = int(minute)
             if not 0 <= minute < 24 * 60:
@@ -189,6 +224,11 @@ class NaturalLightModule(AvantiumModule):
             self.runtime.store.save_section(self.key, new_settings.to_dict())
         if has_sim:
             self.simulated_minute = minute
+            self._sim_seconds = 0.0
+        if self._speed_change is not None:
+            self._set_speed(int(self._speed_change))
+        elif has_sim and minute is None:
+            self._set_speed(0)
         if interval_changed:
             self._schedule()
         self._refresh(force=True)
@@ -262,6 +302,7 @@ class NaturalLightModule(AvantiumModule):
             "simulation": {
                 "active": simulated_minute is not None,
                 "minute": simulated_minute,
+                "speed": self.simulation_speed if simulated_minute is not None else 0,
             },
             "real_minute": real_now.hour * 60 + real_now.minute,
             "now": {

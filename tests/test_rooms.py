@@ -240,3 +240,32 @@ async def test_assign_entity_from_another_room(hass: HomeAssistant, house, entry
     assert not msg["success"]
     msg = await _ws(client, action="assign_entity", entity_id=ids["lamp"], area_id="nowhere", role="ambient")
     assert not msg["success"]
+
+
+async def test_house_defaults_and_custom_blocks(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, hub, _ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="manage_area", area_id=hub.id, managed=True)
+
+    def room(msg, area):
+        return next(r for r in msg["result"]["rooms"] if r["area_id"] == area)
+
+    # A house default reaches every room that follows the house.
+    msg = await _ws(client, action="set_house_prefs", changes={"covers_open_steps": 3})
+    assert msg["success"], msg
+    assert room(msg, prime.id)["prefs"]["covers_open_steps"] == 3 and room(msg, hub.id)["prefs"]["covers_open_steps"] == 3
+    # Changing a block in one room makes it "sur mesure", starting from the house values.
+    msg = await _ws(client, action="set_prefs", area_id=prime.id, changes={"covers_close_steps": 2})
+    p = room(msg, prime.id)
+    assert "volets" in p["custom_groups"] and p["prefs"]["covers_open_steps"] == 3 and p["prefs"]["covers_close_steps"] == 2
+    msg = await _ws(client, action="set_house_prefs", changes={"covers_open_steps": 5})
+    assert room(msg, prime.id)["prefs"]["covers_open_steps"] == 3 and room(msg, hub.id)["prefs"]["covers_open_steps"] == 5
+    # Back to the house.
+    msg = await _ws(client, action="set_custom", area_id=prime.id, group="volets", custom=False)
+    assert room(msg, prime.id)["prefs"]["covers_open_steps"] == 5 and room(msg, prime.id)["prefs"]["covers_close_steps"] == 1
+    msg = await _ws(client, action="reset_house_prefs", keys=["covers_open_steps"])
+    assert room(msg, hub.id)["prefs"]["covers_open_steps"] == 1
+    # Room-only settings are refused as house defaults.
+    msg = await _ws(client, action="set_house_prefs", changes={"standard_power": 40})
+    assert not msg["success"]

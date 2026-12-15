@@ -46,7 +46,9 @@ from ...core.discovery import (
 )
 from ...core import schedule
 from ...core.room_light import (
+    GROUP_OF,
     PREF_DEFAULTS,
+    PREF_GROUPS,
     Profile,
     local_temperature,
     to_brightness,
@@ -100,13 +102,15 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers"}
     )
 
     def __init__(self, runtime) -> None:
         super().__init__(runtime)
         self._validated: dict[str, dict[str, Any]] = {}
         self._prefs: dict[str, dict[str, Any]] = {}
+        self._house: dict[str, Any] = {}  # house defaults of the grouped preferences
+        self._custom: dict[str, list[str]] = {}  # per room: groups set "sur mesure"
         self._presence: dict[str, bool | str] = {}  # manual override: True / False / "planning" (none = sensor)
         self._recent: dict[str, list[str]] = {}  # last ambiances chosen per room, newest first
         self._order: dict[str, list[str]] = {}  # ambiance order chosen per room (dashboard tiles)
@@ -124,6 +128,15 @@ class RoomsModule(AvantiumModule):
         stored = self.runtime.store.section(self.key)
         self._validated = dict(stored.get("validated", {}))
         self._prefs = dict(stored.get("prefs", {}))
+        self._house = {k: v for k, v in (stored.get("house") or {}).items() if k in GROUP_OF}
+        if "custom" in stored:
+            self._custom = {k: [g for g in v if g in PREF_GROUPS] for k, v in stored["custom"].items()}
+        else:
+            # Before house defaults existed, every room was on its own: keep what was changed.
+            self._custom = {
+                area: [g for g, keys in PREF_GROUPS.items() if any(k in p and p[k] != PREF_DEFAULTS[k] for k in keys)]
+                for area, p in self._prefs.items()
+            }
         self._presence = dict(stored.get("presence", {}))
         self._recent = {k: list(v)[:RECENT_MAX] for k, v in (stored.get("recent") or {}).items()}
         self._schedules = {k: schedule.validate(v) for k, v in (stored.get("schedules") or {}).items()}
@@ -222,7 +235,59 @@ class RoomsModule(AvantiumModule):
         """Weekly habits of the room (the "travail" template until edited)."""
         return self._schedules.get(area_id) or schedule.default()
 
+    def house_prefs(self) -> dict[str, Any]:
+        return {**PREF_DEFAULTS, **self._house}
+
+    def _make_custom(self, area_id: str, group: str) -> None:
+        """A block goes "sur mesure": it starts from the house values."""
+        custom = self._custom.setdefault(area_id, [])
+        if group in custom:
+            return
+        custom.append(group)
+        house = self.house_prefs()
+        stored = self._prefs.setdefault(area_id, {})
+        for key in PREF_GROUPS[group]:
+            stored[key] = house[key]
+
+    def set_custom(self, area_id: str, group: str, custom: bool) -> None:
+        if group not in PREF_GROUPS:
+            raise ValueError(f"Bloc inconnu : {group}")
+        if custom:
+            self._make_custom(area_id, group)
+        elif group in self._custom.get(area_id, []):
+            self._custom[area_id].remove(group)
+        self._save()
+        self._refresh_engine(area_id)
+
+    def set_house_prefs(self, changes: dict[str, Any]) -> None:
+        unknown = [k for k in changes if k not in GROUP_OF]
+        if unknown:
+            raise ValueError(f"Réglage non commun à la maison : {unknown[0]}")
+        values = validate_prefs(self._house, changes)
+        self._house = {k: values[k] for k in GROUP_OF if k in self._house or k in changes}
+        self._save()
+        for area_id in list(self.engines):
+            self._refresh_engine(area_id)
+
+    def reset_house_prefs(self, keys: list[str]) -> None:
+        unknown = [k for k in keys if k not in GROUP_OF]
+        if unknown:
+            raise ValueError(f"Réglage non commun à la maison : {unknown[0]}")
+        for key in keys:
+            self._house.pop(key, None)
+        self._save()
+        for area_id in list(self.engines):
+            self._refresh_engine(area_id)
+
+    def _refresh_engine(self, area_id: str) -> None:
+        if engine := self.engines.get(area_id):
+            engine.evaluate()
+            engine._changed()
+
     def set_prefs(self, area_id: str, changes: dict[str, Any]) -> None:
+        for key in changes:
+            if key in GROUP_OF:
+                self._make_custom(area_id, GROUP_OF[key])
         current = self._prefs.get(area_id, {})
         values = validate_prefs({k: v for k, v in current.items() if k != "zones"}, changes)
         self._prefs[area_id] = {**values, "zones": current.get("zones", {})}
@@ -456,7 +521,21 @@ class RoomsModule(AvantiumModule):
                 raise ValueError(f"Réglage inconnu : {unknown[0]}")
             if changes.get("zones"):
                 self._prefs.setdefault(area_id, {})["zones"] = {}
-            self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys})
+            # A grouped block goes back to the house values; other keys to the defaults.
+            for group in {GROUP_OF[k] for k in keys if k in GROUP_OF}:
+                if group in self._custom.get(area_id, []):
+                    self._custom[area_id].remove(group)
+            self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys if k not in GROUP_OF})
+        elif action == "set_custom":
+            self.set_custom(self._room(changes["area_id"]).area.id, str(changes.get("group")), bool(changes.get("custom")))
+        elif action == "set_house_prefs":
+            self.set_house_prefs(changes.get("changes", {}))
+            for engine in self.engines.values():
+                await engine.async_apply()
+        elif action == "reset_house_prefs":
+            self.reset_house_prefs(list(changes.get("keys") or []))
+            for engine in self.engines.values():
+                await engine.async_apply()
         elif action == "cover":
             engine = self._engine(self._room(changes["area_id"]).area.id)
             await engine.covers.async_manual(str(changes.get("service")), changes.get("position"), changes.get("entity_id"))
@@ -506,7 +585,7 @@ class RoomsModule(AvantiumModule):
             raise ValueError(f"Action inconnue : {action}")
         self._rooms = None
         self._sync_engines()
-        if action in ("set_prefs", "set_zone", "reset_zone") and (engine := self.engines.get(changes["area_id"])):
+        if action in ("set_prefs", "set_custom", "reset_prefs", "set_zone", "reset_zone") and (engine := self.engines.get(changes["area_id"])):
             await engine.async_apply()
             engine.evaluate()
         self._notify()
@@ -521,7 +600,9 @@ class RoomsModule(AvantiumModule):
     # --------------------------------------------------------- light engine
     def prefs(self, area_id: str) -> dict[str, Any]:
         stored = self._prefs.get(area_id, {})
-        return {**PREF_DEFAULTS, **{k: v for k, v in stored.items() if k != "zones"}}
+        custom = self._custom.get(area_id, [])
+        own = {k: v for k, v in stored.items() if k != "zones" and (k not in GROUP_OF or GROUP_OF[k] in custom)}
+        return {**self.house_prefs(), **own}
 
     def _zone(self, area_id: str, eq: Equipment, profile: Profile):
         stored = self._prefs.get(area_id, {}).get("zones", {}).get(eq.entity.registry_id)
@@ -569,7 +650,7 @@ class RoomsModule(AvantiumModule):
         """A deleted area leaves nothing behind (its engine stops in _sync_engines)."""
         if not area_id:
             return
-        for store in (self._validated, self._prefs, self._presence, self._engine_state, self._schedules, self._recent, self._order):
+        for store in (self._validated, self._prefs, self._custom, self._presence, self._engine_state, self._schedules, self._recent, self._order):
             store.pop(area_id, None)
         self._save()
 
@@ -583,6 +664,7 @@ class RoomsModule(AvantiumModule):
             "presence": self._presence, "state": self._engine_state,
             "schedules": self._schedules, "recent": self._recent,
             "order": self._order,
+            "house": self._house, "custom": self._custom,
         })
 
     def note_ambiance(self, area_id: str, ambiance: str) -> None:
@@ -622,7 +704,10 @@ class RoomsModule(AvantiumModule):
             "kinds": KIND_NAMES,
             "ambiances": self.ambiances(),
             "schedule_templates": schedule.TEMPLATES,
-            "pref_defaults": PREF_DEFAULTS,
+            "pref_defaults": self.house_prefs(),
+            "factory_defaults": PREF_DEFAULTS,
+            "house_prefs": self.house_prefs(),
+            "pref_groups": PREF_GROUPS,
             "rooms": data,
             "stats": {
                 "managed": sum(r["managed"] for r in data),
@@ -664,6 +749,7 @@ class RoomsModule(AvantiumModule):
             "checks": [{"level": str(c.level), "text": c.text} for c in room_checks(room)],
             "equipment": [self._equipment_data(eq, room) for eq in room.equipment],
             "prefs": self.prefs(room.area.id),
+            "custom_groups": list(self._custom.get(room.area.id, [])),
             "reference_k": self._reference(),
             "manual_presence": self._presence.get(room.area.id),
             "recent_ambiances": self._recent.get(room.area.id, []),

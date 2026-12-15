@@ -276,6 +276,10 @@ class AvantiumTabRooms extends HTMLElement {
         break;
       }
       case "reset-prefs":
+        if (this._house) {
+          this._act({ action: "reset_house_prefs", keys: el.dataset.keys ? el.dataset.keys.split(",") : [] }, "Valeurs d'origine rétablies");
+          break;
+        }
         this._act({ action: "reset_prefs", area_id: this._view.area, keys: el.dataset.keys ? el.dataset.keys.split(",") : [], zones: el.dataset.zones === "1" }, "Valeurs par défaut rétablies");
         break;
       case "reset-zone":
@@ -380,6 +384,11 @@ class AvantiumTabRooms extends HTMLElement {
       this._service("cover", "set_cover_position", { entity_id: entity, position: Number(el.value) });
     } else if (action === "room-dimmer") {
       this._act({ action: "dimmer", area_id: this._view.area, level: Number(el.value), profile: this._profile }, `Variateur à ${el.value} %`);
+    } else if (action === "custom") {
+      this._act({ action: "set_custom", area_id: this._view.area, group: el.dataset.group, custom: el.checked }, el.checked ? "Bloc réglé sur mesure pour la pièce" : "Le bloc suit les réglages de la maison");
+    } else if (action === "pref" && this._house) {
+      const value = el.type === "checkbox" ? el.checked : el.type === "time" ? el.value : Number(el.value);
+      this._act({ action: "set_house_prefs", changes: { [el.dataset.key]: value } }, "Réglage par défaut enregistré");
     } else if (action === "pref") {
       const value = el.type === "checkbox" ? el.checked : el.type === "time" ? el.value : Number(el.value);
       this._act({ action: "set_prefs", area_id: this._view.area, changes: { [el.dataset.key]: value } }, "Préférence enregistrée");
@@ -973,9 +982,26 @@ class AvantiumTabRooms extends HTMLElement {
     return `<label class="toggle pref-toggle"><input type="checkbox" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}><span>${label}<small>${hint}</small></span></label>`;
   }
 
+  /** A block that follows the house defaults (not "sur mesure") in this room. */
+  _inherited(r, group) {
+    return !r.house && !(r.custom_groups || []).includes(group);
+  }
+
+  _houseNote() {
+    return `<div class="notice"><ha-icon icon="mdi:home-outline"></ha-icon><span>Les blocs marqués « Maison » suivent les réglages par défaut (onglet Général). Activez <b>Sur mesure</b> pour régler un bloc pour cette pièce seulement ; changer un réglage le fait aussi.</span></div>`;
+  }
+
+  /** Header of a preferences block: house defaults (reset) or room (Maison / Sur mesure). */
+  _blockHead(r, group, icon, title, keys) {
+    if (r.house) return `<div class="kind-head"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>${this._resetBtn(r, keys)}</div>`;
+    const custom = !this._inherited(r, group);
+    return `<div class="kind-head"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>
+      <label class="toggle small-toggle custom-toggle" title="${custom ? "Réglé pour cette pièce. Décocher pour revenir aux réglages de la maison." : "Suit les réglages de la maison. Cocher pour régler cette pièce à part."}"><input type="checkbox" data-do="custom" data-group="${group}" ${custom ? "checked" : ""}><span>${custom ? "Sur mesure" : "Maison"}</span></label></div>`;
+  }
+
   /** "Par défaut" button of a preferences block: active only when something differs. */
   _resetBtn(r, keys, zones = false) {
-    const d = this._data.pref_defaults || {};
+    const d = (r.house ? this._data.factory_defaults : this._data.pref_defaults) || {};
     const changed = keys.some((k) => d[k] !== undefined && r.prefs[k] !== d[k])
       || (zones && r.equipment.some((e) => e.zone && Object.values(e.zone).some((z) => z.custom)));
     return `<button class="reset-btn" data-do="reset-prefs" data-keys="${keys.join(",")}" data-zones="${zones ? "1" : ""}" ${changed ? "" : "disabled"} title="${changed ? "Remettre les valeurs par défaut de ce bloc" : "Déjà aux valeurs par défaut"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button>`;
@@ -987,10 +1013,11 @@ class AvantiumTabRooms extends HTMLElement {
     const G = r.reference_k;
     const warmEnd = G - p.warm_offset_k;
     const coolEnd = G + p.cool_offset_k;
-    const lights = this._active(r, "light");
+    const lights = r.house ? [] : this._active(r, "light");
     return `
-      <div class="card">
-        <div class="kind-head"><ha-icon icon="mdi:knob"></ha-icon><h2>Variateur et couleur</h2>${this._resetBtn(r, ["dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"])}</div>
+      ${r.house ? "" : this._houseNote()}
+      <div class="card ${this._inherited(r, "variateur") ? "inherited" : ""}">
+        ${this._blockHead(r, "variateur", "mdi:knob", "Variateur et couleur", ["dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"])}
         <p class="subtitle">Ce que fait le variateur de la pièce en ambiance Naturel, en plus de régler la puissance.</p>
         ${this._prefToggle(r, "dimmer_temperature", "Le variateur change aussi la température", "Plus chaud quand on baisse, plus froid quand on monte, autour de la lumière naturelle.")}
         <div class="temp-preview ${p.dimmer_temperature ? "" : "off"}">
@@ -1004,23 +1031,23 @@ class AvantiumTabRooms extends HTMLElement {
         </div>
       </div>
 
-      <div class="card">
+      ${r.house ? "" : `<div class="card">
         <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._resetBtn(r, [], true)}${this._profileSwitch()}</div>
         <p class="subtitle">Chaque lampe a une <b>part</b> (sa puissance quand le variateur est à fond${this._profile === "sommeil" ? `, dans la limite du plafond Sommeil de ${p.sleep_ceiling} %` : ""}) et un <b>seuil</b> (la position du variateur où elle s'allume). Le graphique montre qui s'allume, et à quel niveau.</p>
         ${lights.length ? this._distributionChart(r, lights) : `<div class="empty">Aucune lampe confirmée dans la pièce.</div>`}
         <div class="zones">${lights.map((e, i) => this._zoneRow(e, i)).join("")}</div>
-      </div>
+      </div>`}
 
       <div class="prefs-cols">
-        <div class="card">
-          <div class="kind-head"><ha-icon icon="mdi:weather-night"></ha-icon><h2>Sommeil</h2>${this._resetBtn(r, ["sleep_ceiling", "sleep_kelvin", "sleep_duration_min"])}</div>
-          <p class="subtitle">${r.bedroom ? "Profil de nuit de la chambre et coucher naturel." : "Activez le profil chambre (en haut) pour le coucher et le réveil naturels."}</p>
+        <div class="card ${this._inherited(r, "sommeil") ? "inherited" : ""}">
+          ${this._blockHead(r, "sommeil", "mdi:weather-night", "Sommeil", ["sleep_ceiling", "sleep_kelvin", "sleep_duration_min"])}
+          <p class="subtitle">${r.house ? "Profil de nuit des chambres et coucher naturel." : r.bedroom ? "Profil de nuit de la chambre et coucher naturel." : "Activez le profil chambre (en haut) pour le coucher et le réveil naturels."}</p>
           ${this._prefSlider(r, "sleep_ceiling", "Plafond de puissance", "Puissance maximale de chaque lampe en Sommeil, variateur à fond.", 1, 100)}
           ${this._prefSlider(r, "sleep_kelvin", "Température", "Blanc très chaud conseillé la nuit.", 1500, 6500, 50)}
           ${this._prefSlider(r, "sleep_duration_min", "Durée du coucher naturel", "Temps pour descendre doucement jusqu'à l'extinction.", 1, 60)}
         </div>
-        <div class="card">
-          <div class="kind-head"><ha-icon icon="mdi:weather-sunset-up"></ha-icon><h2>Réveil</h2>${this._resetBtn(r, ["wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"])}</div>
+        <div class="card ${this._inherited(r, "reveil") ? "inherited" : ""}">
+          ${this._blockHead(r, "reveil", "mdi:weather-sunset-up", "Réveil", ["wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"])}
           <p class="subtitle">Désactivé par défaut, pour ne réveiller personne sans le vouloir.</p>
           ${this._prefToggle(r, "wakeup_enabled", "Réveil programmé", "Lumière (et volets) qui montent progressivement avant l'heure.")}
           <div class="pref ${p.wakeup_enabled ? "" : "dim"}"><div class="pref-head"><label>Heure du réveil</label></div><input type="time" class="time" value="${p.wakeup_time}" data-do="pref" data-key="wakeup_time"></div>
@@ -1029,8 +1056,8 @@ class AvantiumTabRooms extends HTMLElement {
             ${this._prefSlider(r, "wakeup_power", "Puissance à l'heure du réveil", "Niveau atteint à la fin de la montée.", 1, 100)}
           </div>
         </div>
-        <div class="card">
-          <div class="kind-head"><ha-icon icon="mdi:motion-sensor"></ha-icon><h2>Présence et luminosité</h2>${this._resetBtn(r, ["lux_threshold", "presence_delay_s", "absence_delay_s"])}</div>
+        <div class="card ${this._inherited(r, "presence") ? "inherited" : ""}">
+          ${this._blockHead(r, "presence", "mdi:motion-sensor", "Présence et luminosité", ["lux_threshold", "presence_delay_s", "absence_delay_s"])}
           <p class="subtitle">Quand allumer et éteindre automatiquement.</p>
           ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "En dessous, il fait assez sombre pour allumer.", 0, 1000, 5)}
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
@@ -1038,9 +1065,9 @@ class AvantiumTabRooms extends HTMLElement {
         </div>
       </div>
       ${this._coversCard(r)}
-      ${this._orderCard(r)}
-      ${this._scheduleCard(r)}
-      <p class="hint center">Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer.</p>`;
+      ${r.house ? "" : `${this._orderCard(r)}
+      ${this._scheduleCard(r)}`}
+      <p class="hint center">${r.house ? "Les réglages sont enregistrés dès que vous relâchez un curseur, et s'appliquent aux pièces qui ne sont pas « sur mesure »." : "Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer."}</p>`;
   }
 
   // ----- shutters
@@ -1048,8 +1075,8 @@ class AvantiumTabRooms extends HTMLElement {
     if (!r.engine?.covers) return "";
     const p = r.prefs;
     const keys = ["covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min", "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min", "covers_close_steps", "covers_close_duration_min"];
-    return `<div class="card">
-      <div class="kind-head"><ha-icon icon="mdi:window-shutter-auto"></ha-icon><h2>Volets</h2>${this._resetBtn(r, keys)}</div>
+    return `<div class="card ${this._inherited(r, "volets") ? "inherited" : ""}">
+      ${this._blockHead(r, "volets", "mdi:window-shutter-auto", "Volets", keys)}
       <p class="subtitle">Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort). Toucher un volet met l'automatisme en pause.</p>
       ${this._prefToggle(r, "covers_auto", "Volets automatiques", "Sans cela, Avantium ne bouge jamais les volets de la pièce.")}
       <div class="prefs-grid ${p.covers_auto ? "" : "dim"}">
@@ -1378,6 +1405,9 @@ class AvantiumTabRooms extends HTMLElement {
 
 const STYLES = `
   :host { display: block; }
+  .card.inherited .prefs-grid, .card.inherited .pref, .card.inherited .pref-toggle, .card.inherited .temp-preview { opacity: .6; transition: opacity .2s; }
+  .card.inherited:hover .prefs-grid, .card.inherited:hover .pref, .card.inherited:hover .pref-toggle, .card.inherited:hover .temp-preview { opacity: .85; }
+  .custom-toggle { margin-left: auto; }
   .search-box { display: flex; align-items: center; gap: 8px; background: var(--av-surface-2, rgba(127,127,127,.12)); border-radius: 12px; padding: 0 12px; margin: 8px 0; }
   .search-box input { flex: 1; border: 0; background: transparent; color: inherit; font: inherit; height: 40px; outline: none; }
   .search-box ha-icon { --mdc-icon-size: 20px; opacity: .6; }
@@ -1768,3 +1798,28 @@ const STYLES = `
 `;
 
 if (!customElements.get("avantium-tab-rooms")) customElements.define("avantium-tab-rooms", AvantiumTabRooms);
+
+/** House defaults of the room preferences, shown in the Général tab. */
+class AvantiumHousePrefs extends AvantiumTabRooms {
+  constructor() {
+    super();
+    this._house = true;
+  }
+
+  _houseRoom() {
+    const d = this._data;
+    return { house: true, managed: true, bedroom: true, area_id: null, prefs: d.house_prefs, reference_k: d.rooms.find((x) => x.reference_k)?.reference_k ?? 4000, engine: { covers: {} }, equipment: [] };
+  }
+
+  _render() {
+    const view = !this._data ? this._skeleton() : this._renderPrefs(this._houseRoom());
+    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
+      <div class="${this._busy ? "busy" : ""}">${view}</div>
+      <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+    if (this._flash && !this._error) {
+      clearTimeout(this._flashTimer);
+      this._flashTimer = setTimeout(() => { this._flash = ""; this.shadowRoot.querySelector(".toast")?.classList.remove("show"); }, 2500);
+    }
+  }
+}
+if (!customElements.get("avantium-house-prefs")) customElements.define("avantium-house-prefs", AvantiumHousePrefs);
