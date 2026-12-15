@@ -299,6 +299,7 @@ class AvantiumCard extends HTMLElement {
     this._dragging = true;
     const show = (lvl) => {
       fill.style.width = `${lvl}%`;
+      if (bar.dataset.slide === "dimmer") bar.closest(".panel")?.style.setProperty("--fill", lvl);
       if (out) out.textContent = lvl ? `${lvl} %` : "Off";
     };
     const move = (e) => {
@@ -508,7 +509,7 @@ class AvantiumCard extends HTMLElement {
     const en = r.engine;
     const lvl = en.on ? en.level : 0;
     const can = active(r, "light").length;
-    return `<div class="panel">
+    return `<div class="panel soft-fill" style="--fill:${lvl}">
       <div class="panel-head">
         <button class="head-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || (en.profile === "sommeil" ? "mdi:weather-night" : "mdi:lightbulb-on-outline"))}"></ha-icon></button>
         <div class="head-text" data-act="room-info"><b>${this.block === "room" ? esc(r.name) : this._title(r)}</b><span>${en.on || en.phase === "reveil" ? this._subtitle(r) : en.phase === "sommeil" ? "Sommeil" : "Éteint"}</span></div>
@@ -619,7 +620,8 @@ class AvantiumCard extends HTMLElement {
     const rows = active(r, "cover").map((e) => {
       const st = this._hass.states[e.entity_id];
       const pos = st?.attributes.current_position;
-      return `<div class="cover-row ${st?.state === "unavailable" ? "off-line" : ""}">
+      const fillPos = typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0;
+      return `<div class="cover-row soft-fill cover-fill ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
         <button class="cover-ico" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0}"><ha-icon icon="mdi:window-shutter${st?.state === "open" || pos > 0 ? "-open" : ""}"></ha-icon></button>
         <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}</span></div>
         <div class="cover-btns">
@@ -640,7 +642,7 @@ class AvantiumCard extends HTMLElement {
     if (!c) return `<div class="msg">Aucun volet dans cette pièce.</div>`;
     const [tone, text] = this._coversState(r);
     const pos = c.position;
-    return `<div class="pill">
+    return `<div class="pill soft-fill cover-fill" style="--fill:${pos ?? 0}">
       <button class="pill-icon ${tone ? "on" : ""}" data-act="covers-auto" title="Auto volets"><ha-icon icon="mdi:window-shutter-auto"></ha-icon></button>
       <div class="pill-text"><b>${this._title(r)}</b><span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
       <button class="pill-btn" data-act="cover" data-value="open_cover" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
@@ -783,6 +785,10 @@ const STYLES = `
   .covers { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
   .cover-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--av-panel); }
   .cover-row.off-line { opacity: .5; }
+  /* soft fill (Bubble idea, toned down): the level tints the block, fading out at its edge */
+  :is(.panel, .pill, .cover-row).soft-fill { --tint: color-mix(in srgb, var(--glow, #ffcc80) 13%, transparent); background: linear-gradient(90deg, var(--tint) 0, var(--tint) max(0%, calc(var(--fill, 0) * 1% - 12%)), transparent calc(var(--fill, 0) * 1%)) , var(--av-panel); }
+  ha-card:not(.lit) .panel.soft-fill { --tint: transparent; }
+  .soft-fill.cover-fill { --tint: color-mix(in srgb, #90caf9 10%, transparent); }
   .cover-ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, #64b5f6 calc(var(--pos) * .3%), rgba(255,255,255,.06)); }
   .cover-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .cover-text span { font-size: 12px; color: var(--secondary-text-color); }
@@ -830,7 +836,7 @@ const STYLES = `
   /* compact bubbles */
   .pill { position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 6px; border-radius: 28px; background: var(--av-panel); overflow: hidden; box-sizing: border-box; cursor: pointer; }
   .pill[data-slide] { cursor: ew-resize; touch-action: pan-y; user-select: none; }
-  .pill .fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--glow, #ffcc80) 30%, transparent); transition: width .2s; pointer-events: none; }
+  .pill .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--glow, #ffcc80) 20%, transparent) 0, color-mix(in srgb, var(--glow, #ffcc80) 16%, transparent) calc(100% - 40px), transparent 100%); transition: width .2s; pointer-events: none; }
   ha-card:not(.lit) .pill .fill { background: transparent; }
   .pill-icon { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); color: var(--secondary-text-color); transition: all .3s; }
   .pill-icon.on { background: color-mix(in srgb, var(--glow) 30%, transparent); color: color-mix(in srgb, var(--glow) 85%, #fff); }
