@@ -245,6 +245,9 @@ class AvantiumTabRooms extends HTMLElement {
         this._sched = null;
         break;
       }
+      case "cover-toggle":
+        this._act({ action: "cover", area_id: area, service: el.dataset.value }, el.dataset.value === "open_cover" ? "Ouverture des volets" : "Fermeture des volets");
+        break;
       case "power":
         this._act({ action: "power", area_id: area || this._view.area, on: el.dataset.value === "on" }, el.dataset.value === "on" ? "Pièce allumée" : "Pièce éteinte");
         break;
@@ -590,6 +593,16 @@ class AvantiumTabRooms extends HTMLElement {
     return states.some((st) => st.state === "on");
   }
 
+  /** Room card: shutters at a glance (open, partly, closed); a tap opens or closes them. */
+  _coverBtn(r) {
+    const c = r.engine?.covers;
+    if (!c?.entities?.length) return "";
+    const pos = c.position;
+    const open = pos == null ? c.entities.some((id) => ["open", "opening"].includes(this._hass.states[id]?.state)) : pos > 0;
+    const label = pos == null ? (open ? "Ouverts" : "Fermés") : pos === 0 ? "Fermés" : pos === 100 ? "Ouverts" : `${pos} %`;
+    return `<button class="ucover ${open ? "open" : ""}" style="--pos:${pos ?? (open ? 100 : 0)}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
+  }
+
   _renderUsage() {
     const rooms = this._data.rooms.filter((r) => r.managed);
     if (!rooms.length) {
@@ -609,6 +622,7 @@ class AvantiumTabRooms extends HTMLElement {
         ${r.engine ? (() => {
           const amb = (this._data.ambiances || []).find((a) => a.id === r.engine.ambiance);
           return `<div class="ufoot">${amb ? `<span class="amb-pill" style="--c:${esc(amb.color)}"><ha-icon icon="${esc(amb.icon)}"></ha-icon>${esc(amb.name)}</span>` : ""}<span class="umode">${r.engine.control === "auto" ? "Auto" : "Manuel"}</span>
+            ${this._coverBtn(r)}
             <button class="upower ${r.engine.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${r.engine.on ? "off" : "on"}" title="${r.engine.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="mdi:power"></ha-icon></button></div>`;
         })() : ""}
       </div>`;
@@ -1557,6 +1571,10 @@ const STYLES = `
   .umode { font-size: 12px; color: var(--secondary-text-color); }
   .upower { all: unset; cursor: pointer; margin-left: auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary-background-color); color: var(--secondary-text-color); border: 1px solid var(--divider-color); transition: all .2s; }
   .upower ha-icon { --mdc-icon-size: 20px; }
+  .ucover { all: unset; cursor: pointer; margin-left: auto; height: 38px; padding: 0 12px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); background: linear-gradient(90deg, color-mix(in srgb, #90caf9 18%, transparent) calc(var(--pos) * 1%), transparent calc(var(--pos) * 1%)), var(--secondary-background-color); transition: all .2s; }
+  .ucover ha-icon { --mdc-icon-size: 18px; }
+  .ucover.open { color: #90caf9; }
+  .ucover + .upower { margin-left: 8px; }
   .upower.on { background: var(--glow); color: #1a1a1a; border-color: transparent; box-shadow: 0 0 16px -4px var(--glow); }
   .sched-card { --pc: #4fc3f7; --sc: #9575cd; }
   .sched-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }

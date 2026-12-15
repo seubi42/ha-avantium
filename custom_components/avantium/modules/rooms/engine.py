@@ -57,6 +57,8 @@ CIRCADIAN_TRANSITION_S = 30
 TRANSITION_TICK = timedelta(seconds=20)  # one command per lamp per tick during bedtime / wake-up
 JOURNAL_MAX = 60  # decisions kept per room for the Diagnostic tab
 COMMANDS_MAX = 15  # last light commands kept per room
+PRELIGHT_S = 0.6  # an off lamp is first lit at 1/255 in the right colour, then raised
+PRELIGHT_FADE_S = 1  # soft rise to its level, once the colour is right
 MIN_GAP_S = 0.4  # one command per lamp at most this often; in between, only the latest is kept
 
 STATE_DEFAULTS: dict[str, Any] = {
@@ -708,6 +710,16 @@ class RoomEngine:
         theme = self.theme() if profile is Profile.STANDARD else None
         override = prefs["white_kelvin"] if self.state["ambiance"] == BLANC else None
         targets = self.module.room_targets(room, self.level(), profile, kelvin_override=override)
+        # Colour first: a lamp that is off would light up in its old colour and
+        # then shift (power and colour often reach it as two messages). It is lit
+        # at the lowest level in the right colour, then raised in a soft fade.
+        prelit: set[str] = set()
+        if not theme:
+            for target in targets:
+                state = self.hass.states.get(target["entity_id"])
+                if target["kelvin"] and target["brightness"] > 1 and state is not None and state.state == "off":
+                    prelit.add(target["entity_id"])
+                    await self._call("turn_on", {"entity_id": target["entity_id"], "brightness": 1, "color_temp_kelvin": target["kelvin"]})
         for index, target in enumerate(targets):
             entity_id = target["entity_id"]
             if not self._available(entity_id):
@@ -729,9 +741,23 @@ class RoomEngine:
                 data.update(attrs)
             elif target["kelvin"]:
                 data["color_temp_kelvin"] = target["kelvin"]
+                if entity_id in prelit:
+                    data["transition"] = PRELIGHT_FADE_S
+                    self._raise_later(data)
+                    continue
             await self._call("turn_on", data)
         if theme:
             self._start_animation()
+
+    def _raise_later(self, data: dict[str, Any]) -> None:
+        """Second step of a colour-first lighting: the level, once the colour is set."""
+
+        @callback
+        def _raise(_now: datetime) -> None:
+            if self.state["on"]:
+                self.hass.async_create_task(self._call("turn_on", data))
+
+        async_call_later(self.hass, PRELIGHT_S, _raise)
 
     async def async_follow_natural_light(self) -> None:
         """New natural light reference: only the temperature moves (spec §6.1)."""

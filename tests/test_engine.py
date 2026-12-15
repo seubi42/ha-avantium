@@ -354,3 +354,27 @@ async def test_natural_bedtime_and_simulated_wakeup(hass: HomeAssistant, house, 
     assert hass.states.get("switch.prime_sommeil").state == "off"
     light = hass.states.get("light.prime_eclairage")
     assert light.state == "on" and light.attributes["etat"] == "standard"
+
+
+async def test_off_lamp_gets_colour_before_brightness(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    bedside = hass.states.get(ids["bedside"])
+    hass.states.async_set(ids["bedside"], "off", dict(bedside.attributes))
+    on.clear()
+
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    first = [c.data for c in on if c.data["entity_id"] == ids["bedside"]]
+    assert first[0]["brightness"] == 1 and first[0]["color_temp_kelvin"]
+    assert len(first) == 1  # the real level waits for the colour to settle
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))
+    await hass.async_block_till_done()
+    calls = [c.data for c in on if c.data["entity_id"] == ids["bedside"]]
+    assert len(calls) == 2
+    assert calls[1]["brightness"] > 1 and calls[1]["transition"] == 1
+    assert calls[1]["color_temp_kelvin"] == first[0]["color_temp_kelvin"]
