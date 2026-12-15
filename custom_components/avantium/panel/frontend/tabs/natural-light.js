@@ -1,0 +1,421 @@
+/**
+ * "Lumière naturelle" tab.
+ *
+ *  ┌ Hero ─────────────── current reference ─────────── Auto | Manuel ┐
+ *  ├ Pilotage ── auto: real time or simulated time slider             │
+ *  │             manuel: temperature slider + presets                 │
+ *  ├ Courbe du jour (chart)                                           │
+ *  └ Réglages de la courbe (auto mode)                                ┘
+ *
+ * Moving a slider asks the server for a preview (nothing saved, nothing
+ * published); releasing it applies the value. The panel never computes
+ * anything itself: every number comes from the engine.
+ */
+const V = new URL(import.meta.url).search;
+const { cardStyles, formatMinute, minuteOfDay, kelvinGradient } = await import(`../components/theme.js${V}`);
+await import(`../components/curve-chart.js${V}`);
+
+const MODULE = "natural_light";
+const REFRESH_MS = 30_000;
+const PREVIEW_DELAY_MS = 100;
+
+const PHASES = { nuit: "Nuit", aube: "Aube", jour: "Jour", crepuscule: "Crépuscule" };
+const STATUS = { auto: "Automatique", manuel: "Manuel", simulation: "Simulation", degrade: "Dégradé" };
+const SHAPES = [
+  ["douce", "Douce", "Reste chaude plus longtemps le matin"],
+  ["equilibree", "Équilibrée", "Suit le soleil proportionnellement"],
+  ["dynamique", "Dynamique", "Se refroidit vite après l'aube"],
+];
+const PRESETS = [
+  [1900, "Bougie"],
+  [2700, "Chaud"],
+  [3500, "Doux"],
+  [4000, "Neutre"],
+  [5000, "Jour"],
+  [6500, "Froid"],
+];
+const CURVE_SLIDERS = [
+  ["min_kelvin", "Température de nuit", "Blanc le plus chaud : la nuit, à l'aube et au crépuscule."],
+  ["max_kelvin", "Température de midi", "Blanc le plus froid, atteint au midi solaire."],
+  ["morning_offset_min", "Décalage du matin", "Positif : la lumière se refroidit plus tard le matin."],
+  ["evening_offset_min", "Décalage du soir", "Positif : la lumière reste froide plus tard le soir."],
+];
+const ADVANCED = [
+  ["interval_s", "Intervalle de recalcul", "Fréquence de mise à jour de la référence."],
+  ["min_variation_k", "Variation minimale", "Écart en dessous duquel la référence n'est pas republiée, pour ne pas solliciter les lampes inutilement."],
+];
+const EVENTS = [
+  ["dawn", "Aube"],
+  ["sunrise", "Lever"],
+  ["noon", "Midi"],
+  ["sunset", "Coucher"],
+  ["dusk", "Crépuscule"],
+];
+
+const formatValue = (key, value) => {
+  if (key.endsWith("kelvin") || key.endsWith("_k")) return `${value} K`;
+  if (key.endsWith("offset_min")) return value === 0 ? "aucun" : `${value > 0 ? "+" : "−"}${Math.abs(value)} min`;
+  if (key === "interval_s") return value < 60 ? `${value} s` : `${Math.floor(value / 60)} min${value % 60 ? ` ${value % 60} s` : ""}`;
+  return String(value);
+};
+
+class AvantiumTabNaturalLight extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._draft = {};
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) {
+      this._build();
+      this._load();
+    }
+  }
+
+  connectedCallback() {
+    this._interval = setInterval(() => {
+      if (!Object.keys(this._draft).length) this._load();
+    }, REFRESH_MS);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._interval);
+  }
+
+  // ---------------------------------------------------------------- server
+  _call(type, extra = {}) {
+    return this._hass.callWS({ type: `avantium/module/${type}`, module: MODULE, ...extra });
+  }
+
+  async _load() {
+    try {
+      this._show(await this._call("get"));
+    } catch (err) {
+      this._setError(err);
+    }
+  }
+
+  _preview() {
+    clearTimeout(this._previewTimer);
+    this._previewTimer = setTimeout(async () => {
+      try {
+        this._show(await this._call("preview", { changes: this._draft }), true);
+        this._setError(null);
+      } catch (err) {
+        this._setError(err);
+      }
+    }, PREVIEW_DELAY_MS);
+  }
+
+  async _apply(changes) {
+    clearTimeout(this._previewTimer);
+    this._flash("Enregistrement…");
+    try {
+      const data = await this._call("update", { changes });
+      for (const key of Object.keys(changes)) delete this._draft[key];
+      this._show(data);
+      this._setError(null);
+      this._flash("Enregistré");
+    } catch (err) {
+      this._draft = {};
+      this._setError(err);
+      this._flash("");
+      this._load();
+    }
+  }
+
+  // ---------------------------------------------------------------- layout
+  _build() {
+    const sliderRow = ([key, label, hint]) => `
+      <div class="setting" data-key="${key}">
+        <div class="setting-head"><label for="${key}">${label}</label><output></output></div>
+        <input id="${key}" type="range">
+        <div class="hint">${hint}</div>
+      </div>`;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        ${cardStyles}
+        .hero { display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: center; }
+        @media (max-width: 720px) { .hero { grid-template-columns: auto 1fr; } .hero .modes { grid-column: 1 / -1; } }
+        .swatch { width: 96px; height: 96px; border-radius: 50%; background: var(--c, #888); box-shadow: 0 0 40px 6px color-mix(in srgb, var(--c, #888) 55%, transparent), inset 0 0 0 1px rgba(0,0,0,.25); transition: background .5s, box-shadow .5s; }
+        .reading { font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+        .reading small { font-size: 14px; color: var(--secondary-text-color); margin-left: 8px; font-weight: 400; }
+        .facts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--secondary-text-color); align-items: center; }
+        .badge.auto { background: rgba(76,175,80,.18); color: #66bb6a; }
+        .badge.manuel { background: rgba(33,150,243,.18); color: #64b5f6; }
+        .badge.simulation { background: rgba(156,39,176,.22); color: #ce93d8; }
+
+        .segmented { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--secondary-background-color); gap: 4px; }
+        .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px; font-size: 14px; color: var(--secondary-text-color); transition: background .2s, color .2s; }
+        .segmented button.active { background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+        .segmented ha-icon { --mdc-icon-size: 18px; }
+
+        .pane { display: none; }
+        :host([mode=auto]) .pane.auto, :host([mode=manuel]) .pane.manuel { display: block; }
+        .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; user-select: none; }
+        .toggle input { appearance: none; width: 42px; height: 24px; border-radius: 12px; background: var(--disabled-color, #666); position: relative; cursor: pointer; transition: background .2s; margin: 0; }
+        .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .2s; }
+        .toggle input:checked { background: var(--primary-color); }
+        .toggle input:checked::after { left: 21px; }
+
+        .big { font-size: 34px; font-weight: 300; font-variant-numeric: tabular-nums; }
+        .track { position: relative; margin: 14px 0 6px; }
+        .track input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 7px; background: var(--track, var(--secondary-background-color)); outline: none; margin: 0; }
+        .track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid var(--card-background-color); box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: grab; }
+        .track input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--card-background-color); box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: grab; }
+        .scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--secondary-text-color); }
+        .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+        .chips button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 12px; background: var(--secondary-background-color); }
+        .chips button:hover { outline: 1px solid var(--primary-color); }
+        .chips i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+        .chips b { font-weight: 500; }
+        .sim-off { color: var(--secondary-text-color); font-size: 13px; margin-top: 10px; }
+        .sim { display: none; }
+        :host([simulating]) .sim { display: block; }
+        :host([simulating]) .sim-off { display: none; }
+        .banner { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: rgba(156,39,176,.14); color: #ce93d8; }
+
+        .events { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+        .events span { font-size: 12px; padding: 4px 10px; border-radius: 8px; background: var(--secondary-background-color); }
+        .events b { font-weight: 500; margin-left: 4px; color: var(--primary-text-color); }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 32px; }
+        .setting-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+        .setting output { font-variant-numeric: tabular-nums; font-weight: 500; }
+        .hint { font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
+        .setting input[type=range] { width: 100%; margin: 8px 0 2px; accent-color: var(--primary-color); }
+        .setting[data-key=min_kelvin] input { accent-color: #ff9a3c; }
+        .setting[data-key=max_kelvin] input { accent-color: #a8c8ff; }
+        .shapes { display: flex; gap: 8px; flex-wrap: wrap; }
+        .shapes button { all: unset; cursor: pointer; flex: 1; min-width: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--divider-color); font-size: 13px; }
+        .shapes button small { display: block; color: var(--secondary-text-color); font-size: 11px; margin-top: 2px; }
+        .shapes button.active { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+        details summary { cursor: pointer; color: var(--secondary-text-color); font-size: 13px; margin: 4px 0 14px; }
+        .curve-settings { transition: opacity .3s; }
+        :host([mode=manuel]) .curve-settings { opacity: .45; }
+        .manual-note { display: none; font-size: 13px; color: #64b5f6; margin: -6px 0 14px; }
+        :host([mode=manuel]) .manual-note { display: block; }
+        .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; }
+        .flash { font-size: 12px; color: var(--secondary-text-color); }
+      </style>
+
+      <div class="card hero">
+        <div class="swatch"></div>
+        <div>
+          <div class="reading"><span class="kelvin">—</span><small>référence publiée</small></div>
+          <div class="facts">
+            <span class="status badge"></span>
+            <span class="phase"></span>
+            <span class="elevation"></span>
+            <span class="hex"></span>
+          </div>
+        </div>
+        <div class="modes segmented" role="radiogroup" aria-label="Mode">
+          <button data-mode="auto"><ha-icon icon="mdi:weather-sunny"></ha-icon>Automatique</button>
+          <button data-mode="manuel"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>Manuel</button>
+        </div>
+      </div>
+
+      <div class="card pane auto">
+        <div class="row">
+          <div>
+            <h2>Heure de calcul</h2>
+            <p class="subtitle" style="margin:0">La référence suit le soleil. Décochez pour simuler une autre heure et voir vos lampes suivre.</p>
+          </div>
+          <label class="toggle"><input type="checkbox" id="realtime"><span>Heure réelle</span></label>
+        </div>
+        <div class="sim-off">Calculée maintenant, à <b class="real-time"></b>.</div>
+        <div class="sim">
+          <div class="row" style="margin-top:14px"><span class="big sim-time">--:--</span><span class="muted sim-kelvin"></span></div>
+          <div class="track"><input type="range" id="simulated_minute" min="0" max="1435" step="5"></div>
+          <div class="scale"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span></div>
+          <div class="chips sim-chips"></div>
+          <div class="banner">Simulation : la référence publiée correspond à l'heure choisie, pas à l'heure réelle. Elle n'est pas enregistrée : un redémarrage de Home Assistant revient toujours à l'heure réelle.</div>
+        </div>
+      </div>
+
+      <div class="card pane manuel">
+        <h2>Température fixe</h2>
+        <p class="subtitle">La référence ne suit plus le soleil : toutes les pièces en Naturel reçoivent cette température.</p>
+        <div class="row"><span class="big manual-value">— K</span></div>
+        <div class="track"><input type="range" id="manual_kelvin"></div>
+        <div class="scale manual-scale"></div>
+        <div class="chips">${PRESETS.map(([k, label]) => `<button data-kelvin="${k}"><i data-k="${k}"></i><b>${label}</b><span class="muted">${k} K</span></button>`).join("")}</div>
+      </div>
+
+      <div class="card">
+        <h2>Courbe du jour</h2>
+        <p class="subtitle">Température de référence heure par heure, calculée pour votre position Home Assistant.</p>
+        <avantium-curve-chart></avantium-curve-chart>
+        <div class="events"></div>
+      </div>
+
+      <div class="card curve-settings">
+        <h2>Réglages de la courbe</h2>
+        <p class="subtitle">La courbe se redessine pendant que vous déplacez un curseur ; la valeur est enregistrée quand vous le relâchez.</p>
+        <div class="manual-note">Utilisés en mode automatique. Vous pouvez les préparer pendant que la lumière est en manuel.</div>
+        <div class="grid">${CURVE_SLIDERS.map(sliderRow).join("")}</div>
+        <h3 style="font-size:14px;font-weight:500;margin:22px 0 10px">Forme de la courbe</h3>
+        <div class="shapes">${SHAPES.map(([key, label, hint]) => `<button data-shape="${key}">${label}<small>${hint}</small></button>`).join("")}</div>
+        <details style="margin-top:22px">
+          <summary>Réglages avancés</summary>
+          <div class="grid">${ADVANCED.map(sliderRow).join("")}</div>
+        </details>
+      </div>
+      <div class="footer"><span class="error"></span><span class="flash"></span></div>`;
+
+    const $ = (sel) => this.shadowRoot.querySelector(sel);
+    this._chart = $("avantium-curve-chart");
+
+    // Mode
+    this.shadowRoot.querySelectorAll(".modes button").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        if (this._data?.settings.mode !== btn.dataset.mode) this._apply({ mode: btn.dataset.mode });
+      }),
+    );
+
+    // Real time / simulation
+    $("#realtime").addEventListener("change", (ev) => {
+      const minute = ev.target.checked ? null : Math.floor(this._data.real_minute / 5) * 5;
+      this._apply({ simulated_minute: minute });
+    });
+    const sim = $("#simulated_minute");
+    sim.addEventListener("input", () => {
+      this._draft.simulated_minute = Number(sim.value);
+      $(".sim-time").textContent = formatMinute(Number(sim.value));
+      this._preview();
+    });
+    sim.addEventListener("change", () => this._apply({ simulated_minute: Number(sim.value) }));
+
+    // Manual temperature
+    const manual = $("#manual_kelvin");
+    manual.addEventListener("input", () => {
+      this._draft.manual_kelvin = Number(manual.value);
+      $(".manual-value").textContent = `${manual.value} K`;
+      this._preview();
+    });
+    manual.addEventListener("change", () => this._apply({ manual_kelvin: Number(manual.value) }));
+    this.shadowRoot.querySelectorAll("[data-kelvin]").forEach((btn) =>
+      btn.addEventListener("click", () => this._apply({ manual_kelvin: Number(btn.dataset.kelvin) })),
+    );
+    this.shadowRoot.querySelectorAll("i[data-k]").forEach((dot) => {
+      const k = Number(dot.dataset.k);
+      dot.style.background = kelvinGradient(k, k, 1);
+    });
+
+    // Curve settings
+    this.shadowRoot.querySelectorAll(".setting").forEach((row) => {
+      const key = row.dataset.key;
+      const input = row.querySelector("input");
+      input.addEventListener("input", () => {
+        this._draft[key] = Number(input.value);
+        row.querySelector("output").textContent = formatValue(key, Number(input.value));
+        this._preview();
+      });
+      input.addEventListener("change", () => this._apply({ [key]: Number(input.value) }));
+    });
+    this.shadowRoot.querySelectorAll(".shapes button").forEach((btn) =>
+      btn.addEventListener("click", () => this._apply({ shape: btn.dataset.shape })),
+    );
+  }
+
+  // ---------------------------------------------------------------- render
+  _show(data, isPreview = false) {
+    if (!isPreview) this._data = data;
+    const $ = (sel) => this.shadowRoot.querySelector(sel);
+    const s = data.settings;
+    const ref = data.reference.kelvin ?? data.now.kelvin;
+    const hex = data.reference.hex ?? data.now.hex;
+
+    this.setAttribute("mode", s.mode);
+    this.toggleAttribute("simulating", data.simulation.active);
+
+    // Hero
+    $(".swatch").style.setProperty("--c", hex);
+    $(".kelvin").textContent = `${ref} K`;
+    const status = isPreview ? (s.mode === "manuel" ? "manuel" : data.simulation.active ? "simulation" : "auto") : data.status;
+    $(".status").className = `status badge ${status}`;
+    $(".status").textContent = isPreview ? "Aperçu" : (STATUS[status] ?? status);
+    $(".phase").textContent = s.mode === "manuel" ? "Valeur fixe" : (PHASES[data.now.phase] ?? data.now.phase);
+    $(".elevation").textContent = `Soleil ${data.now.elevation > 0 ? "+" : ""}${data.now.elevation.toFixed(1)}°`;
+    $(".hex").textContent = hex;
+    this.shadowRoot.querySelectorAll(".modes button").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === s.mode);
+      btn.setAttribute("aria-checked", btn.dataset.mode === s.mode);
+    });
+
+    // Auto pane
+    $("#realtime").checked = !data.simulation.active;
+    $(".real-time").textContent = formatMinute(data.real_minute);
+    const curveGradient = `linear-gradient(90deg, ${data.curve.filter((_, i) => i % 6 === 0).map((p) => p.hex).join(", ")})`;
+    $("#simulated_minute").style.setProperty("--track", curveGradient);
+    if (!("simulated_minute" in this._draft)) {
+      const minute = data.simulation.minute ?? data.real_minute;
+      $("#simulated_minute").value = minute;
+      $(".sim-time").textContent = formatMinute(minute);
+    }
+    $(".sim-kelvin").textContent = `${data.now.kelvin} K · ${PHASES[data.now.phase] ?? ""}`;
+    $(".sim-chips").innerHTML = [...EVENTS, [null, "Minuit"]]
+      .map(([key, label]) => {
+        const minute = key ? minuteOfDay(data.events[key]) : 0;
+        return minute === null ? "" : `<button data-minute="${Math.round(minute / 5) * 5}"><b>${label}</b><span class="muted">${formatMinute(minute)}</span></button>`;
+      })
+      .join("");
+    this.shadowRoot.querySelectorAll(".sim-chips button").forEach((btn) =>
+      btn.addEventListener("click", () => this._apply({ simulated_minute: Number(btn.dataset.minute) % 1440 })),
+    );
+
+    // Manual pane
+    const lim = data.limits.manual_kelvin;
+    const manual = $("#manual_kelvin");
+    Object.assign(manual, { min: lim.min, max: lim.max, step: lim.step });
+    manual.style.setProperty("--track", kelvinGradient(lim.min, lim.max));
+    if (!("manual_kelvin" in this._draft)) {
+      manual.value = s.manual_kelvin;
+      $(".manual-value").textContent = `${s.manual_kelvin} K`;
+    }
+    $(".manual-scale").innerHTML = `<span>${lim.min} K · chaud</span><span>froid · ${lim.max} K</span>`;
+
+    // Events
+    $(".events").innerHTML = EVENTS.map(([key, label]) => {
+      const minute = minuteOfDay(data.events[key]);
+      return minute === null ? "" : `<span>${label}<b>${formatMinute(minute)}</b></span>`;
+    }).join("");
+
+    // Curve settings
+    this.shadowRoot.querySelectorAll(".setting").forEach((row) => {
+      const key = row.dataset.key;
+      if (key in this._draft) return;
+      const limit = data.limits[key];
+      const input = row.querySelector("input");
+      Object.assign(input, { min: limit.min, max: limit.max, step: limit.step });
+      input.value = s[key];
+      row.querySelector("output").textContent = formatValue(key, s[key]);
+    });
+    this.shadowRoot.querySelectorAll(".shapes button").forEach((btn) =>
+      btn.classList.toggle("active", btn.dataset.shape === s.shape),
+    );
+
+    this._chart.data = data;
+    if (data.error) this._setError(data.error);
+  }
+
+  _setError(err) {
+    const el = this.shadowRoot.querySelector(".error");
+    if (el) el.textContent = err ? (err.message ?? String(err)) : "";
+  }
+
+  _flash(text) {
+    const el = this.shadowRoot.querySelector(".flash");
+    el.textContent = text;
+    clearTimeout(this._flashTimer);
+    if (text === "Enregistré") this._flashTimer = setTimeout(() => (el.textContent = ""), 2000);
+  }
+}
+
+if (!customElements.get("avantium-tab-natural-light")) customElements.define("avantium-tab-natural-light", AvantiumTabNaturalLight);

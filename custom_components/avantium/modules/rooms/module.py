@@ -1,0 +1,603 @@
+"""Rooms module: discovery of areas and equipment, labels, validation.
+
+Reads the Home Assistant registries (areas, devices, entities, labels), hands
+plain snapshots to ``core.discovery`` and exposes the result to the panel.
+Every change it makes goes through standard HA labels, so what the panel shows
+is also visible (and editable) in Home Assistant's own settings.
+
+Nothing is controlled at this stage: a validated room is only recorded, ready
+for the room engine.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.const import Platform
+from homeassistant.core import CALLBACK_TYPE, Event, callback
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+    label_registry as lr,
+)
+from homeassistant.helpers.entity import Entity
+from homeassistant.util import dt as dt_util
+
+from ...const import DOMAIN
+from ...core.discovery import (
+    LABELS,
+    LABELS_BY_KEY,
+    ROLE_KIND,
+    AreaInfo,
+    EntityInfo,
+    Equipment,
+    Kind,
+    Level,
+    Role,
+    Room,
+    active_equipment,
+    discover,
+    pending_equipment,
+    role_map,
+    room_checks,
+)
+from ...core import schedule
+from ...core.room_light import (
+    PREF_DEFAULTS,
+    Profile,
+    local_temperature,
+    to_brightness,
+    validate_prefs,
+    validate_zone,
+    zone_power,
+    zone_setting,
+)
+from ...module import AvantiumModule
+from .engine import BLANC, NATUREL, RoomEngine
+
+CURVE_STEP = 5  # dimmer step of the distribution preview, in %
+DEFAULT_REFERENCE_K = 4000
+
+ROLE_NAMES: dict[str, str] = {
+    Role.CEILING: "Plafonnier",
+    Role.BEDSIDE: "Chevet",
+    Role.AMBIENT: "Indirect",
+    Role.DESK: "Bureau",
+    Role.DECORATIVE: "Décoration",
+    Role.PRESENCE: "Présence",
+    Role.ILLUMINANCE: "Luminosité",
+    Role.COVER: "Volet",
+    Role.COMMAND: "Commande",
+}
+KIND_NAMES: dict[str, str] = {
+    Kind.LIGHT: "Éclairage",
+    Kind.PRESENCE: "Présence",
+    Kind.ILLUMINANCE: "Luminosité",
+    Kind.COVER: "Volets",
+    Kind.COMMAND: "Commandes",
+}
+# Every label id that carries a role or the exclusion, on an entity.
+_ROLE_LABEL_IDS = frozenset().union(
+    *(spec.ids for spec in LABELS if isinstance(spec.key, Role) or spec.key == "excluded")
+)
+_REGISTRY_EVENTS = (
+    ar.EVENT_AREA_REGISTRY_UPDATED,
+    dr.EVENT_DEVICE_REGISTRY_UPDATED,
+    er.EVENT_ENTITY_REGISTRY_UPDATED,
+    lr.EVENT_LABEL_REGISTRY_UPDATED,
+)
+
+
+class RoomsModule(AvantiumModule):
+    """Owner of the rooms view and of the validated room equipment."""
+
+    key = "rooms"
+    user_readable = True
+    # Everyday use of a room, open to every user. Labels, rooms managed and
+    # validation stay with administrators.
+    user_actions = frozenset(
+        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule"}
+    )
+
+    def __init__(self, runtime) -> None:
+        super().__init__(runtime)
+        self._validated: dict[str, dict[str, Any]] = {}
+        self._prefs: dict[str, dict[str, Any]] = {}
+        self._presence: dict[str, bool | str] = {}  # rooms without sensor: True / False / "planning"
+        self._schedules: dict[str, schedule.Schedule] = {}
+        self._engine_state: dict[str, dict[str, Any]] = {}
+        self.engines: dict[str, RoomEngine] = {}
+        self._room_entities: dict[str, list[Entity]] = {}
+        self._rooms: list[Room] | None = None
+        self._listeners: list[Callable[[], None]] = []
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._entities: dict[Platform, list[Entity]] | None = None
+
+    # ------------------------------------------------------------ lifecycle
+    async def async_start(self) -> None:
+        stored = self.runtime.store.section(self.key)
+        self._validated = dict(stored.get("validated", {}))
+        self._prefs = dict(stored.get("prefs", {}))
+        self._presence = dict(stored.get("presence", {}))
+        self._schedules = {k: schedule.validate(v) for k, v in (stored.get("schedules") or {}).items()}
+        self._engine_state = dict(stored.get("state", {}))
+        for event_type in _REGISTRY_EVENTS:
+            self._unsubs.append(self.hass.bus.async_listen(event_type, self._async_registry_changed))
+        natural = self.runtime.modules.get("natural_light")
+        if natural is not None:
+            self._unsubs.append(natural.add_listener(self._natural_light_changed))
+        self._sync_engines()
+
+    @callback
+    def _natural_light_changed(self) -> None:
+        for engine in self.engines.values():
+            self.hass.async_create_task(engine.async_follow_natural_light())
+
+    @callback
+    def themes_changed(self) -> None:
+        """A theme was edited: rooms showing it re-apply it."""
+        for engine in self.engines.values():
+            if engine.state["on"] and engine.theme() is not None:
+                self.hass.async_create_task(engine.async_apply())
+        self._notify()
+
+    @callback
+    def _sync_engines(self) -> None:
+        """One engine (and its entities) per managed room, no more."""
+        managed = {room.area.id: room for room in self.managed_rooms()}
+        for area_id in list(self.engines):
+            if area_id not in managed:
+                self.engines.pop(area_id).async_stop()
+                self._remove_room_entities(area_id)
+        for area_id, room in managed.items():
+            if area_id in self.engines:
+                self.engines[area_id].async_watch()
+                continue
+            engine = RoomEngine(self, area_id, self._engine_state.get(area_id, {}))
+            self.engines[area_id] = engine
+            engine.async_start()
+            from .entities import build_room_entities  # local import: avoids a cycle
+
+            entities = build_room_entities(self, engine, room)
+            self._room_entities[area_id] = [e for group in entities.values() for e in group]
+            for platform, group in entities.items():
+                self.runtime.async_add_entities(platform, group)
+
+    def _remove_room_entities(self, area_id: str) -> None:
+        ent_reg = er.async_get(self.hass)
+        for entity in self._room_entities.pop(area_id, []):
+            if entity.entity_id and ent_reg.async_get(entity.entity_id):
+                ent_reg.async_remove(entity.entity_id)
+
+    # ------------------------------------------------------ engine helpers
+    def room_or_none(self, area_id: str) -> Room | None:
+        return next((r for r in self.rooms() if r.area.id == area_id), None)
+
+    def manual_presence(self, area_id: str) -> bool | str | None:
+        return self._presence.get(area_id)
+
+    def has_schedule(self, area_id: str) -> bool:
+        """Has the room's schedule been saved at least once?"""
+        return area_id in self._schedules
+
+    def schedule(self, area_id: str) -> schedule.Schedule:
+        """Weekly habits of the room (the "travail" template until edited)."""
+        return self._schedules.get(area_id) or schedule.default()
+
+    def remember_level(self, area_id: str, profile: Profile, level: float) -> None:
+        prefs = self._prefs.setdefault(area_id, {})
+        prefs["standard_power" if profile is Profile.STANDARD else "sleep_power"] = int(round(level))
+        self._save()
+
+    def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
+        self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended")}
+        self._save()
+
+    def notify(self) -> None:
+        self._notify()
+
+    def _engine(self, area_id: str) -> RoomEngine:
+        engine = self.engines.get(area_id)
+        if engine is None:
+            raise ValueError("Cette pièce n'est pas gérée par Avantium")
+        return engine
+
+    async def async_stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        for engine in self.engines.values():
+            engine.async_stop()
+        self.engines.clear()
+        self._listeners.clear()
+
+    @callback
+    def _async_registry_changed(self, _event: Event) -> None:
+        self._rooms = None
+        self._sync_engines()
+        self._notify()
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    def _notify(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
+    # ------------------------------------------------------------ discovery
+    def _collect(self) -> tuple[list[AreaInfo], list[EntityInfo]]:
+        area_reg = ar.async_get(self.hass)
+        dev_reg = dr.async_get(self.hass)
+        ent_reg = er.async_get(self.hass)
+        areas = [
+            AreaInfo(area.id, area.name, frozenset(area.labels))
+            for area in area_reg.async_list_areas()
+        ]
+        entities: list[EntityInfo] = []
+        for entry in ent_reg.entities.values():
+            if entry.disabled_by or entry.entity_category is not None:
+                continue
+            area_id = entry.area_id
+            if area_id is None and entry.device_id and (device := dev_reg.async_get(entry.device_id)):
+                area_id = device.area_id
+            state = self.hass.states.get(entry.entity_id)
+            entities.append(EntityInfo(
+                entity_id=entry.entity_id,
+                registry_id=entry.id,
+                name=state.name if state else (entry.name or entry.original_name or entry.entity_id),
+                area_id=area_id,
+                labels=frozenset(entry.labels),
+                device_class=entry.device_class or entry.original_device_class,
+                platform=entry.platform,
+                available=state is not None and state.state != "unavailable",
+                attributes=dict(state.attributes) if state else {},
+            ))
+        return areas, entities
+
+    def rooms(self) -> list[Room]:
+        if self._rooms is None:
+            self._rooms = discover(*self._collect(), own_platform=DOMAIN)
+        return self._rooms
+
+    def _room(self, area_id: str) -> Room:
+        for room in self.rooms():
+            if room.area.id == area_id:
+                return room
+        raise ValueError(f"Pièce inconnue : {area_id}")
+
+    def managed_rooms(self) -> list[Room]:
+        return [room for room in self.rooms() if room.managed]
+
+    # --------------------------------------------------------------- labels
+    def _existing_label(self, key: str) -> str | None:
+        label_reg = lr.async_get(self.hass)
+        for label_id in sorted(LABELS_BY_KEY[key].ids):
+            if label_reg.async_get_label(label_id):
+                return label_id
+        return None
+
+    def _ensure_label(self, key: str) -> str:
+        if label_id := self._existing_label(key):
+            return label_id
+        spec = LABELS_BY_KEY[key]
+        entry = lr.async_get(self.hass).async_create(
+            spec.name, color=spec.color, icon=spec.icon, description=spec.description
+        )
+        return entry.label_id
+
+    def _set_area_label(self, area_id: str, key: str, on: bool) -> None:
+        area_reg = ar.async_get(self.hass)
+        area = area_reg.async_get_area(area_id)
+        if area is None:
+            raise ValueError(f"Pièce inconnue : {area_id}")
+        labels = set(area.labels) - LABELS_BY_KEY[key].ids
+        if on:
+            labels.add(self._ensure_label(key))
+        if labels != set(area.labels):
+            area_reg.async_update(area_id, labels=labels)
+
+    def _set_entity_role(self, entity_id: str, role: str | None) -> None:
+        """role: a Role value, "excluded", or None to remove AVANTIUM's role."""
+        ent_reg = er.async_get(self.hass)
+        entry = ent_reg.async_get(entity_id)
+        if entry is None:
+            raise ValueError(f"Entité inconnue : {entity_id}")
+        if role is not None and role != "excluded" and role not in Role.__members__.values():
+            raise ValueError(f"Rôle inconnu : {role}")
+        labels = set(entry.labels) - _ROLE_LABEL_IDS
+        if role is not None:
+            labels.add(self._ensure_label(role if role == "excluded" else Role(role)))
+        if labels != set(entry.labels):
+            ent_reg.async_update_entity(entity_id, labels=labels)
+
+    # -------------------------------------------------------------- updates
+    async def async_update(self, changes: dict[str, Any]) -> dict[str, Any]:
+        action = changes.get("action")
+        if action == "create_labels":
+            for spec in LABELS:
+                self._ensure_label(spec.key)
+        elif action == "manage_area":
+            self._set_area_label(changes["area_id"], "managed", bool(changes.get("managed", True)))
+            if not changes.get("managed", True):
+                self._set_area_label(changes["area_id"], "bedroom", False)
+                self._forget(changes["area_id"])
+        elif action == "set_bedroom":
+            self._set_area_label(changes["area_id"], "bedroom", bool(changes.get("bedroom", True)))
+        elif action == "apply_labels":
+            for item in changes.get("assignments", []):
+                self._set_entity_role(item["entity_id"], item.get("role"))
+        elif action == "validate_room":
+            self._rooms = None
+            room = self._room(changes["area_id"])
+            if not room.managed:
+                raise ValueError("Ajoutez d'abord la pièce à AVANTIUM.")
+            if any(c.level is Level.BLOCKING for c in room_checks(room)):
+                raise ValueError("La pièce a encore un point bloquant.")
+            self._validated[room.area.id] = {
+                "at": dt_util.now().isoformat(timespec="seconds"),
+                "roles": role_map(room),
+            }
+            self._save()
+        elif action == "set_prefs":
+            area_id = self._room(changes["area_id"]).area.id
+            current = self._prefs.get(area_id, {})
+            values = validate_prefs({k: v for k, v in current.items() if k != "zones"}, changes.get("changes", {}))
+            self._prefs[area_id] = {**values, "zones": current.get("zones", {})}
+            self._save()
+        elif action in ("set_zone", "reset_zone"):
+            room = self._room(changes["area_id"])
+            eq = self._equipment(room, changes["entity_id"])
+            prefs = self._prefs.setdefault(room.area.id, {})
+            zones = prefs.setdefault("zones", {})
+            if action == "reset_zone":
+                zones.pop(eq.entity.registry_id, None)
+            else:
+                profile = Profile(changes["profile"])
+                zone = validate_zone(changes["ratio"], changes["threshold"])
+                zones.setdefault(eq.entity.registry_id, {})[str(profile)] = [zone.ratio, zone.threshold]
+            self._save()
+        elif action == "dimmer":
+            room = self._room(changes["area_id"])
+            level = changes.get("level")
+            if isinstance(level, bool) or not isinstance(level, (int, float)) or not 0 <= level <= 100:
+                raise ValueError("Le variateur va de 0 à 100 %")
+            profile = Profile(changes.get("profile", Profile.STANDARD))
+            engine = self._engine(room.area.id)
+            if engine.profile() is not profile:
+                engine.state["profile"] = str(profile)
+            await engine.async_turn_on(float(level))
+        elif action == "power":
+            engine = self._engine(self._room(changes["area_id"]).area.id)
+            if changes.get("on"):
+                await engine.async_turn_on()
+            else:
+                await engine.async_turn_off()
+        elif action == "room_control":
+            engine = self._engine(self._room(changes["area_id"]).area.id)
+            await engine.async_set(**{k: changes[k] for k in ("control", "ambiance", "profile") if k in changes})
+        elif action == "set_presence":
+            room = self._room(changes["area_id"])
+            present = changes.get("present")
+            if present is None:
+                self._presence.pop(room.area.id, None)
+            elif isinstance(present, bool) or present == "planning":
+                self._presence[room.area.id] = present
+            else:
+                raise ValueError("present doit être vrai, faux, planning ou vide")
+            self._save()
+            if engine := self.engines.get(room.area.id):
+                engine.evaluate()
+        elif action == "set_schedule":
+            room = self._room(changes["area_id"])
+            self._schedules[room.area.id] = schedule.validate(changes.get("schedule"))
+            self._save()
+            if engine := self.engines.get(room.area.id):
+                engine.evaluate()
+        elif action == "invalidate_room":
+            self._forget(changes["area_id"])
+        else:
+            raise ValueError(f"Action inconnue : {action}")
+        self._rooms = None
+        self._sync_engines()
+        if action in ("set_prefs", "set_zone", "reset_zone") and (engine := self.engines.get(changes["area_id"])):
+            await engine.async_apply()
+            engine.evaluate()
+        self._notify()
+        return self.snapshot()
+
+    def _equipment(self, room: Room, entity_id: str) -> Equipment:
+        for eq in room.equipment:
+            if eq.entity.entity_id == entity_id:
+                return eq
+        raise ValueError(f"Équipement inconnu dans la pièce : {entity_id}")
+
+    # --------------------------------------------------------- light engine
+    def prefs(self, area_id: str) -> dict[str, Any]:
+        stored = self._prefs.get(area_id, {})
+        return {**PREF_DEFAULTS, **{k: v for k, v in stored.items() if k != "zones"}}
+
+    def _zone(self, area_id: str, eq: Equipment, profile: Profile):
+        stored = self._prefs.get(area_id, {}).get("zones", {}).get(eq.entity.registry_id)
+        return zone_setting(str(eq.classification.role), stored, profile)
+
+    def _reference(self) -> int:
+        natural = self.runtime.modules.get("natural_light")
+        return getattr(natural, "published_kelvin", None) or DEFAULT_REFERENCE_K
+
+    def room_targets(
+        self, room: Room, level: float, profile: Profile, kelvin_override: int | None = None
+    ) -> list[dict[str, Any]]:
+        """What each active lamp of the room should receive for ``level``."""
+        prefs = self.prefs(room.area.id)
+        ceiling = 100 if profile is Profile.STANDARD else prefs["sleep_ceiling"]
+        if profile is Profile.SLEEP:
+            kelvin = prefs["sleep_kelvin"]
+        elif prefs["dimmer_temperature"]:
+            kelvin = local_temperature(
+                self._reference(), level, prefs["neutral_pct"], prefs["warm_offset_k"], prefs["cool_offset_k"]
+            )
+        else:
+            kelvin = self._reference()
+        if kelvin_override is not None and profile is Profile.STANDARD:
+            kelvin = kelvin_override
+        targets = []
+        for eq in active_equipment(room, Kind.LIGHT):
+            power = zone_power(level, self._zone(room.area.id, eq, profile), ceiling)
+            state = self.hass.states.get(eq.entity.entity_id)
+            attrs = state.attributes if state else {}
+            lamp_k = None
+            if "color_temp" in (attrs.get("supported_color_modes") or []):
+                low = attrs.get("min_color_temp_kelvin") or kelvin
+                high = attrs.get("max_color_temp_kelvin") or kelvin
+                lamp_k = max(low, min(high, kelvin))
+            targets.append({
+                "entity_id": eq.entity.entity_id,
+                "power": round(power, 2),
+                "brightness": to_brightness(power),
+                "kelvin": lamp_k,
+            })
+        return targets
+
+    def _forget(self, area_id: str) -> None:
+        if self._validated.pop(area_id, None) is not None:
+            self._save()
+
+    def _save(self) -> None:
+        self.runtime.store.save_section(self.key, {
+            "validated": self._validated, "prefs": self._prefs,
+            "presence": self._presence, "state": self._engine_state,
+            "schedules": self._schedules,
+        })
+
+    # ------------------------------------------------------------ snapshot
+    def validation(self, room: Room) -> str:
+        """non_validee, validee, or a_revalider when equipment changed since."""
+        stored = self._validated.get(room.area.id)
+        if not stored:
+            return "non_validee"
+        return "validee" if stored.get("roles") == role_map(room) else "a_revalider"
+
+    def snapshot(self) -> dict[str, Any]:
+        self._rooms = None
+        rooms = self.rooms()
+        label_reg = lr.async_get(self.hass)
+        labels = []
+        for spec in LABELS:
+            existing = next((i for i in sorted(spec.ids) if label_reg.async_get_label(i)), None)
+            labels.append({
+                "key": str(spec.key), "name": spec.name, "icon": spec.icon, "color": spec.color,
+                "description": spec.description, "label_id": existing, "exists": existing is not None,
+            })
+        data = [self._room_data(room) for room in rooms]
+        return {
+            "labels": labels,
+            "missing_labels": sum(not label["exists"] for label in labels),
+            "roles": [
+                {"key": str(role), "name": ROLE_NAMES[role], "kind": str(ROLE_KIND[role]),
+                 "icon": LABELS_BY_KEY[role].icon}
+                for role in Role
+            ],
+            "kinds": KIND_NAMES,
+            "ambiances": self.ambiances(),
+            "schedule_templates": schedule.TEMPLATES,
+            "rooms": data,
+            "stats": {
+                "managed": sum(r["managed"] for r in data),
+                "validated": sum(r["validation"] == "validee" for r in data),
+                "candidates": sum(r["status"] == "candidate" for r in data),
+                "pending": sum(r["pending"] for r in data if r["managed"]),
+            },
+        }
+
+    def ambiances(self) -> list[dict[str, Any]]:
+        themes_module = self.runtime.modules.get("themes")
+        themes = themes_module.themes if themes_module else []
+        return [
+            {"id": NATUREL, "name": "Naturel", "icon": "mdi:white-balance-sunny", "color": "#ffcc80"},
+            {"id": BLANC, "name": "Blanc", "icon": "mdi:lightbulb-on-outline", "color": "#e0e0e0"},
+            *({"id": t["id"], "name": t["name"], "icon": t["icon"], "color": t["color"]} for t in themes),
+        ]
+
+    def _room_data(self, room: Room) -> dict[str, Any]:
+        lights = [eq for eq in room.equipment if eq.classification.role and ROLE_KIND[eq.classification.role] is Kind.LIGHT]
+        if room.managed:
+            status = "geree"
+        elif lights:
+            status = "candidate"
+        else:
+            status = "autre"
+        counts = {str(kind): len(active_equipment(room, kind)) for kind in Kind}
+        stored = self._validated.get(room.area.id) or {}
+        return {
+            "area_id": room.area.id,
+            "name": room.area.name,
+            "managed": room.managed,
+            "bedroom": room.bedroom,
+            "status": status,
+            "validation": self.validation(room),
+            "validated_at": stored.get("at"),
+            "counts": counts,
+            "pending": len(pending_equipment(room)),
+            "checks": [{"level": str(c.level), "text": c.text} for c in room_checks(room)],
+            "equipment": [self._equipment_data(eq, room) for eq in room.equipment],
+            "prefs": self.prefs(room.area.id),
+            "reference_k": self._reference(),
+            "manual_presence": self._presence.get(room.area.id),
+            "schedule": self.schedule(room.area.id),
+            "schedule_saved": self.has_schedule(room.area.id),
+            "schedule_now": schedule.status(self.schedule(room.area.id), dt_util.now()),
+            "engine": engine.snapshot() if (engine := self.engines.get(room.area.id)) else None,
+            "engine_entities": [e.entity_id for e in self._room_entities.get(room.area.id, []) if e.entity_id],
+            "device_id": (device.id if (device := dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, f"room_{room.area.id}")})) else None),
+            "curve_step": CURVE_STEP,
+        }
+
+    def _equipment_data(self, eq: Equipment, room: Room) -> dict[str, Any]:
+        c = eq.classification
+        zone = None
+        if c.role and ROLE_KIND[c.role] is Kind.LIGHT:
+            stored = self._prefs.get(room.area.id, {}).get("zones", {}).get(eq.entity.registry_id) or {}
+            prefs = self.prefs(room.area.id)
+            zone = {}
+            for profile in Profile:
+                setting = self._zone(room.area.id, eq, profile)
+                ceiling = 100 if profile is Profile.STANDARD else prefs["sleep_ceiling"]
+                zone[str(profile)] = {
+                    "ratio": setting.ratio,
+                    "threshold": setting.threshold,
+                    "custom": str(profile) in stored,
+                    "curve": [round(zone_power(v, setting, ceiling), 2) for v in range(0, 101, CURVE_STEP)],
+                }
+        state = self.hass.states.get(eq.entity.entity_id)
+        return {
+            "entity_id": eq.entity.entity_id,
+            "name": eq.entity.name,
+            "domain": eq.entity.domain,
+            "role": str(c.role) if c.role else None,
+            "kind": str(ROLE_KIND[c.role]) if c.role else None,
+            "source": str(c.source) if c.source else None,
+            "confidence": str(c.confidence),
+            "reason": c.reason,
+            "excluded": c.excluded,
+            "capabilities": list(eq.capabilities),
+            "device_class": eq.entity.device_class,
+            "available": eq.entity.available,
+            "state": state.state if state else None,
+            "zone": zone,
+        }
+
+    # -------------------------------------------------------------- entities
+    def entities(self, platform: Platform) -> list[Entity]:
+        if self._entities is None:
+            from .entities import build_entities  # local import: avoids a cycle
+
+            self._entities = build_entities(self)
+        return self._entities.get(platform, [])

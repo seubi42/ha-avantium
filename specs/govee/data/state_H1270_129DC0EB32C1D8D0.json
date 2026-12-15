@@ -1,0 +1,109 @@
+﻿{
+    "requestId":  "85630b8b-a81e-42a3-9887-b67ff10782e1",
+    "msg":  "success",
+    "code":  200,
+    "payload":  {
+                    "sku":  "H1270",
+                    "device":  "12:9D:C0:EB:32:C1:D8:D0",
+                    "capabilities":  [
+                                         {
+                                             "type":  "devices.capabilities.online",
+                                             "instance":  "online",
+                                             "state":  {
+                                                           "value":  true
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.on_off",
+                                             "instance":  "powerSwitch",
+                                             "state":  {
+                                                           "value":  0
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.range",
+                                             "instance":  "brightness",
+                                             "state":  {
+                                                           "value":  14
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.segment_color_setting",
+                                             "instance":  "segmentedBrightness",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.segment_color_setting",
+                                             "instance":  "segmentedColorRgb",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.color_setting",
+                                             "instance":  "colorRgb",
+                                             "state":  {
+                                                           "value":  0
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.color_setting",
+                                             "instance":  "colorTemperatureK",
+                                             "state":  {
+                                                           "value":  6500
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.toggle",
+                                             "instance":  "gradientToggle",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "lightScene",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "diyScene",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.music_setting",
+                                             "instance":  "musicMode",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "snapshot",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.toggle",
+                                             "instance":  "mainLightToggle",
+                                             "state":  {
+                                                           "value":  0
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.toggle",
+                                             "instance":  "backgroundLightToggle",
+                                             "state":  {
+                                                           "value":  0
+                                                       }
+                                         }
+                                     ]
+                }
+}

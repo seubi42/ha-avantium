@@ -1,0 +1,14 @@
+﻿[
+    {
+        "name":  "Plafonnier Lab",
+        "sku":  "H1270",
+        "device":  "12:9D:C0:EB:32:C1:D8:D0",
+        "capabilities":  "on_off/powerSwitch, range/brightness, segment_color_setting/segmentedBrightness, segment_color_setting/segmentedColorRgb, color_setting/colorRgb, color_setting/colorTemperatureK, toggle/gradientToggle, dynamic_scene/lightScene, dynamic_scene/diyScene, music_setting/musicMode, dynamic_scene/snapshot, toggle/mainLightToggle, toggle/backgroundLightToggle"
+    },
+    {
+        "name":  "Table Lamp 1",
+        "sku":  "H6022",
+        "device":  "17:49:E8:6E:84:86:35:2F",
+        "capabilities":  "on_off/powerSwitch, range/brightness, color_setting/colorRgb, color_setting/colorTemperatureK, segment_color_setting/segmentedColorRgb, dynamic_scene/lightScene, music_setting/musicMode, dynamic_scene/diyScene, dynamic_scene/snapshot"
+    }
+]

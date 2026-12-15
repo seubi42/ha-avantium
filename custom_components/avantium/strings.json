@@ -1,0 +1,92 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Install AVANTIUM",
+        "description": "AVANTIUM adds a room automation engine. Settings are made in the AVANTIUM sidebar panel (administrators only)."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "AVANTIUM is already installed."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "eclairage_temperature_couleur": {
+        "name": "Lighting colour temperature",
+        "state_attributes": {
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "nuit": "Night",
+              "aube": "Dawn",
+              "jour": "Day",
+              "crepuscule": "Dusk"
+            }
+          }
+        }
+      },
+      "eclairage_circadien_etat": {
+        "name": "Natural light status",
+        "state": {
+          "auto": "Automatic",
+          "manuel": "Manual",
+          "simulation": "Simulation",
+          "degrade": "Degraded"
+        }
+      },
+      "pieces_gerees": {
+        "name": "Pièces gérées"
+      }
+    },
+    "switch": {
+      "eclairage_circadien": {
+        "name": "Natural light automatic"
+      },
+      "piece_auto": {
+        "name": "Éclairage automatique"
+      }
+    },
+    "number": {
+      "eclairage_temperature_couleur_min": {
+        "name": "Lighting minimum colour temperature"
+      },
+      "eclairage_temperature_couleur_max": {
+        "name": "Lighting maximum colour temperature"
+      },
+      "eclairage_circadien_intervalle": {
+        "name": "Natural light refresh interval"
+      },
+      "eclairage_circadien_variation_min": {
+        "name": "Natural light minimum change"
+      },
+      "eclairage_circadien_decalage_matin": {
+        "name": "Natural light morning offset"
+      },
+      "eclairage_circadien_decalage_soir": {
+        "name": "Natural light evening offset"
+      },
+      "eclairage_temperature_couleur_manuelle": {
+        "name": "Natural light manual temperature"
+      }
+    },
+    "select": {
+      "eclairage_circadien_forme": {
+        "name": "Natural light curve shape",
+        "state": {
+          "douce": "Soft",
+          "equilibree": "Balanced",
+          "dynamique": "Dynamic"
+        }
+      },
+      "piece_ambiance": {
+        "name": "Ambiance"
+      }
+    },
+    "light": {
+      "piece_eclairage": {
+        "name": "Éclairage"
+      }
+    }
+  }
+}

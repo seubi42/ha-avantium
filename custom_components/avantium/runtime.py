@@ -1,0 +1,69 @@
+"""Runtime of a loaded AVANTIUM config entry: storage plus feature modules."""
+
+from __future__ import annotations
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .module import AvantiumModule
+from .modules.natural_light import NaturalLightModule
+from .modules.rooms import RoomsModule
+from .modules.themes import ThemesModule
+from .storage import AvantiumStore
+
+# Registered feature modules, in panel tab order.
+MODULE_TYPES: tuple[type[AvantiumModule], ...] = (NaturalLightModule, RoomsModule, ThemesModule)
+
+
+class AvantiumRuntime:
+    """Owns the store and the modules of the single AVANTIUM entry."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.store = AvantiumStore(hass)
+        self.modules: dict[str, AvantiumModule] = {}
+        # Entities created after setup (a room added to AVANTIUM) go through
+        # the platform's add callback; before the platform is ready they wait.
+        self._adders: dict[Platform, AddEntitiesCallback] = {}
+        self._pending: dict[Platform, list[Entity]] = {}
+
+    async def async_setup(self) -> None:
+        await self.store.async_load()
+        for module_type in MODULE_TYPES:
+            module = module_type(self)
+            await module.async_start()
+            self.modules[module.key] = module
+
+    async def async_unload(self) -> None:
+        for module in self.modules.values():
+            await module.async_stop()
+        await self.store.async_flush()
+
+    def setup_platform(self, platform: Platform, async_add_entities: AddEntitiesCallback) -> None:
+        """Called by each platform: adds current entities, keeps the callback."""
+        self._adders[platform] = async_add_entities
+        async_add_entities(self.entities(platform))
+
+    def async_add_entities(self, platform: Platform, entities: list[Entity]) -> None:
+        if not entities:
+            return
+        if adder := self._adders.get(platform):
+            adder(entities)
+        else:
+            self._pending.setdefault(platform, []).extend(entities)
+
+    def take_pending(self, platform: Platform) -> list[Entity]:
+        return self._pending.pop(platform, [])
+
+    def entities(self, platform: Platform) -> list[Entity]:
+        result: list[Entity] = []
+        for module in self.modules.values():
+            result.extend(module.entities(platform))
+        return result + self.take_pending(platform)
+
+
+type AvantiumConfigEntry = ConfigEntry[AvantiumRuntime]

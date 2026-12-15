@@ -1,0 +1,92 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Installer AVANTIUM",
+        "description": "AVANTIUM ajoute un moteur d'automatismes de pièces. Les réglages se font ensuite dans le panneau AVANTIUM de la barre latérale (administrateurs uniquement)."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "AVANTIUM est déjà installé."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "eclairage_temperature_couleur": {
+        "name": "Éclairage température de couleur",
+        "state_attributes": {
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "nuit": "Nuit",
+              "aube": "Aube",
+              "jour": "Jour",
+              "crepuscule": "Crépuscule"
+            }
+          }
+        }
+      },
+      "eclairage_circadien_etat": {
+        "name": "Lumière naturelle état",
+        "state": {
+          "auto": "Automatique",
+          "manuel": "Manuel",
+          "simulation": "Simulation",
+          "degrade": "Dégradé"
+        }
+      },
+      "pieces_gerees": {
+        "name": "Pièces gérées"
+      }
+    },
+    "switch": {
+      "eclairage_circadien": {
+        "name": "Lumière naturelle automatique"
+      },
+      "piece_auto": {
+        "name": "Éclairage automatique"
+      }
+    },
+    "number": {
+      "eclairage_temperature_couleur_min": {
+        "name": "Éclairage température de couleur minimale"
+      },
+      "eclairage_temperature_couleur_max": {
+        "name": "Éclairage température de couleur maximale"
+      },
+      "eclairage_circadien_intervalle": {
+        "name": "Lumière naturelle intervalle de recalcul"
+      },
+      "eclairage_circadien_variation_min": {
+        "name": "Lumière naturelle variation minimale"
+      },
+      "eclairage_circadien_decalage_matin": {
+        "name": "Lumière naturelle décalage du matin"
+      },
+      "eclairage_circadien_decalage_soir": {
+        "name": "Lumière naturelle décalage du soir"
+      },
+      "eclairage_temperature_couleur_manuelle": {
+        "name": "Lumière naturelle température manuelle"
+      }
+    },
+    "select": {
+      "eclairage_circadien_forme": {
+        "name": "Lumière naturelle forme de courbe",
+        "state": {
+          "douce": "Douce",
+          "equilibree": "Équilibrée",
+          "dynamique": "Dynamique"
+        }
+      },
+      "piece_ambiance": {
+        "name": "Ambiance"
+      }
+    },
+    "light": {
+      "piece_eclairage": {
+        "name": "Éclairage"
+      }
+    }
+  }
+}

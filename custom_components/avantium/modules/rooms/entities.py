@@ -1,0 +1,168 @@
+"""Entities of the rooms module."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.const import Platform
+from homeassistant.helpers.entity import Entity
+
+from ...entity import AvantiumEntity
+
+if TYPE_CHECKING:
+    from .module import RoomsModule
+
+
+class ManagedRoomsSensor(AvantiumEntity, SensorEntity):
+    """Number of rooms AVANTIUM manages, with their names and validation."""
+
+    _attr_icon = "mdi:home-lightbulb-outline"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "pièces"
+
+    def __init__(self, module: RoomsModule) -> None:
+        super().__init__(Platform.SENSOR.value, "pieces_gerees")
+        self.module = module
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.module.add_listener(self.async_write_ha_state))
+
+    @property
+    def native_value(self) -> int:
+        return len(self.module.managed_rooms())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        rooms = self.module.managed_rooms()
+        return {
+            "pieces": [room.area.name for room in rooms],
+            "validees": [room.area.name for room in rooms if self.module.validation(room) == "validee"],
+        }
+
+
+def build_entities(module: RoomsModule) -> dict[Platform, list[Entity]]:
+    return {Platform.SENSOR: [ManagedRoomsSensor(module)]}
+
+
+# ------------------------------------------------------------ room entities
+from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity  # noqa: E402
+from homeassistant.components.select import SelectEntity  # noqa: E402
+from homeassistant.components.switch import SwitchEntity  # noqa: E402
+from homeassistant.helpers.device_registry import DeviceInfo  # noqa: E402
+
+from ...const import DOMAIN  # noqa: E402
+from ...core.discovery import Room, slugify  # noqa: E402
+
+
+class _RoomEntity(Entity):
+    """Entity of one room: its own device, named after the area."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, module, engine, room: Room, platform: Platform, key: str, suffix: str) -> None:
+        self.module = module
+        self.engine = engine
+        self._attr_unique_id = f"{DOMAIN}_room_{room.area.id}_{key}"
+        self._attr_translation_key = key
+        self.entity_id = f"{platform.value}.{slugify(room.area.name)}_{suffix}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"room_{room.area.id}")},
+            name=room.area.name,
+            manufacturer="AVANTIUM",
+            model="Pièce",
+            suggested_area=room.area.name,
+        )
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.engine.add_listener(self.async_write_ha_state))
+
+    async def _run(self, coro) -> None:
+        try:
+            await coro
+        except ValueError as err:
+            from homeassistant.exceptions import ServiceValidationError
+
+            raise ServiceValidationError(str(err)) from err
+
+
+class RoomLight(_RoomEntity, LightEntity):
+    """The whole room as one light: on/off and the room dimmer (spec §12.6)."""
+
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+    _attr_icon = "mdi:home-lightbulb-outline"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.LIGHT, "piece_eclairage", "eclairage")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.engine.state["on"])
+
+    @property
+    def brightness(self) -> int:
+        return round(self.engine.level() * 255 / 100)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        snap = self.engine.snapshot()
+        return {"controle": snap["control"], "ambiance": snap["ambiance"], "profil": snap["profile"], "raison": snap["reason"]}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        level = kwargs[ATTR_BRIGHTNESS] * 100 / 255 if ATTR_BRIGHTNESS in kwargs else None
+        await self._run(self.engine.async_turn_on(level))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_turn_off())
+
+
+class AmbianceSelect(_RoomEntity, SelectEntity):
+    """Naturel, Blanc or one of the global themes."""
+
+    _attr_icon = "mdi:palette-outline"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SELECT, "piece_ambiance", "eclairage_ambiance")
+
+    @property
+    def options(self) -> list[str]:
+        return [a["name"] for a in self.module.ambiances()]
+
+    @property
+    def current_option(self) -> str | None:
+        return next((a["name"] for a in self.module.ambiances() if a["id"] == self.engine.state["ambiance"]), None)
+
+    async def async_select_option(self, option: str) -> None:
+        ambiance = next((a["id"] for a in self.module.ambiances() if a["name"] == option), None)
+        if ambiance is None:
+            raise ValueError(f"Ambiance inconnue : {option}")
+        await self._run(self.engine.async_set(ambiance=ambiance))
+
+
+class AutoSwitch(_RoomEntity, SwitchEntity):
+    """Automatic lighting on presence (ON) or manual control (OFF)."""
+
+    _attr_icon = "mdi:motion-sensor"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SWITCH, "piece_auto", "eclairage_auto")
+
+    @property
+    def is_on(self) -> bool:
+        return self.engine.state["control"] == "auto"
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_set(control="auto"))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_set(control="manuel"))
+
+
+def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entity]]:
+    return {
+        Platform.LIGHT: [RoomLight(module, engine, room)],
+        Platform.SELECT: [AmbianceSelect(module, engine, room)],
+        Platform.SWITCH: [AutoSwitch(module, engine, room)],
+    }

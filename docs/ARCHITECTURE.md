@@ -1,0 +1,280 @@
+# Architecture d'AVANTIUM
+
+## Vue d'ensemble
+
+```
+custom_components/avantium/
+├── __init__.py          Démarrage / arrêt de l'intégration
+├── manifest.json        Déclaration HA (domaine, dépendances, version)
+├── const.py             Constantes partagées
+├── config_flow.py       Installation (une seule instance)
+├── runtime.py           Le "moteur" chargé : stockage + liste des modules
+├── module.py            Contrat commun à tous les modules fonctionnels
+├── storage.py           Réglages persistants (.storage/avantium.settings)
+├── entity.py            Base commune des entités (IDs, appareil virtuel)
+├── websocket.py         API du panneau, droits vérifiés par module
+├── light.py · sensor.py · switch.py · number.py · select.py
+│                        Plateformes HA : collectent les entités des modules
+├── core/                Calculs purs, sans Home Assistant
+│   ├── circadian.py     Courbe de la lumière naturelle
+│   ├── solar.py         Position du soleil (astral)
+│   ├── color.py         Kelvin → RGB / hex / mired
+│   ├── discovery.py     Pièces : rôles proposés, contrôles
+│   ├── room_light.py    Variateur : puissance par lampe, température locale
+│   ├── themes.py        Thèmes : quoi envoyer à chaque lampe (plan)
+│   └── schedule.py      Habitudes de la semaine (présence, sommeil)
+├── modules/             Une fonctionnalité = un sous-dossier
+│   ├── natural_light/
+│   │   ├── module.py    Logique HA : minuterie, publication, aperçu
+│   │   ├── settings.py  Réglages, bornes et validation
+│   │   └── entities.py  Entités exposées
+│   ├── rooms/           Pièces : registres HA, étiquettes, validation
+│   │   └── engine.py    Moteur d'une pièce (présence, lux, ambiance)
+│   └── themes/          Liste globale des thèmes (admin)
+├── panel/               Panneau "AVANTIUM" de la barre latérale
+│   ├── __init__.py      Enregistrement (tous les utilisateurs)
+│   └── frontend/        Web components JS, sans build ni dépendance
+│       ├── avantium-panel.js        Coquille : en-tête + onglets
+│       ├── tabs/natural-light.js    Onglet Lumière naturelle
+│       ├── tabs/rooms.js            Onglet Pièces (liste, fiche, assistant)
+│       ├── tabs/themes.js           Onglet Thèmes (liste, éditeur)
+│       ├── cards/avantium-cards.js  Cartes pour les tableaux de bord
+│       └── components/              Graphique, styles et couleurs partagés
+└── translations/        fr / en
+```
+
+## Les quatre couches
+
+1. **`core/` : le calcul pur.** Aucune dépendance à HA. On lui donne une date,
+   une position et des réglages, il rend une température. C'est ce qui est
+   testé le plus finement, et ce que réutiliseront les pièces (température
+   locale, répartition des zones, courbes de coucher et de réveil).
+2. **`modules/` : les fonctionnalités.** Chaque module possède ses réglages,
+   son état, ses entités et son API de panneau. Il respecte le contrat de
+   `module.py` : `async_start`, `async_stop`, `entities`, `snapshot`,
+   `async_update`, `preview`. Le runtime ne connaît que ce contrat.
+3. **Les entités HA.** Elles ne stockent rien : elles lisent l'état de leur
+   module et se rafraîchissent quand il les prévient. Une seule source de vérité.
+4. **Le panneau.** Il ne fait aucun calcul métier. Il demande au module un
+   instantané (`snapshot`) et lui envoie des changements par websocket.
+
+```mermaid
+flowchart LR
+  SUN[Position HA + astral] --> CORE[core/circadian]
+  CORE --> MOD[modules/natural_light]
+  STORE[(.storage)] <--> MOD
+  MOD --> ENT[Entités HA]
+  MOD <-->|websocket admin| PANEL[Panneau AVANTIUM]
+  ENT --> BUBBLE[Bubble Card / automatisations]
+```
+
+## Ajouter une fonctionnalité
+
+1. Créer `modules/<nom>/` avec une classe qui hérite de `AvantiumModule`.
+2. L'ajouter à `MODULE_TYPES` dans `runtime.py`.
+3. Ajouter son onglet ou sa carte dans `panel/frontend/`.
+
+Rien d'autre n'est à modifier : stockage, plateformes et websocket sont génériques.
+
+## Lumière naturelle
+
+**Calcul.** La température suit l'élévation du soleil, rapportée à
+l'élévation maximale du jour :
+
+- sous le crépuscule civil (−6°), c'est la nuit : température minimale ;
+- entre −6° et le midi solaire, la progression `x` va de 0 à 1 (adoucie au départ) et la
+  température monte de `min` à `max` selon `x^γ` ;
+- l'après-midi est le symétrique, piloté par le vrai soleil.
+
+Comme la courbe est normalisée par le midi du jour, elle atteint le maximum
+chaque jour, été comme hiver, et ne fait aucun saut d'un jour à l'autre.
+
+| Réglage | Effet |
+|---|---|
+| Température de nuit / de midi | Bornes de la courbe (écart minimal 500 K) |
+| Forme : douce / équilibrée / dynamique | `γ` = 1,8 / 1,0 / 0,55, appliqué après un adoucissement `x²(2−x)` qui évite tout angle au sortir de la nuit |
+| Décalage du matin / du soir | Décale la montée ou la descente (positif = plus tard), fondu sur ±1 h autour de midi |
+| Intervalle de recalcul | Période de la minuterie |
+| Variation minimale | La référence n'est republiée que si elle bouge d'au moins cette valeur |
+
+**Modes.**
+
+- **Automatique** : la référence suit la courbe. Option **heure réelle**
+  ou **heure simulée** (curseur 00:00–23:55 et raccourcis aube, lever, midi…) :
+  la référence publiée correspond alors à l'heure choisie, pour voir les lampes
+  suivre. La simulation vit en mémoire uniquement : un redémarrage de HA revient
+  toujours à l'heure réelle.
+- **Manuel** : la référence est fixée à une température (1500–6500 K, préréglages
+  Bougie → Froid). Passer en manuel sans préciser de valeur fige la référence
+  actuelle.
+
+Ce module n'allume ni n'éteint jamais une lampe.
+
+**Entités**
+
+| Entité | Rôle |
+|---|---|
+| `sensor.avantium_eclairage_temperature_couleur` | Référence en K. Attributs : `rgb_color`, `hex_color`, `mired`, `phase`… |
+| `sensor.avantium_eclairage_circadien_etat` | automatique / manuel / simulation / dégradé (diagnostic) |
+| `switch.avantium_eclairage_circadien` | ON : automatique · OFF : manuel (fige la valeur actuelle) |
+| `number.avantium_eclairage_temperature_couleur_manuelle` | Température du mode manuel |
+| `number.avantium_eclairage_temperature_couleur_min` / `_max` | Bornes |
+| `number.avantium_eclairage_circadien_decalage_matin` / `_soir` | Décalages |
+| `number.avantium_eclairage_circadien_intervalle` / `_variation_min` | Avancé |
+| `select.avantium_eclairage_circadien_forme` | Forme de courbe |
+
+## Pièces
+
+Module `modules/rooms/`, logique pure dans `core/discovery.py`.
+
+- **Convention** : la *pièce* HA dit où est l'équipement (pièce de l'entité,
+  sinon de son appareil), le *domaine* dit ce qu'il sait faire, l'*étiquette*
+  dit son rôle. Sans étiquette, AVANTIUM **propose** un rôle (nom, type,
+  classe d'appareil) avec un niveau de confiance : sûr, à vérifier, à préciser.
+- **Étiquettes** : 12 étiquettes standard HA (« AVANTIUM · Pièce gérée »,
+  « AVANTIUM · Chevet »…), créées par l'assistant si elles manquent. Les ids
+  de la spec (`avantium_managed`, `avantium_light_bedside`…) sont reconnus si
+  on les a créés à la main. Changer un rôle ne touche jamais aux autres
+  étiquettes de l'entité.
+- **Validation** : valider une pièce mémorise ses équipements confirmés
+  (`.storage/avantium.settings`, section `rooms`). Si l'un change ensuite, la
+  pièce repasse « à revalider ». Une pièce sans lampe confirmée ne peut pas
+  être validée.
+- **Contrôles avant activation** (`room_checks`) : bloquant (aucune lampe),
+  conseils (équipements non confirmés, pas de présence, détecteur de mouvement
+  seul, lampes sans blanc réglable, indisponibles, chambre sans volet).
+- **Fiche pièce en 3 onglets** : Pilotage (état en direct et commandes de
+  test), Configuration matérielle (équipements et rôles), Préférences.
+- **Préférences** (stockées par pièce, section `rooms.prefs`) : variateur et
+  couleur (point neutre 60 %, écart chaud 1200 K, écart froid 800 K, spec
+  §6.2), répartition des lampes (part et seuil par lampe, Standard et Sommeil,
+  valeurs par défaut du rôle tant qu'on n'y touche pas, spec §3.3 et §6.3),
+  sommeil, réveil (désactivé par défaut), présence et luminosité.
+- **Variateur du Pilotage** : action `dimmer` calculée côté serveur avec
+  `core/room_light.py` (puissance de chaque lampe et température), le niveau
+  est mémorisé par profil.
+- Entité : `sensor.avantium_pieces_gerees`. Le panneau passe par
+  `avantium/module/update` avec `{"action": ...}` : `create_labels`,
+  `manage_area`, `set_bedroom`, `apply_labels`, `validate_room`.
+
+## Moteur de pièce
+
+`modules/rooms/engine.py` : un `RoomEngine` par pièce gérée, créé et retiré
+avec elle. Son état (`rooms.state`) survit aux redémarrages.
+
+- **État** : contrôle `auto` | `manuel`, allumé, ambiance, profil
+  (`standard` | `sommeil`), suspension.
+- **Auto** : présence et assez sombre (seuil de lux) → allumage après le délai
+  de présence ; absence → extinction après le délai d'absence. La lumière du
+  jour n'éteint jamais. Éteindre à la main pendant une présence suspend
+  l'allumage automatique jusqu'à la prochaine absence.
+- **Manuel** : rien d'automatique, l'ambiance et la lumière naturelle restent
+  appliquées aux lampes allumées.
+- **Ambiances** : Naturel (variateur + lumière naturelle, spec §6), Blanc
+  (température fixe `white_kelvin`), puis les thèmes.
+- **Lumière naturelle** : à chaque nouvelle référence, seules les températures
+  des lampes allumées changent (transition 30 s), jamais leur état.
+- **Entités par pièce** (un appareil « Pièce » par pièce) :
+  `light.<pièce>_eclairage` (luminaire virtuel, luminosité = niveau du
+  variateur), `select.<pièce>_eclairage_ambiance`, `switch.<pièce>_eclairage_auto`.
+  Elles apparaissent et disparaissent avec la gestion de la pièce
+  (`runtime.setup_platform` garde l'ajout des plateformes).
+- Actions du panneau : `power`, `room_control` (`control`, `ambiance`,
+  `profile`), `dimmer`.
+
+## Habitudes de la semaine
+
+`core/schedule.py` (pur). Par pièce, deux calques `presence` et `sleep` :
+pour chaque jour, des plages en minutes `[début, fin)` par demi-heure. Une
+nuit qui passe minuit = deux plages sur deux jours. Modèles : semaine de
+travail (par défaut), télétravail, heures des repas, vide.
+
+- **Sans capteur**, choix « Planning » (`set_presence` avec `"planning"`) : la
+  présence suit le calque présence. Le moteur se réévalue chaque minute quand
+  une plage commence ou finit.
+- **Avec capteur**, une fois le planning enregistré (`schedule_assist`) :
+  délai d'extinction multiplié (`schedule_absence_factor`, ×3 par défaut)
+  pendant une plage habituelle ; capteur indisponible → le planning décide.
+- **Chambre** (`schedule_sleep_profile`) : allumage automatique en profil
+  Sommeil pendant les heures de sommeil, Standard sinon.
+- Action `set_schedule` (ouverte aux utilisateurs) ; la fiche pièce expose
+  `schedule`, `schedule_saved`, `schedule_now` (état et prochain changement).
+
+## Thèmes
+
+`core/themes.py` (pur) + `modules/themes/` (stockage, admin uniquement).
+
+- Un thème = nom, icône `mdi:`, couleur, et une règle par famille de lampe :
+  - **modèles** (modèle d'appareil HA, ex. Govee `H6022`) : scènes natives de
+    la liste `effect_list` de la lampe, tirées au hasard, changées toutes les
+    N minutes ; seuls les noms présents sur la lampe sont envoyés ;
+  - **lampes couleur** : palette de 1 à 8 couleurs, chaque lampe décalée de
+    ses voisines, fondu optionnel (une commande par lampe et par période,
+    30 s minimum, pour ménager le Zigbee) ;
+  - **lampes blanches** : température fixe ou éteintes.
+- `plan(theme, lampe, …)` dit quoi envoyer ; le moteur fait tourner les
+  effets et les palettes (tick de 30 s).
+- Trois thèmes par défaut (Spatial, Cheminée, Océan), restaurables.
+- Actions : `save_theme`, `delete_theme`, `move_theme`, `restore_defaults`.
+  `families` liste les lampes à effets des pièces gérées, par modèle.
+
+## Cartes pour les tableaux de bord
+
+`panel/frontend/cards/avantium-cards.js`, chargé sur toutes les pages par
+`frontend.add_extra_js_url` (rien à ajouter dans Ressources). Le Pilotage du
+panneau est construit avec ces mêmes cartes.
+
+| Carte | Contenu |
+| --- | --- |
+| `custom:avantium-room-card` | toute la pièce (détaillé) ou pilule variateur + marche (compact) |
+| `custom:avantium-power-card` | marche, Auto / Manuel, raison |
+| `custom:avantium-ambiance-card` | Naturel, Blanc, thèmes |
+| `custom:avantium-dimmer-card` | variateur de pièce (zones + température), Standard / Sommeil |
+| `custom:avantium-presence-card` | présence, lux, choix manuel ou planning sans capteur |
+| `custom:avantium-lights-card` | les lampes de la pièce |
+
+```yaml
+type: custom:avantium-room-card
+area: prime          # id de la pièce HA
+mode: compact        # compact | detaille
+name: Chambre        # facultatif
+icon: mdi:bed        # facultatif
+show: [power, dimmer]  # room-card détaillée : blocs affichés
+```
+
+- Un **magasin partagé** (`roomStore`) lit le module `rooms` une fois pour
+  toutes les cartes, se recharge quand une entité de pièce change ou toutes
+  les 30 s, et reçoit directement le résultat des actions.
+- **Compact** : pilule façon Bubble Card ; sur la carte variateur et la carte
+  pièce, glisser sur la pilule règle le niveau, l'icône allume ou éteint.
+- Éditeur visuel (`avantium-card-editor`) : pièce, mode, nom, icône, blocs.
+- Les actions sont celles du panneau, donc permises aux non-admins.
+
+## Sécurité
+
+- Le panneau est visible par tous : l'onglet Pièces est l'écran d'utilisation.
+  Lumière naturelle, Diagnostic et le mode « Configuration » sont réservés aux
+  administrateurs.
+- Le filtrage est fait **côté serveur** (`websocket.py`) : chaque module
+  déclare ce qu'un non-admin peut lire (`user_readable`) et les actions qu'il
+  peut envoyer (`user_actions`). Pièces : lecture, variateur, préférences,
+  répartition, présence manuelle. Tout le reste (étiquettes, pièces gérées,
+  validation, réglages de la lumière naturelle, aperçu) répond `unauthorized`.
+- Les entités de réglage restent des entités HA ordinaires : HA n'a pas de
+  droits par entité, un utilisateur non admin peut donc les modifier depuis un
+  dashboard s'il y a accès. On peut les masquer de ses tableaux de bord.
+
+## Tests
+
+- `tests/test_core_circadian.py` : calcul pur (nuit, midi, monotonie, saisons, heure d'été, nuit polaire, décalages, formes).
+- `tests/test_integration.py` : intégration chargée dans un vrai HA de test
+  (entités, services, panneau admin, websocket, refus non-admin, rechargement, déchargement).
+
+Le framework de test HA tourne sous Linux : sous Windows, passer par WSL ou Docker.
+
+## Déploiement
+
+`tools/deploy.ps1` copie le composant sur le partage Samba, vérifie la
+configuration et redémarre HA si `HA_TOKEN` est défini. Le cache du navigateur
+est contourné automatiquement : l'URL du panneau porte la date de modification
+des fichiers JS.

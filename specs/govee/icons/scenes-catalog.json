@@ -1,0 +1,2494 @@
+{
+ "palettes": {
+  "dawn": [
+   "#FFB36B",
+   "#FF6F91"
+  ],
+  "dusk": [
+   "#FF8A3D",
+   "#8E44AD"
+  ],
+  "sun": [
+   "#FFD45C",
+   "#FF9F1C"
+  ],
+  "sky": [
+   "#7FD3FF",
+   "#3A7BD5"
+  ],
+  "ocean": [
+   "#2BC0E4",
+   "#1E3C72"
+  ],
+  "forest": [
+   "#7ED957",
+   "#1E6F5C"
+  ],
+  "spring": [
+   "#B8F28C",
+   "#FF9FCF"
+  ],
+  "summer": [
+   "#FFE259",
+   "#FFA751"
+  ],
+  "fall": [
+   "#F7B733",
+   "#B34700"
+  ],
+  "winter": [
+   "#E0F2FF",
+   "#7AA7D9"
+  ],
+  "snow": [
+   "#FFFFFF",
+   "#9EC9F5"
+  ],
+  "fire": [
+   "#FFC837",
+   "#E52D27"
+  ],
+  "rain": [
+   "#89A8C8",
+   "#3E5470"
+  ],
+  "storm": [
+   "#8E9EAB",
+   "#2C3E50"
+  ],
+  "night": [
+   "#3A3F8F",
+   "#0F1030"
+  ],
+  "space": [
+   "#7F53AC",
+   "#1B1036"
+  ],
+  "mars": [
+   "#FF7B54",
+   "#7A1F0E"
+  ],
+  "earth": [
+   "#4FC3F7",
+   "#2E7D32"
+  ],
+  "neon": [
+   "#00F0FF",
+   "#FF00C8"
+  ],
+  "rainbow": [
+   "#FF5F6D",
+   "#4FACFE"
+  ],
+  "xmas": [
+   "#E53935",
+   "#1B5E20"
+  ],
+  "halloween": [
+   "#FF8C1A",
+   "#4A148C"
+  ],
+  "love": [
+   "#FF6B9A",
+   "#C2185B"
+  ],
+  "party": [
+   "#F9D423",
+   "#FF4E50"
+  ],
+  "zen": [
+   "#A8E6CF",
+   "#5C7AEA"
+  ],
+  "white": [
+   "#FFFFFF",
+   "#FFE7C2"
+  ],
+  "warm": [
+   "#FFE0A8",
+   "#FFB25B"
+  ],
+  "calm": [
+   "#C3B1E1",
+   "#6A5ACD"
+  ],
+  "gold": [
+   "#FFE29A",
+   "#C98A1B"
+  ],
+  "mist": [
+   "#E6E9F0",
+   "#9AA5B8"
+  ],
+  "aqua": [
+   "#7FFFD4",
+   "#1CA7EC"
+  ],
+  "desert": [
+   "#FFD194",
+   "#D1913C"
+  ]
+ },
+ "devices": {
+  "H1270": [
+   {
+    "name": "Sunset Tide",
+    "slug": "sunset-tide",
+    "id": 29876,
+    "paramId": 41591,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Rainbow",
+    "slug": "rainbow",
+    "id": 25299,
+    "paramId": 35810,
+    "picto": "rainbow",
+    "palette": "rainbow",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Forest",
+    "slug": "forest",
+    "id": 25300,
+    "paramId": 35811,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Ocean",
+    "slug": "ocean",
+    "id": 25301,
+    "paramId": 35812,
+    "picto": "wave",
+    "palette": "ocean",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunrise",
+    "slug": "sunrise",
+    "id": 25302,
+    "paramId": 35813,
+    "picto": "sunrise",
+    "palette": "dawn",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunset",
+    "slug": "sunset",
+    "id": 25303,
+    "paramId": 35814,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Fire",
+    "slug": "fire",
+    "id": 25304,
+    "paramId": 35815,
+    "picto": "flame",
+    "palette": "fire",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunset Beach",
+    "slug": "sunset-beach",
+    "id": 25305,
+    "paramId": 35816,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Aurora",
+    "slug": "aurora",
+    "id": 25306,
+    "paramId": 35817,
+    "picto": "stars",
+    "palette": "neon",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Lunar Eclipse",
+    "slug": "lunar-eclipse",
+    "id": 25307,
+    "paramId": 35818,
+    "picto": "moon",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Grassland",
+    "slug": "grassland",
+    "id": 25308,
+    "paramId": 35819,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Snowy Mountain",
+    "slug": "snowy-mountain",
+    "id": 25310,
+    "paramId": 35821,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Falling Leaves",
+    "slug": "falling-leaves",
+    "id": 25311,
+    "paramId": 35822,
+    "picto": "leaf",
+    "palette": "fall",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Spring",
+    "slug": "spring",
+    "id": 25312,
+    "paramId": 35823,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Summer",
+    "slug": "summer",
+    "id": 25313,
+    "paramId": 35824,
+    "picto": "sun",
+    "palette": "summer",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Fall",
+    "slug": "fall",
+    "id": 25314,
+    "paramId": 35825,
+    "picto": "leaf",
+    "palette": "fall",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Winter",
+    "slug": "winter",
+    "id": 25315,
+    "paramId": 35826,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Lotus Pond",
+    "slug": "lotus-pond",
+    "id": 25316,
+    "paramId": 35827,
+    "picto": "lotus",
+    "palette": "zen",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Glacier",
+    "slug": "glacier",
+    "id": 25317,
+    "paramId": 35828,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Flower Field",
+    "slug": "flower-field",
+    "id": 25318,
+    "paramId": 35829,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Desert",
+    "slug": "desert",
+    "id": 25319,
+    "paramId": 35830,
+    "picto": "desert",
+    "palette": "desert",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Waterfall",
+    "slug": "waterfall",
+    "id": 25321,
+    "paramId": 35832,
+    "picto": "water",
+    "palette": "aqua",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "River",
+    "slug": "river",
+    "id": 25322,
+    "paramId": 35833,
+    "picto": "water",
+    "palette": "aqua",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunny Beach",
+    "slug": "sunny-beach",
+    "id": 25323,
+    "paramId": 35834,
+    "picto": "wave",
+    "palette": "ocean",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Hills",
+    "slug": "hills",
+    "id": 25324,
+    "paramId": 35835,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Night",
+    "slug": "night",
+    "id": 25325,
+    "paramId": 35836,
+    "picto": "moon",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Moonlight Sprinkles",
+    "slug": "moonlight-sprinkles",
+    "id": 25326,
+    "paramId": 35837,
+    "picto": "moon",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Winter Cottage",
+    "slug": "winter-cottage",
+    "id": 25327,
+    "paramId": 35838,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Beachside Cottage",
+    "slug": "beachside-cottage",
+    "id": 25328,
+    "paramId": 35839,
+    "picto": "wave",
+    "palette": "ocean",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Field",
+    "slug": "field",
+    "id": 25329,
+    "paramId": 35840,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunshine",
+    "slug": "sunshine",
+    "id": 25330,
+    "paramId": 35841,
+    "picto": "sun",
+    "palette": "sun",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunny Rain",
+    "slug": "sunny-rain",
+    "id": 25344,
+    "paramId": 35855,
+    "picto": "sunrain",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Heavy Rain",
+    "slug": "heavy-rain",
+    "id": 25345,
+    "paramId": 35856,
+    "picto": "rain",
+    "palette": "rain",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sprinkle",
+    "slug": "sprinkle",
+    "id": 25346,
+    "paramId": 35857,
+    "picto": "rain",
+    "palette": "rain",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunny",
+    "slug": "sunny",
+    "id": 25347,
+    "paramId": 35858,
+    "picto": "sun",
+    "palette": "sun",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Accumulated Snow",
+    "slug": "accumulated-snow",
+    "id": 25348,
+    "paramId": 35859,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Rain",
+    "slug": "rain",
+    "id": 29207,
+    "paramId": 40914,
+    "picto": "rain",
+    "palette": "rain",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Breeze",
+    "slug": "breeze",
+    "id": 29208,
+    "paramId": 40915,
+    "picto": "cloud",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Morning",
+    "slug": "morning",
+    "id": 25331,
+    "paramId": 35842,
+    "picto": "sunrise",
+    "palette": "dawn",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Evening",
+    "slug": "evening",
+    "id": 25332,
+    "paramId": 35843,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunset Glow",
+    "slug": "sunset-glow",
+    "id": 25333,
+    "paramId": 35844,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Afternoon",
+    "slug": "afternoon",
+    "id": 25334,
+    "paramId": 35845,
+    "picto": "sun",
+    "palette": "sun",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Floating Mist",
+    "slug": "floating-mist",
+    "id": 25335,
+    "paramId": 35846,
+    "picto": "mist",
+    "palette": "mist",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cumulus",
+    "slug": "cumulus",
+    "id": 25336,
+    "paramId": 35847,
+    "picto": "cloud",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cumulonimbus",
+    "slug": "cumulonimbus",
+    "id": 25337,
+    "paramId": 35848,
+    "picto": "cloud",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Nimbostratus",
+    "slug": "nimbostratus",
+    "id": 25338,
+    "paramId": 35849,
+    "picto": "mist",
+    "palette": "mist",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cirrocumulus",
+    "slug": "cirrocumulus",
+    "id": 25339,
+    "paramId": 35850,
+    "picto": "cloud",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cirrostratus",
+    "slug": "cirrostratus",
+    "id": 25340,
+    "paramId": 35851,
+    "picto": "mist",
+    "palette": "mist",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Altocumulus",
+    "slug": "altocumulus",
+    "id": 25341,
+    "paramId": 35852,
+    "picto": "cloud",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Morning Mist",
+    "slug": "morning-mist",
+    "id": 25342,
+    "paramId": 35853,
+    "picto": "sunrise",
+    "palette": "dawn",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Thunderstorm",
+    "slug": "thunderstorm",
+    "id": 25343,
+    "paramId": 35854,
+    "picto": "storm",
+    "palette": "storm",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Earth",
+    "slug": "earth",
+    "id": 25349,
+    "paramId": 35860,
+    "picto": "earth",
+    "palette": "earth",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Solar flare",
+    "slug": "solar-flare",
+    "id": 25350,
+    "paramId": 35861,
+    "picto": "sun",
+    "palette": "fire",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Planet",
+    "slug": "planet",
+    "id": 25351,
+    "paramId": 35862,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Nebula",
+    "slug": "nebula",
+    "id": 25352,
+    "paramId": 35863,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Space",
+    "slug": "space",
+    "id": 25353,
+    "paramId": 35864,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mars",
+    "slug": "mars",
+    "id": 25354,
+    "paramId": 35865,
+    "picto": "planet",
+    "palette": "mars",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Meteor",
+    "slug": "meteor",
+    "id": 25355,
+    "paramId": 35866,
+    "picto": "meteor",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Saturn",
+    "slug": "saturn",
+    "id": 25356,
+    "paramId": 35867,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Uranus",
+    "slug": "uranus",
+    "id": 25357,
+    "paramId": 35868,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Milky Way",
+    "slug": "milky-way",
+    "id": 25358,
+    "paramId": 35869,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Interstellar Voyage",
+    "slug": "interstellar-voyage",
+    "id": 25359,
+    "paramId": 35870,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Meteorite",
+    "slug": "meteorite",
+    "id": 25360,
+    "paramId": 35871,
+    "picto": "meteor",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Space Walk",
+    "slug": "space-walk",
+    "id": 25361,
+    "paramId": 35872,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cosmic Echoes",
+    "slug": "cosmic-echoes",
+    "id": 25362,
+    "paramId": 35873,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Vast Cosmos",
+    "slug": "vast-cosmos",
+    "id": 25363,
+    "paramId": 35874,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cyber",
+    "slug": "cyber",
+    "id": 25364,
+    "paramId": 35875,
+    "picto": "cyber",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Delicate Arch",
+    "slug": "delicate-arch",
+    "id": 25366,
+    "paramId": 35877,
+    "picto": "pyramid",
+    "palette": "desert",
+    "category": "Art",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Neon City",
+    "slug": "neon-city",
+    "id": 25368,
+    "paramId": 35879,
+    "picto": "city",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Rings",
+    "slug": "rings",
+    "id": 25369,
+    "paramId": 35880,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Greedy Snake",
+    "slug": "greedy-snake",
+    "id": 25370,
+    "paramId": 35881,
+    "picto": "snake",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas",
+    "slug": "christmas",
+    "id": 25371,
+    "paramId": 35882,
+    "picto": "xmastree",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas B",
+    "slug": "christmas-b",
+    "id": 25372,
+    "paramId": 35883,
+    "picto": "xmastree",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Halloween",
+    "slug": "halloween",
+    "id": 25373,
+    "paramId": 35884,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Bell",
+    "slug": "christmas-bell",
+    "id": 25374,
+    "paramId": 35885,
+    "picto": "bell",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Driving Santa",
+    "slug": "driving-santa",
+    "id": 25375,
+    "paramId": 35886,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Candy Cane",
+    "slug": "candy-cane",
+    "id": 25376,
+    "paramId": 35887,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Wreath",
+    "slug": "christmas-wreath",
+    "id": 25377,
+    "paramId": 35888,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Gift Box",
+    "slug": "gift-box",
+    "id": 25378,
+    "paramId": 35889,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Easter Egg",
+    "slug": "easter-egg",
+    "id": 25379,
+    "paramId": 35890,
+    "picto": "egg",
+    "palette": "spring",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Pumpkin",
+    "slug": "pumpkin",
+    "id": 25380,
+    "paramId": 35891,
+    "picto": "pumpkin",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Fireworks",
+    "slug": "fireworks",
+    "id": 25381,
+    "paramId": 35892,
+    "picto": "firework",
+    "palette": "party",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Party",
+    "slug": "party",
+    "id": 25382,
+    "paramId": 35893,
+    "picto": "party",
+    "palette": "party",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Dance Party",
+    "slug": "dance-party",
+    "id": 25383,
+    "paramId": 35894,
+    "picto": "party",
+    "palette": "party",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Thanksgiving",
+    "slug": "thanksgiving",
+    "id": 25384,
+    "paramId": 35895,
+    "picto": "pumpkin",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Carnival",
+    "slug": "carnival",
+    "id": 25385,
+    "paramId": 35896,
+    "picto": "party",
+    "palette": "party",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Gift",
+    "slug": "christmas-gift",
+    "id": 25386,
+    "paramId": 35897,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mother's Bloom",
+    "slug": "mother-s-bloom",
+    "id": 29877,
+    "paramId": 41592,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "White Light",
+    "slug": "white-light",
+    "id": 25387,
+    "paramId": 35898,
+    "picto": "bulb",
+    "palette": "white",
+    "category": "Éclairage",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Flame",
+    "slug": "flame",
+    "id": 25394,
+    "paramId": 35905,
+    "picto": "flame",
+    "palette": "fire",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Goldfish",
+    "slug": "goldfish",
+    "id": 25395,
+    "paramId": 35906,
+    "picto": "fish",
+    "palette": "aqua",
+    "category": "Vivant",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Butterfly",
+    "slug": "butterfly",
+    "id": 25396,
+    "paramId": 35907,
+    "picto": "butterfly",
+    "palette": "spring",
+    "category": "Vivant",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Jellyfish",
+    "slug": "jellyfish",
+    "id": 25397,
+    "paramId": 35908,
+    "picto": "jelly",
+    "palette": "ocean",
+    "category": "Vivant",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Joyful",
+    "slug": "joyful",
+    "id": 25398,
+    "paramId": 35909,
+    "picto": "spark",
+    "palette": "party",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Romantic",
+    "slug": "romantic",
+    "id": 25399,
+    "paramId": 35910,
+    "picto": "heart",
+    "palette": "love",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Soothing",
+    "slug": "soothing",
+    "id": 25400,
+    "paramId": 35911,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Meditation",
+    "slug": "meditation",
+    "id": 25401,
+    "paramId": 35912,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mysterious",
+    "slug": "mysterious",
+    "id": 25402,
+    "paramId": 35913,
+    "picto": "mask",
+    "palette": "calm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Peaceful",
+    "slug": "peaceful",
+    "id": 25403,
+    "paramId": 35914,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Slow Edge",
+    "slug": "slow-edge",
+    "id": 33902,
+    "paramId": 46140,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mona Lisa",
+    "slug": "mona-lisa",
+    "id": 25365,
+    "paramId": 35876,
+    "picto": "palette",
+    "palette": "gold",
+    "category": "Art",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Starry Night",
+    "slug": "starry-night",
+    "id": 25367,
+    "paramId": 35878,
+    "picto": "stars",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunflower",
+    "slug": "sunflower",
+    "id": 25392,
+    "paramId": 35903,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Windmill",
+    "slug": "windmill",
+    "id": 25393,
+    "paramId": 35904,
+    "picto": "windmill",
+    "palette": "sky",
+    "category": "Art",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "The Pyramids",
+    "slug": "the-pyramids",
+    "id": 25309,
+    "paramId": 35820,
+    "picto": "pyramid",
+    "palette": "desert",
+    "category": "Art",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunlit Golden Mountain",
+    "slug": "sunlit-golden-mountain",
+    "id": 25320,
+    "paramId": 35831,
+    "picto": "sun",
+    "palette": "sun",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   }
+  ],
+  "H6022": [
+   {
+    "name": "Sunrise",
+    "slug": "sunrise",
+    "id": 11273,
+    "paramId": 18593,
+    "picto": "sunrise",
+    "palette": "dawn",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunset",
+    "slug": "sunset",
+    "id": 11274,
+    "paramId": 18594,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Rainbow",
+    "slug": "rainbow",
+    "id": 11275,
+    "paramId": 18595,
+    "picto": "rainbow",
+    "palette": "rainbow",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sunset Glow",
+    "slug": "sunset-glow",
+    "id": 11276,
+    "paramId": 18596,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Aurora",
+    "slug": "aurora",
+    "id": 11277,
+    "paramId": 18597,
+    "picto": "stars",
+    "palette": "neon",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Forest",
+    "slug": "forest",
+    "id": 11278,
+    "paramId": 18598,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Ocean",
+    "slug": "ocean",
+    "id": 11279,
+    "paramId": 18599,
+    "picto": "wave",
+    "palette": "ocean",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Wave",
+    "slug": "wave",
+    "id": 11280,
+    "paramId": 18600,
+    "picto": "wave",
+    "palette": "ocean",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Snow flake",
+    "slug": "snow-flake",
+    "id": 11281,
+    "paramId": 18601,
+    "picto": "snow",
+    "palette": "snow",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Spring Wind",
+    "slug": "spring-wind",
+    "id": 11282,
+    "paramId": 18602,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Sky",
+    "slug": "sky",
+    "id": 11283,
+    "paramId": 18603,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Firefly",
+    "slug": "firefly",
+    "id": 11284,
+    "paramId": 18604,
+    "picto": "stars",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Fire",
+    "slug": "fire",
+    "id": 11285,
+    "paramId": 18605,
+    "picto": "flame",
+    "palette": "fire",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Falling Petals",
+    "slug": "falling-petals",
+    "id": 11286,
+    "paramId": 18606,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Cherry blossoms",
+    "slug": "cherry-blossoms",
+    "id": 11287,
+    "paramId": 18607,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Raining",
+    "slug": "raining",
+    "id": 11288,
+    "paramId": 18608,
+    "picto": "rain",
+    "palette": "rain",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Desert",
+    "slug": "desert",
+    "id": 11289,
+    "paramId": 18609,
+    "picto": "desert",
+    "palette": "desert",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Karst Cave",
+    "slug": "karst-cave",
+    "id": 11290,
+    "paramId": 18610,
+    "picto": "cave",
+    "palette": "earth",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mountain Forest",
+    "slug": "mountain-forest",
+    "id": 11291,
+    "paramId": 18611,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Feather",
+    "slug": "feather",
+    "id": 11292,
+    "paramId": 18612,
+    "picto": "feather",
+    "palette": "calm",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Spring",
+    "slug": "spring",
+    "id": 11293,
+    "paramId": 18613,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Summer",
+    "slug": "summer",
+    "id": 11294,
+    "paramId": 18614,
+    "picto": "sun",
+    "palette": "summer",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Fall",
+    "slug": "fall",
+    "id": 11295,
+    "paramId": 18615,
+    "picto": "leaf",
+    "palette": "fall",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Winter",
+    "slug": "winter",
+    "id": 11296,
+    "paramId": 18616,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Lake",
+    "slug": "lake",
+    "id": 11297,
+    "paramId": 18617,
+    "picto": "water",
+    "palette": "aqua",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "White Light",
+    "slug": "white-light",
+    "id": 11298,
+    "paramId": 18618,
+    "picto": "bulb",
+    "palette": "white",
+    "category": "Éclairage",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Reading",
+    "slug": "reading",
+    "id": 11299,
+    "paramId": 18619,
+    "picto": "book",
+    "palette": "warm",
+    "category": "Éclairage",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Night Light",
+    "slug": "night-light",
+    "id": 11300,
+    "paramId": 18620,
+    "picto": "moon",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Morning",
+    "slug": "morning",
+    "id": 11301,
+    "paramId": 18621,
+    "picto": "sunrise",
+    "palette": "dawn",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Afternoon",
+    "slug": "afternoon",
+    "id": 11302,
+    "paramId": 18622,
+    "picto": "sun",
+    "palette": "sun",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Leisure",
+    "slug": "leisure",
+    "id": 11303,
+    "paramId": 18623,
+    "picto": "leisure",
+    "palette": "warm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Refreshing",
+    "slug": "refreshing",
+    "id": 11304,
+    "paramId": 18624,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Fish tank",
+    "slug": "fish-tank",
+    "id": 11305,
+    "paramId": 18625,
+    "picto": "fish",
+    "palette": "aqua",
+    "category": "Vivant",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Goldfish",
+    "slug": "goldfish",
+    "id": 11306,
+    "paramId": 18626,
+    "picto": "fish",
+    "palette": "aqua",
+    "category": "Vivant",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Train",
+    "slug": "train",
+    "id": 11307,
+    "paramId": 18627,
+    "picto": "rain",
+    "palette": "rain",
+    "category": "Météo",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Kitchen Aromas",
+    "slug": "kitchen-aromas",
+    "id": 11308,
+    "paramId": 18628,
+    "picto": "pot",
+    "palette": "warm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Breathe",
+    "slug": "breathe",
+    "id": 11309,
+    "paramId": 18629,
+    "picto": "breathe",
+    "palette": "calm",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Gradient",
+    "slug": "gradient",
+    "id": 11310,
+    "paramId": 18630,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Graffiti",
+    "slug": "graffiti",
+    "id": 11311,
+    "paramId": 18631,
+    "picto": "palette",
+    "palette": "gold",
+    "category": "Art",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Dreamlike",
+    "slug": "dreamlike",
+    "id": 11312,
+    "paramId": 18632,
+    "picto": "mask",
+    "palette": "calm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Joyful",
+    "slug": "joyful",
+    "id": 11313,
+    "paramId": 18633,
+    "picto": "spark",
+    "palette": "party",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Smudge",
+    "slug": "smudge",
+    "id": 11314,
+    "paramId": 18634,
+    "picto": "palette",
+    "palette": "gold",
+    "category": "Art",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Rubik's Cube",
+    "slug": "rubik-s-cube",
+    "id": 11315,
+    "paramId": 18635,
+    "picto": "cube",
+    "palette": "rainbow",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Interlaced",
+    "slug": "interlaced",
+    "id": 11316,
+    "paramId": 18636,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Swing",
+    "slug": "swing",
+    "id": 11317,
+    "paramId": 18637,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Pumpkin Spice",
+    "slug": "pumpkin-spice",
+    "id": 34303,
+    "paramId": 46544,
+    "picto": "pumpkin",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas",
+    "slug": "christmas",
+    "id": 11318,
+    "paramId": 18638,
+    "picto": "xmastree",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Halloween",
+    "slug": "halloween",
+    "id": 11319,
+    "paramId": 18639,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Bell",
+    "slug": "christmas-bell",
+    "id": 11320,
+    "paramId": 18640,
+    "picto": "bell",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Candy Cane",
+    "slug": "candy-cane",
+    "id": 11321,
+    "paramId": 18641,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Valentine's Day",
+    "slug": "valentine-s-day",
+    "id": 11322,
+    "paramId": 18642,
+    "picto": "heart",
+    "palette": "love",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Heartbeat",
+    "slug": "heartbeat",
+    "id": 11323,
+    "paramId": 18643,
+    "picto": "heart",
+    "palette": "love",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Saint Patrick's Day",
+    "slug": "saint-patrick-s-day",
+    "id": 11324,
+    "paramId": 18644,
+    "picto": "leaf",
+    "palette": "forest",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Easter Egg",
+    "slug": "easter-egg",
+    "id": 11325,
+    "paramId": 18645,
+    "picto": "egg",
+    "palette": "spring",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Ghost",
+    "slug": "ghost",
+    "id": 11326,
+    "paramId": 18646,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Classic Christmas",
+    "slug": "classic-christmas",
+    "id": 34477,
+    "paramId": 46718,
+    "picto": "xmastree",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mother's Hug",
+    "slug": "mother-s-hug",
+    "id": 29873,
+    "paramId": 41588,
+    "picto": "flower",
+    "palette": "spring",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Baubles",
+    "slug": "christmas-baubles",
+    "id": 26298,
+    "paramId": 36972,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Eve",
+    "slug": "christmas-eve",
+    "id": 26299,
+    "paramId": 36973,
+    "picto": "xmastree",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Candy Cane B",
+    "slug": "candy-cane-b",
+    "id": 26300,
+    "paramId": 36974,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Santa Hat",
+    "slug": "santa-hat",
+    "id": 26301,
+    "paramId": 36975,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Stripe",
+    "slug": "christmas-stripe",
+    "id": 26302,
+    "paramId": 36976,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Stripe B",
+    "slug": "christmas-stripe-b",
+    "id": 26303,
+    "paramId": 36977,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Stripe C",
+    "slug": "christmas-stripe-c",
+    "id": 26304,
+    "paramId": 36978,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Stripe D",
+    "slug": "christmas-stripe-d",
+    "id": 26305,
+    "paramId": 36979,
+    "picto": "cane",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Gift",
+    "slug": "christmas-gift",
+    "id": 26306,
+    "paramId": 36980,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Wreath",
+    "slug": "christmas-wreath",
+    "id": 26307,
+    "paramId": 36981,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Snow House",
+    "slug": "snow-house",
+    "id": 26308,
+    "paramId": 36982,
+    "picto": "snow",
+    "palette": "winter",
+    "category": "Saisons",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Tree",
+    "slug": "christmas-tree",
+    "id": 26309,
+    "paramId": 36983,
+    "picto": "xmastree",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Gingerbread Man",
+    "slug": "gingerbread-man",
+    "id": 26310,
+    "paramId": 36984,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Christmas Stocking",
+    "slug": "christmas-stocking",
+    "id": 26311,
+    "paramId": 36985,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Santa Claus",
+    "slug": "santa-claus",
+    "id": 26312,
+    "paramId": 36986,
+    "picto": "gift",
+    "palette": "xmas",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Grim Graveyard",
+    "slug": "grim-graveyard",
+    "id": 26313,
+    "paramId": 36987,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Poison",
+    "slug": "poison",
+    "id": 26314,
+    "paramId": 36988,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Lightning Bats",
+    "slug": "lightning-bats",
+    "id": 26315,
+    "paramId": 36989,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Halloween Witches",
+    "slug": "halloween-witches",
+    "id": 26316,
+    "paramId": 36990,
+    "picto": "ghost",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Thanksgiving",
+    "slug": "thanksgiving",
+    "id": 26317,
+    "paramId": 36991,
+    "picto": "pumpkin",
+    "palette": "halloween",
+    "category": "Fêtes",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Healing",
+    "slug": "healing",
+    "id": 11327,
+    "paramId": 18647,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Starry Sky",
+    "slug": "starry-sky",
+    "id": 11328,
+    "paramId": 18648,
+    "picto": "tree",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Accompany",
+    "slug": "accompany",
+    "id": 11329,
+    "paramId": 18649,
+    "picto": "leisure",
+    "palette": "warm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Dreamland",
+    "slug": "dreamland",
+    "id": 11330,
+    "paramId": 18650,
+    "picto": "mask",
+    "palette": "calm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Night",
+    "slug": "night",
+    "id": 11331,
+    "paramId": 18651,
+    "picto": "moon",
+    "palette": "night",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mysterious",
+    "slug": "mysterious",
+    "id": 11332,
+    "paramId": 18652,
+    "picto": "mask",
+    "palette": "calm",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Soothing",
+    "slug": "soothing",
+    "id": 11333,
+    "paramId": 18653,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Earth",
+    "slug": "earth",
+    "id": 11334,
+    "paramId": 18654,
+    "picto": "earth",
+    "palette": "earth",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Mars",
+    "slug": "mars",
+    "id": 11335,
+    "paramId": 18655,
+    "picto": "planet",
+    "palette": "mars",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Venus",
+    "slug": "venus",
+    "id": 11336,
+    "paramId": 18656,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Uranus",
+    "slug": "uranus",
+    "id": 11337,
+    "paramId": 18657,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Jupiter",
+    "slug": "jupiter",
+    "id": 11338,
+    "paramId": 18658,
+    "picto": "planet",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Milky Way",
+    "slug": "milky-way",
+    "id": 11339,
+    "paramId": 18659,
+    "picto": "galaxy",
+    "palette": "space",
+    "category": "Espace",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Flash",
+    "slug": "flash",
+    "id": 22185,
+    "paramId": 32673,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Gary",
+    "slug": "gary",
+    "id": 22186,
+    "paramId": 32674,
+    "picto": "spark",
+    "palette": "neon",
+    "category": "Collab",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Judy",
+    "slug": "judy",
+    "id": 22187,
+    "paramId": 32675,
+    "picto": "spark",
+    "palette": "neon",
+    "category": "Collab",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "Nick",
+    "slug": "nick",
+    "id": 22188,
+    "paramId": 32676,
+    "picto": "spark",
+    "palette": "neon",
+    "category": "Collab",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "ZDP Duo",
+    "slug": "zdp-duo",
+    "id": 22189,
+    "paramId": 32677,
+    "picto": "spark",
+    "palette": "neon",
+    "category": "Collab",
+    "source": "openapi",
+    "goveeCategory": null
+   },
+   {
+    "name": "ZDP Trio",
+    "slug": "zdp-trio",
+    "id": 22190,
+    "paramId": 32678,
+    "picto": "spark",
+    "palette": "neon",
+    "category": "Collab",
+    "source": "openapi",
+    "goveeCategory": null
+   }
+  ],
+  "H60A6": [
+   {
+    "name": "White Light",
+    "slug": "white-light",
+    "id": null,
+    "paramId": null,
+    "picto": "bulb",
+    "palette": "white",
+    "category": "Éclairage",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Illumination",
+    "slug": "illumination",
+    "id": null,
+    "paramId": null,
+    "picto": "bulb",
+    "palette": "white",
+    "category": "Éclairage",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Blue Sky & White Clouds",
+    "slug": "blue-sky-white-clouds",
+    "id": null,
+    "paramId": null,
+    "picto": "cloud",
+    "palette": "sky",
+    "category": "Météo",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Relax",
+    "slug": "relax",
+    "id": null,
+    "paramId": null,
+    "picto": "leisure",
+    "palette": "warm",
+    "category": "Ambiance",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Peaceful",
+    "slug": "peaceful",
+    "id": null,
+    "paramId": null,
+    "picto": "zen",
+    "palette": "zen",
+    "category": "Ambiance",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Radiance",
+    "slug": "radiance",
+    "id": null,
+    "paramId": null,
+    "picto": "spark",
+    "palette": "party",
+    "category": "Ambiance",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Ribbon",
+    "slug": "ribbon",
+    "id": null,
+    "paramId": null,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Garden",
+    "slug": "garden",
+    "id": null,
+    "paramId": null,
+    "picto": "flower",
+    "palette": "forest",
+    "category": "Nature",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Sunset",
+    "slug": "sunset",
+    "id": null,
+    "paramId": null,
+    "picto": "sunset",
+    "palette": "dusk",
+    "category": "Nature",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Color Split",
+    "slug": "color-split",
+    "id": null,
+    "paramId": null,
+    "picto": "gradient",
+    "palette": "neon",
+    "category": "Dynamique",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Clear Lake",
+    "slug": "clear-lake",
+    "id": null,
+    "paramId": null,
+    "picto": "water",
+    "palette": "aqua",
+    "category": "Nature",
+    "source": "firmware-public"
+   }
+  ],
+  "H1250": [
+   {
+    "name": "White Light",
+    "slug": "white-light",
+    "id": null,
+    "paramId": null,
+    "picto": "bulb",
+    "palette": "white",
+    "category": "Éclairage",
+    "source": "firmware-public"
+   },
+   {
+    "name": "Illumination",
+    "slug": "illumination",
+    "id": null,
+    "paramId": null,
+    "picto": "bulb",
+    "palette": "white",
+    "category": "Éclairage",
+    "source": "firmware-public"
+   }
+  ]
+ }
+}

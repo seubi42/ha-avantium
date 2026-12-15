@@ -1,0 +1,114 @@
+"""Websocket API used by the AVANTIUM panel.
+
+Administrators can do everything. Other users only get what each module
+declares for everyday use (reading rooms, dimmer, room preferences…): the
+check is done here, on the server, not only by hiding buttons.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+
+from .const import DOMAIN
+from .module import AvantiumModule
+
+_REGISTERED = f"{DOMAIN}_websocket_registered"
+
+
+@callback
+def async_register_websocket_commands(hass: HomeAssistant) -> None:
+    """Register the commands once per HA run (they survive entry reloads)."""
+    if hass.data.get(_REGISTERED):
+        return
+    hass.data[_REGISTERED] = True
+    websocket_api.async_register_command(hass, ws_info)
+    websocket_api.async_register_command(hass, ws_module_get)
+    websocket_api.async_register_command(hass, ws_module_update)
+    websocket_api.async_register_command(hass, ws_module_preview)
+
+
+def _unauthorized(connection, msg) -> None:
+    connection.send_error(msg["id"], "unauthorized", "Réservé aux administrateurs")
+
+
+def _module(hass: HomeAssistant, connection, msg) -> AvantiumModule | None:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        connection.send_error(msg["id"], "not_loaded", "AVANTIUM n'est pas chargé")
+        return None
+    module = entries[0].runtime_data.modules.get(msg["module"])
+    if module is None:
+        connection.send_error(msg["id"], "unknown_module", f"Module inconnu : {msg['module']}")
+    return module
+
+
+@websocket_api.websocket_command({vol.Required("type"): "avantium/info"})
+@callback
+def ws_info(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Version, modules this user can read, and whether they are an admin."""
+    from .const import VERSION
+
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    admin = connection.user.is_admin
+    modules = (
+        [key for key, module in entries[0].runtime_data.modules.items() if module.allowed(admin)]
+        if entries else []
+    )
+    connection.send_result(msg["id"], {"version": VERSION, "modules": modules, "is_admin": admin})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "avantium/module/get", vol.Required("module"): str}
+)
+@callback
+def ws_module_get(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    if module := _module(hass, connection, msg):
+        if not module.allowed(connection.user.is_admin):
+            _unauthorized(connection, msg)
+            return
+        connection.send_result(msg["id"], module.snapshot())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avantium/module/update",
+        vol.Required("module"): str,
+        vol.Required("changes"): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_module_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    if module := _module(hass, connection, msg):
+        if not module.allowed(connection.user.is_admin, msg["changes"]):
+            _unauthorized(connection, msg)
+            return
+        try:
+            result = await module.async_update(msg["changes"])
+        except ValueError as err:
+            connection.send_error(msg["id"], "invalid", str(err))
+            return
+        connection.send_result(msg["id"], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avantium/module/preview",
+        vol.Required("module"): str,
+        vol.Required("changes"): dict,
+    }
+)
+@callback
+def ws_module_preview(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Curve with unsaved changes: the panel redraws while a slider moves."""
+    if module := _module(hass, connection, msg):
+        try:
+            result = module.preview(msg["changes"])
+        except ValueError as err:
+            connection.send_error(msg["id"], "invalid", str(err))
+            return
+        connection.send_result(msg["id"], result)

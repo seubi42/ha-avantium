@@ -1,0 +1,15 @@
+﻿{
+    "requestId":  "e7227326-71d2-4c8e-b7fd-e0cd5c1cc841",
+    "msg":  "success",
+    "code":  200,
+    "payload":  {
+                    "sku":  "H1270",
+                    "device":  "12:9D:C0:EB:32:C1:D8:D0",
+                    "capabilities":  [
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "diyScene"
+                                         }
+                                     ]
+                }
+}

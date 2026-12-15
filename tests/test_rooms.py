@@ -1,0 +1,194 @@
+"""Rooms module in a real (test) Home Assistant: registries and labels."""
+
+from __future__ import annotations
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar, entity_registry as er, label_registry as lr
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.avantium.const import DOMAIN
+
+from .test_integration import entry  # noqa: F401  (fixture)
+
+
+@pytest.fixture
+async def house(hass: HomeAssistant):
+    """Area PRIME with a bedside lamp, a lamp, a radar, a shutter; HUB with a ceiling light."""
+    area_reg = ar.async_get(hass)
+    ent_reg = er.async_get(hass)
+    prime = area_reg.async_create("PRIME")
+    hub = area_reg.async_create("HUB")
+    cfg = MockConfigEntry(domain="demo")
+    cfg.add_to_hass(hass)
+
+    def add(domain, uid, name, area, state="on", device_class=None, **attrs):
+        entry = ent_reg.async_get_or_create(
+            domain, "demo", uid, config_entry=cfg, suggested_object_id=uid,
+            original_device_class=device_class, original_name=name,
+        )
+        ent_reg.async_update_entity(entry.entity_id, area_id=area.id)
+        hass.states.async_set(entry.entity_id, state, {"friendly_name": name, **attrs})
+        return entry.entity_id
+
+    ids = {
+        "bedside": add("light", "prime_chevet", "Chevet", prime, supported_color_modes=["color_temp"],
+                       min_color_temp_kelvin=2200, max_color_temp_kelvin=6500),
+        "lamp": add("light", "prime_lampe", "Lampe", prime, supported_color_modes=["brightness"]),
+        "radar": add("binary_sensor", "prime_radar", "Radar", prime, device_class="occupancy"),
+        "cover": add("cover", "prime_volet", "Volet", prime, state="open", supported_features=15),
+        "hub": add("light", "hub_plafonnier", "Plafonnier", hub),
+    }
+    return prime, hub, ids
+
+
+async def _ws(client, **changes):
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "rooms", "changes": changes})
+    return await client.receive_json()
+
+
+async def test_discovery_snapshot(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, hub, ids = house
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    data = (await client.receive_json())["result"]
+    assert data["missing_labels"] == 12
+    rooms = {r["name"]: r for r in data["rooms"]}
+    assert rooms["PRIME"]["status"] == "candidate" and rooms["HUB"]["status"] == "candidate"
+    eq = {e["entity_id"]: e for e in rooms["PRIME"]["equipment"]}
+    assert eq[ids["bedside"]]["role"] == "bedside" and eq[ids["bedside"]]["source"] == "proposition"
+    assert eq[ids["radar"]]["role"] == "presence"
+    # AVANTIUM's own entities never show up
+    assert not any(e["entity_id"].startswith("sensor.avantium") for r in data["rooms"] for e in r["equipment"])
+    assert hass.states.get("sensor.avantium_pieces_gerees").state == "0"
+
+
+async def test_assistant_flow(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, ids = house
+    client = await hass_ws_client(hass)
+
+    msg = await _ws(client, action="create_labels")
+    assert msg["success"] and msg["result"]["missing_labels"] == 0
+    assert lr.async_get(hass).async_get_label("avantium_piece_geree") is not None
+
+    msg = await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    msg = await _ws(client, action="set_bedroom", area_id=prime.id, bedroom=True)
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["managed"] and room["bedroom"] and room["status"] == "geree"
+    assert room["checks"][0]["level"] == "bloquant"
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.avantium_pieces_gerees").state == "1"
+
+    # Validation refused while no light is confirmed
+    msg = await _ws(client, action="validate_room", area_id=prime.id)
+    assert not msg["success"]
+
+    msg = await _ws(client, action="apply_labels", assignments=[
+        {"entity_id": ids["bedside"], "role": "bedside"},
+        {"entity_id": ids["lamp"], "role": "excluded"},
+        {"entity_id": ids["radar"], "role": "presence"},
+        {"entity_id": ids["cover"], "role": "cover"},
+    ])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["counts"] == {"light": 1, "presence": 1, "illuminance": 0, "cover": 1, "command": 0}
+    assert room["pending"] == 0
+    assert er.async_get(hass).async_get(ids["lamp"]).labels == {"avantium_exclu"}
+
+    msg = await _ws(client, action="validate_room", area_id=prime.id)
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["validation"] == "validee"
+
+    # Changing a role afterwards asks for a new validation
+    msg = await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["bedside"], "role": "ceiling"}])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["validation"] == "a_revalider"
+
+    # Role change keeps the user's own labels
+    lr.async_get(hass).async_create("Perso")
+    er.async_get(hass).async_update_entity(ids["radar"], labels={"perso", "avantium_presence"})
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["radar"], "role": None}])
+    assert er.async_get(hass).async_get(ids["radar"]).labels == {"perso"}
+
+
+async def test_spec_label_ids_are_recognised(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, ids = house
+    label_reg = lr.async_get(hass)
+    # Labels made by hand with the specification ids are reused, not duplicated.
+    label = label_reg.async_create("avantium_managed")
+    assert label.label_id == "avantium_managed"
+    client = await hass_ws_client(hass)
+    msg = await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    assert ar.async_get(hass).async_get_area(prime.id).labels == {"avantium_managed"}
+    assert next(l for l in msg["result"]["labels"] if l["key"] == "managed")["label_id"] == "avantium_managed"
+
+
+async def test_validation_survives_reload(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["bedside"], "role": "bedside"}])
+    await _ws(client, action="validate_room", area_id=prime.id)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    rooms = hass.config_entries.async_loaded_entries(DOMAIN)[0].runtime_data.modules["rooms"]
+    room = next(r for r in rooms.rooms() if r.area.id == prime.id)
+    assert rooms.validation(room) == "validee"
+
+
+async def test_unknown_action(hass: HomeAssistant, entry, hass_ws_client) -> None:
+    client = await hass_ws_client(hass)
+    msg = await _ws(client, action="nope")
+    assert not msg["success"] and msg["error"]["code"] == "invalid"
+
+
+async def test_prefs_zones_and_dimmer(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    prime, _hub, ids = house
+    on_calls = async_mock_service(hass, "light", "turn_on")
+    off_calls = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    msg = await _ws(client, action="apply_labels", assignments=[
+        {"entity_id": ids["bedside"], "role": "bedside"},
+        {"entity_id": ids["lamp"], "role": "ceiling"},
+    ])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["prefs"]["neutral_pct"] == 60 and room["prefs"]["wakeup_enabled"] is False
+    bedside = next(e for e in room["equipment"] if e["entity_id"] == ids["bedside"])
+    assert bedside["zone"]["sommeil"]["ratio"] == 100 and not bedside["zone"]["sommeil"]["custom"]
+    assert bedside["zone"]["standard"]["curve"][-1] == 50
+
+    msg = await _ws(client, action="set_prefs", area_id=prime.id, changes={"neutral_pct": 50, "dimmer_temperature": False})
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["prefs"]["neutral_pct"] == 50
+    assert not (await _ws(client, action="set_prefs", area_id=prime.id, changes={"neutral_pct": 5}))["success"]
+
+    msg = await _ws(client, action="set_zone", area_id=prime.id, entity_id=ids["bedside"], profile="standard", ratio=40, threshold=10)
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    bedside = next(e for e in room["equipment"] if e["entity_id"] == ids["bedside"])
+    assert bedside["zone"]["standard"] | {"curve": None} == {"ratio": 40, "threshold": 10, "custom": True, "curve": None}
+
+    # Sleep profile at 20 %: bedside alone (100 % × 15 % × 0.2 = 3 %), ceiling stays off
+    await _ws(client, action="dimmer", area_id=prime.id, level=20, profile="sommeil")
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in on_calls] == [ids["bedside"]]
+    assert on_calls[0].data["brightness"] == round(3 * 255 / 100)
+    assert on_calls[0].data["color_temp_kelvin"] == 2200
+    assert [c.data["entity_id"] for c in off_calls] == [ids["lamp"]]
+    rooms = entry.runtime_data.modules["rooms"]
+    assert rooms.prefs(prime.id)["sleep_power"] == 20
+
+    msg = await _ws(client, action="reset_zone", area_id=prime.id, entity_id=ids["bedside"])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert next(e for e in room["equipment"] if e["entity_id"] == ids["bedside"])["zone"]["standard"]["ratio"] == 50
+
+
+async def test_manual_presence(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, _ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    msg = await _ws(client, action="set_presence", area_id=prime.id, present=True)
+    assert next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)["manual_presence"] is True
+    msg = await _ws(client, action="set_presence", area_id=prime.id, present=None)
+    assert next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)["manual_presence"] is None

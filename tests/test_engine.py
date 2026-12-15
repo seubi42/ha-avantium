@@ -1,0 +1,273 @@
+"""Room engine: automatic lighting, entities, themes."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
+
+from .test_integration import entry  # noqa: F401
+from .test_rooms import _ws, house  # noqa: F401
+
+
+async def _setup(hass, house, client, *, lux=None):
+    prime, _hub, ids = house
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[
+        {"entity_id": ids["bedside"], "role": "bedside"},
+        {"entity_id": ids["radar"], "role": "presence"},
+    ])
+    await hass.async_block_till_done()
+    return prime, ids
+
+
+async def test_room_entities_follow_management(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    assert hass.states.get("light.prime_eclairage") is not None
+    assert hass.states.get("switch.prime_eclairage_auto").state == "on"
+    select = hass.states.get("select.prime_eclairage_ambiance")
+    assert select.state == "Naturel" and "Spatial" in select.attributes["options"]
+    await _ws(client, action="manage_area", area_id=prime.id, managed=False)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage") is None
+
+
+async def test_presence_turns_on_and_absence_off(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"absence_delay_s": 60})
+
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"
+    assert on[-1].data["entity_id"] == ids["bedside"] and "color_temp_kelvin" in on[-1].data
+
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"  # absence delay running
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+    assert off and ids["bedside"] in off[-1].data["entity_id"]
+
+
+async def test_bright_room_and_manual_mode(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    hass.states.async_set("sensor.prime_lux", "500", {"device_class": "illuminance"})
+    ent = er.async_get(hass).async_get_or_create("sensor", "demo", "prime_lux", suggested_object_id="prime_lux",
+                                                 original_device_class="illuminance")
+    er.async_get(hass).async_update_entity(ent.entity_id, area_id=prime.id)
+    hass.states.async_set(ent.entity_id, "500", {"device_class": "illuminance"})
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ent.entity_id, "role": "illuminance"}])
+    await hass.async_block_till_done()
+
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"  # bright enough
+
+    hass.states.async_set(ent.entity_id, "10", {"device_class": "illuminance"})
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"
+
+    # Manual: absence no longer switches off
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.prime_eclairage_auto"}, blocking=True)
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=300))
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"
+
+
+async def test_manual_off_suspends_until_absence(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "on", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"absence_delay_s": 0})
+    assert hass.states.get("light.prime_eclairage").state == "on"
+    await _ws(client, action="power", area_id=prime.id, on=False)  # by hand, someone is there
+    hass.states.async_set("binary_sensor.prime_radar", "on", {"x": 1})  # still there
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"
+
+
+async def test_theme_effects_and_palette(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    # A Govee table lamp with its native effects, on a device whose model is H6022
+    cfg = er.async_get(hass).async_get(ids["bedside"]).config_entry_id
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=cfg, identifiers={("demo", "table")}, manufacturer="Govee", model="H6022"
+    )
+    table = er.async_get(hass).async_get_or_create("light", "demo", "table", device_id=device.id,
+                                                   suggested_object_id="table", original_name="Table")
+    er.async_get(hass).async_update_entity(table.entity_id, area_id=prime.id)
+    hass.states.async_set(table.entity_id, "off", {"supported_color_modes": ["hs"], "effect_list": ["Venus", "Fire", "Milky\xa0Way"]})
+    hass.states.async_set(ids["lamp"], "off", {"supported_color_modes": ["xy"]})
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[
+        {"entity_id": table.entity_id, "role": "ambient"},
+        {"entity_id": ids["lamp"], "role": "ambient"},
+    ])
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
+    msg = await _ws(client, action="power", area_id=prime.id, on=True)
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    sent = {c.data["entity_id"]: c.data for c in on}
+    assert sent[table.entity_id]["effect"] in ("Venus", "Milky\xa0Way")
+    assert sent[ids["lamp"]]["rgb_color"] in ([0x5B, 0x2C, 0xFF], [0x9C, 0x4D, 0xFF])
+    assert hass.states.get("select.prime_eclairage_ambiance").state == "Spatial"
+
+    # Animation: after one period the RGB lamp moves along the palette
+    before = len(on)
+    freezer.tick(timedelta(seconds=95))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert any("rgb_color" in c.data and "transition" in c.data for c in on[before:])
+
+
+async def test_non_admin_can_use_room(hass: HomeAssistant, house, entry, hass_ws_client, hass_admin_user) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    hass_admin_user.groups = []
+    user = await hass_ws_client(hass)
+    msg = await _ws(user, action="power", area_id=prime.id, on=True)
+    assert msg["success"]
+    msg = await _ws(user, action="room_control", area_id=prime.id, control="manuel")
+    assert msg["success"]
+
+
+async def test_themes_module(hass: HomeAssistant, entry, hass_ws_client, hass_admin_user) -> None:
+    client = await hass_ws_client(hass)
+
+    async def ws(**changes):
+        await client.send_json_auto_id({"type": "avantium/module/update", "module": "themes", "changes": changes})
+        return await client.receive_json()
+
+    msg = await ws(action="save_theme", theme={"name": "Forêt", "icon": "mdi:pine-tree", "color": "#2e7d32",
+                                               "rgb": {"colors": ["#1b5e20", "#66bb6a"]}})
+    assert msg["success"] and [t["id"] for t in msg["result"]["themes"]][-1] == "foret"
+    msg = await ws(action="delete_theme", id="spatial")
+    assert "spatial" not in [t["id"] for t in msg["result"]["themes"]]
+    msg = await ws(action="restore_defaults")
+    assert "spatial" in [t["id"] for t in msg["result"]["themes"]]
+    hass_admin_user.groups = []
+    user = await hass_ws_client(hass)
+    await user.send_json_auto_id({"type": "avantium/module/get", "module": "themes"})
+    assert (await user.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_natural_light_moves_temperature_only(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"],
+                                                 "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6500})
+    before = len(on)
+    await _ws_nl(client, {"manual_kelvin": 2500})
+    await _ws_nl(client, {"mode": "manuel"})
+    await hass.async_block_till_done()
+    follow = [c.data for c in on[before:]]
+    assert follow and all(set(d) == {"entity_id", "color_temp_kelvin", "transition"} for d in follow)
+
+
+async def _ws_nl(client, changes):
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "natural_light", "changes": changes})
+    return await client.receive_json()
+
+
+def _local(hour: int, minute: int = 0, day: int = 14):
+    """A Monday (14/12/2026) in HA's time zone."""
+    return dt_util.as_utc(datetime(2026, 12, day, hour, minute, tzinfo=dt_util.get_default_time_zone()))
+
+
+EVERY_DAY = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def _schedule(presence, sleep=()):
+    return {"presence": {d: [list(r) for r in presence] for d in EVERY_DAY},
+            "sleep": {d: [list(r) for r in sleep] for d in EVERY_DAY}}
+
+
+async def test_planning_presence_without_sensor(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    freezer.move_to(_local(9, 50))
+    prime, _hub, ids = house
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["bedside"], "role": "bedside"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"absence_delay_s": 0})
+    await _ws(client, action="set_schedule", area_id=prime.id, schedule=_schedule([(600, 720)]))
+    data = await _ws(client, action="set_presence", area_id=prime.id, present="planning")
+    assert data["success"], data
+    room = next(r for r in data["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["manual_presence"] == "planning" and room["schedule_saved"]
+    assert hass.states.get("light.prime_eclairage").state == "off"
+
+    freezer.move_to(_local(10, 0, ))
+    async_fire_time_changed(hass, _local(10, 0))
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "on"
+    engine = entry.runtime_data.modules["rooms"].engines[prime.id]
+    assert "planning" in engine.reason and engine.snapshot()["presence_source"] == "planning"
+
+    freezer.move_to(_local(12, 1))
+    async_fire_time_changed(hass, _local(12, 1))
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+
+
+async def test_planning_helps_sensor(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    freezer.move_to(_local(10, 30))
+    hass.states.async_set("binary_sensor.prime_radar", "on", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="set_bedroom", area_id=prime.id, bedroom=True)
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"absence_delay_s": 60, "schedule_absence_factor": 3})
+    engine = entry.runtime_data.modules["rooms"].engines[prime.id]
+
+    # Not saved yet: the schedule does not interfere
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    assert engine.absence_delay() == 60
+
+    await _ws(client, action="set_schedule", area_id=prime.id, schedule=_schedule([(600, 720)], sleep=[(0, 420), (1380, 1440)]))
+    assert engine.absence_delay() == 180  # usual presence: longer delay
+
+    # Sensor unavailable: the schedule takes over
+    hass.states.async_set("binary_sensor.prime_radar", "unavailable")
+    await hass.async_block_till_done()
+    assert engine.presence() is True and engine.source == "secours"
+
+    # Bedroom at night: automatic switch-on in Sommeil
+    await _ws(client, action="power", area_id=prime.id, on=False)
+    freezer.move_to(_local(23, 30))
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert engine.state["on"] and engine.state["profile"] == "sommeil"

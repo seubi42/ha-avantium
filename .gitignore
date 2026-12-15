@@ -1,0 +1,19 @@
+# Accès locaux au HA de test (identifiants) : ne jamais versionner
+specs-testlab.md
+
+# Visual Studio
+.vs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.ruff_cache/
+
+# Jeton HA lu par tools/deploy.ps1
+tools/.ha-token

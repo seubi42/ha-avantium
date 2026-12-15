@@ -1,0 +1,762 @@
+﻿{
+    "requestId":  "cd33818d-638c-4283-a711-54b58dd25372",
+    "msg":  "success",
+    "code":  200,
+    "payload":  {
+                    "sku":  "H1270",
+                    "device":  "12:9D:C0:EB:32:C1:D8:D0",
+                    "capabilities":  [
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "lightScene",
+                                             "parameters":  {
+                                                                "dataType":  "ENUM",
+                                                                "options":  [
+                                                                                {
+                                                                                    "name":  "Sunset Tide",
+                                                                                    "value":  {
+                                                                                                  "id":  29876,
+                                                                                                  "paramId":  41591
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Rainbow",
+                                                                                    "value":  {
+                                                                                                  "id":  25299,
+                                                                                                  "paramId":  35810
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Forest",
+                                                                                    "value":  {
+                                                                                                  "id":  25300,
+                                                                                                  "paramId":  35811
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Ocean",
+                                                                                    "value":  {
+                                                                                                  "id":  25301,
+                                                                                                  "paramId":  35812
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunrise",
+                                                                                    "value":  {
+                                                                                                  "id":  25302,
+                                                                                                  "paramId":  35813
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunset",
+                                                                                    "value":  {
+                                                                                                  "id":  25303,
+                                                                                                  "paramId":  35814
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Fire",
+                                                                                    "value":  {
+                                                                                                  "id":  25304,
+                                                                                                  "paramId":  35815
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunset Beach",
+                                                                                    "value":  {
+                                                                                                  "id":  25305,
+                                                                                                  "paramId":  35816
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Aurora",
+                                                                                    "value":  {
+                                                                                                  "id":  25306,
+                                                                                                  "paramId":  35817
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Lunar Eclipse",
+                                                                                    "value":  {
+                                                                                                  "id":  25307,
+                                                                                                  "paramId":  35818
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Grassland",
+                                                                                    "value":  {
+                                                                                                  "id":  25308,
+                                                                                                  "paramId":  35819
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Snowy Mountain",
+                                                                                    "value":  {
+                                                                                                  "id":  25310,
+                                                                                                  "paramId":  35821
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Falling Leaves",
+                                                                                    "value":  {
+                                                                                                  "id":  25311,
+                                                                                                  "paramId":  35822
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Spring",
+                                                                                    "value":  {
+                                                                                                  "id":  25312,
+                                                                                                  "paramId":  35823
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Summer",
+                                                                                    "value":  {
+                                                                                                  "id":  25313,
+                                                                                                  "paramId":  35824
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Fall",
+                                                                                    "value":  {
+                                                                                                  "id":  25314,
+                                                                                                  "paramId":  35825
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Winter",
+                                                                                    "value":  {
+                                                                                                  "id":  25315,
+                                                                                                  "paramId":  35826
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Lotus Pond",
+                                                                                    "value":  {
+                                                                                                  "id":  25316,
+                                                                                                  "paramId":  35827
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Glacier",
+                                                                                    "value":  {
+                                                                                                  "id":  25317,
+                                                                                                  "paramId":  35828
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Flower Field",
+                                                                                    "value":  {
+                                                                                                  "id":  25318,
+                                                                                                  "paramId":  35829
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Desert",
+                                                                                    "value":  {
+                                                                                                  "id":  25319,
+                                                                                                  "paramId":  35830
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Waterfall",
+                                                                                    "value":  {
+                                                                                                  "id":  25321,
+                                                                                                  "paramId":  35832
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "River",
+                                                                                    "value":  {
+                                                                                                  "id":  25322,
+                                                                                                  "paramId":  35833
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunny Beach",
+                                                                                    "value":  {
+                                                                                                  "id":  25323,
+                                                                                                  "paramId":  35834
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Hills",
+                                                                                    "value":  {
+                                                                                                  "id":  25324,
+                                                                                                  "paramId":  35835
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Night",
+                                                                                    "value":  {
+                                                                                                  "id":  25325,
+                                                                                                  "paramId":  35836
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Moonlight Sprinkles",
+                                                                                    "value":  {
+                                                                                                  "id":  25326,
+                                                                                                  "paramId":  35837
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Winter Cottage",
+                                                                                    "value":  {
+                                                                                                  "id":  25327,
+                                                                                                  "paramId":  35838
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Beachside Cottage",
+                                                                                    "value":  {
+                                                                                                  "id":  25328,
+                                                                                                  "paramId":  35839
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Field",
+                                                                                    "value":  {
+                                                                                                  "id":  25329,
+                                                                                                  "paramId":  35840
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunshine",
+                                                                                    "value":  {
+                                                                                                  "id":  25330,
+                                                                                                  "paramId":  35841
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunny Rain",
+                                                                                    "value":  {
+                                                                                                  "id":  25344,
+                                                                                                  "paramId":  35855
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Heavy Rain",
+                                                                                    "value":  {
+                                                                                                  "id":  25345,
+                                                                                                  "paramId":  35856
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sprinkle",
+                                                                                    "value":  {
+                                                                                                  "id":  25346,
+                                                                                                  "paramId":  35857
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunny",
+                                                                                    "value":  {
+                                                                                                  "id":  25347,
+                                                                                                  "paramId":  35858
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Accumulated Snow",
+                                                                                    "value":  {
+                                                                                                  "id":  25348,
+                                                                                                  "paramId":  35859
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Rain",
+                                                                                    "value":  {
+                                                                                                  "id":  29207,
+                                                                                                  "paramId":  40914
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Breeze",
+                                                                                    "value":  {
+                                                                                                  "id":  29208,
+                                                                                                  "paramId":  40915
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Morning",
+                                                                                    "value":  {
+                                                                                                  "id":  25331,
+                                                                                                  "paramId":  35842
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Evening",
+                                                                                    "value":  {
+                                                                                                  "id":  25332,
+                                                                                                  "paramId":  35843
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunset Glow",
+                                                                                    "value":  {
+                                                                                                  "id":  25333,
+                                                                                                  "paramId":  35844
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Afternoon",
+                                                                                    "value":  {
+                                                                                                  "id":  25334,
+                                                                                                  "paramId":  35845
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Floating Mist",
+                                                                                    "value":  {
+                                                                                                  "id":  25335,
+                                                                                                  "paramId":  35846
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Cumulus",
+                                                                                    "value":  {
+                                                                                                  "id":  25336,
+                                                                                                  "paramId":  35847
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Cumulonimbus",
+                                                                                    "value":  {
+                                                                                                  "id":  25337,
+                                                                                                  "paramId":  35848
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Nimbostratus",
+                                                                                    "value":  {
+                                                                                                  "id":  25338,
+                                                                                                  "paramId":  35849
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Cirrocumulus",
+                                                                                    "value":  {
+                                                                                                  "id":  25339,
+                                                                                                  "paramId":  35850
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Cirrostratus",
+                                                                                    "value":  {
+                                                                                                  "id":  25340,
+                                                                                                  "paramId":  35851
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Altocumulus",
+                                                                                    "value":  {
+                                                                                                  "id":  25341,
+                                                                                                  "paramId":  35852
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Morning Mist",
+                                                                                    "value":  {
+                                                                                                  "id":  25342,
+                                                                                                  "paramId":  35853
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Thunderstorm",
+                                                                                    "value":  {
+                                                                                                  "id":  25343,
+                                                                                                  "paramId":  35854
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Earth",
+                                                                                    "value":  {
+                                                                                                  "id":  25349,
+                                                                                                  "paramId":  35860
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Solar flare",
+                                                                                    "value":  {
+                                                                                                  "id":  25350,
+                                                                                                  "paramId":  35861
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Planet",
+                                                                                    "value":  {
+                                                                                                  "id":  25351,
+                                                                                                  "paramId":  35862
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Nebula",
+                                                                                    "value":  {
+                                                                                                  "id":  25352,
+                                                                                                  "paramId":  35863
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Space",
+                                                                                    "value":  {
+                                                                                                  "id":  25353,
+                                                                                                  "paramId":  35864
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Mars",
+                                                                                    "value":  {
+                                                                                                  "id":  25354,
+                                                                                                  "paramId":  35865
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Meteor",
+                                                                                    "value":  {
+                                                                                                  "id":  25355,
+                                                                                                  "paramId":  35866
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Saturn",
+                                                                                    "value":  {
+                                                                                                  "id":  25356,
+                                                                                                  "paramId":  35867
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Uranus",
+                                                                                    "value":  {
+                                                                                                  "id":  25357,
+                                                                                                  "paramId":  35868
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "MilkyÂ Way",
+                                                                                    "value":  {
+                                                                                                  "id":  25358,
+                                                                                                  "paramId":  35869
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Interstellar Voyage",
+                                                                                    "value":  {
+                                                                                                  "id":  25359,
+                                                                                                  "paramId":  35870
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Meteorite",
+                                                                                    "value":  {
+                                                                                                  "id":  25360,
+                                                                                                  "paramId":  35871
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Space Walk",
+                                                                                    "value":  {
+                                                                                                  "id":  25361,
+                                                                                                  "paramId":  35872
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Cosmic Echoes",
+                                                                                    "value":  {
+                                                                                                  "id":  25362,
+                                                                                                  "paramId":  35873
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Vast Cosmos",
+                                                                                    "value":  {
+                                                                                                  "id":  25363,
+                                                                                                  "paramId":  35874
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Cyber",
+                                                                                    "value":  {
+                                                                                                  "id":  25364,
+                                                                                                  "paramId":  35875
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Delicate Arch",
+                                                                                    "value":  {
+                                                                                                  "id":  25366,
+                                                                                                  "paramId":  35877
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Neon City",
+                                                                                    "value":  {
+                                                                                                  "id":  25368,
+                                                                                                  "paramId":  35879
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Rings",
+                                                                                    "value":  {
+                                                                                                  "id":  25369,
+                                                                                                  "paramId":  35880
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Greedy Snake",
+                                                                                    "value":  {
+                                                                                                  "id":  25370,
+                                                                                                  "paramId":  35881
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Christmas",
+                                                                                    "value":  {
+                                                                                                  "id":  25371,
+                                                                                                  "paramId":  35882
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Christmas B",
+                                                                                    "value":  {
+                                                                                                  "id":  25372,
+                                                                                                  "paramId":  35883
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Halloween",
+                                                                                    "value":  {
+                                                                                                  "id":  25373,
+                                                                                                  "paramId":  35884
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Christmas Bell",
+                                                                                    "value":  {
+                                                                                                  "id":  25374,
+                                                                                                  "paramId":  35885
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Driving Santa",
+                                                                                    "value":  {
+                                                                                                  "id":  25375,
+                                                                                                  "paramId":  35886
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Candy Cane",
+                                                                                    "value":  {
+                                                                                                  "id":  25376,
+                                                                                                  "paramId":  35887
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Christmas Wreath",
+                                                                                    "value":  {
+                                                                                                  "id":  25377,
+                                                                                                  "paramId":  35888
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Gift Box",
+                                                                                    "value":  {
+                                                                                                  "id":  25378,
+                                                                                                  "paramId":  35889
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Easter Egg",
+                                                                                    "value":  {
+                                                                                                  "id":  25379,
+                                                                                                  "paramId":  35890
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Pumpkin",
+                                                                                    "value":  {
+                                                                                                  "id":  25380,
+                                                                                                  "paramId":  35891
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Fireworks",
+                                                                                    "value":  {
+                                                                                                  "id":  25381,
+                                                                                                  "paramId":  35892
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Party",
+                                                                                    "value":  {
+                                                                                                  "id":  25382,
+                                                                                                  "paramId":  35893
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Dance Party",
+                                                                                    "value":  {
+                                                                                                  "id":  25383,
+                                                                                                  "paramId":  35894
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Thanksgiving",
+                                                                                    "value":  {
+                                                                                                  "id":  25384,
+                                                                                                  "paramId":  35895
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Carnival",
+                                                                                    "value":  {
+                                                                                                  "id":  25385,
+                                                                                                  "paramId":  35896
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Christmas Gift",
+                                                                                    "value":  {
+                                                                                                  "id":  25386,
+                                                                                                  "paramId":  35897
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Mother\u0027s Bloom",
+                                                                                    "value":  {
+                                                                                                  "id":  29877,
+                                                                                                  "paramId":  41592
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "White Light",
+                                                                                    "value":  {
+                                                                                                  "id":  25387,
+                                                                                                  "paramId":  35898
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Flame",
+                                                                                    "value":  {
+                                                                                                  "id":  25394,
+                                                                                                  "paramId":  35905
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Goldfish",
+                                                                                    "value":  {
+                                                                                                  "id":  25395,
+                                                                                                  "paramId":  35906
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Butterfly",
+                                                                                    "value":  {
+                                                                                                  "id":  25396,
+                                                                                                  "paramId":  35907
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Jellyfish",
+                                                                                    "value":  {
+                                                                                                  "id":  25397,
+                                                                                                  "paramId":  35908
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Joyful",
+                                                                                    "value":  {
+                                                                                                  "id":  25398,
+                                                                                                  "paramId":  35909
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Romantic",
+                                                                                    "value":  {
+                                                                                                  "id":  25399,
+                                                                                                  "paramId":  35910
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Soothing",
+                                                                                    "value":  {
+                                                                                                  "id":  25400,
+                                                                                                  "paramId":  35911
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Meditation",
+                                                                                    "value":  {
+                                                                                                  "id":  25401,
+                                                                                                  "paramId":  35912
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Mysterious",
+                                                                                    "value":  {
+                                                                                                  "id":  25402,
+                                                                                                  "paramId":  35913
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Peaceful",
+                                                                                    "value":  {
+                                                                                                  "id":  25403,
+                                                                                                  "paramId":  35914
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Slow Edge",
+                                                                                    "value":  {
+                                                                                                  "id":  33902,
+                                                                                                  "paramId":  46140
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Mona Lisa",
+                                                                                    "value":  {
+                                                                                                  "id":  25365,
+                                                                                                  "paramId":  35876
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Starry Night",
+                                                                                    "value":  {
+                                                                                                  "id":  25367,
+                                                                                                  "paramId":  35878
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunflower",
+                                                                                    "value":  {
+                                                                                                  "id":  25392,
+                                                                                                  "paramId":  35903
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Windmill",
+                                                                                    "value":  {
+                                                                                                  "id":  25393,
+                                                                                                  "paramId":  35904
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "The Pyramids",
+                                                                                    "value":  {
+                                                                                                  "id":  25309,
+                                                                                                  "paramId":  35820
+                                                                                              }
+                                                                                },
+                                                                                {
+                                                                                    "name":  "Sunlit Golden Mountain",
+                                                                                    "value":  {
+                                                                                                  "id":  25320,
+                                                                                                  "paramId":  35831
+                                                                                              }
+                                                                                }
+                                                                            ]
+                                                            }
+                                         }
+                                     ]
+                }
+}

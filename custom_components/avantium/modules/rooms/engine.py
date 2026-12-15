@@ -1,0 +1,477 @@
+"""Room engine: decides when a room's lights are on, and what they show.
+
+One engine per managed room. Two independent settings, as in the panel:
+
+* **control**: ``auto`` (presence and lux decide) or ``manuel`` (the engine
+  never switches the lights on or off by itself);
+* **ambiance**: ``naturel`` (follows the natural light), ``blanc`` (fixed
+  white) or the id of a global theme (palette, animation, native effects).
+
+Automatic rules (specification §7): presence + dark enough → on, after the
+presence delay; confirmed absence → off, after the absence delay. A room is
+never switched off because of its own light. Switching the lights off by hand
+while someone is there suspends the automatic switch-on until the room has
+been empty.
+
+Commands are kept few: brightness and colour are sent once per change, the
+natural light only updates the temperature, animations are paced (one command
+per lamp per period at most).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+import logging
+import random
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import CALLBACK_TYPE, Event, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from ...core import schedule
+from ...core.discovery import Kind, Room, active_equipment
+from ...core.room_light import Profile
+from ...core.themes import Lamp, family, model_rule, plan
+
+if TYPE_CHECKING:
+    from .module import RoomsModule
+
+_LOGGER = logging.getLogger(__name__)
+
+NATUREL = "naturel"
+BLANC = "blanc"
+ANIMATION_TICK = timedelta(seconds=30)
+SCHEDULE_TICK = timedelta(minutes=1)
+CIRCADIAN_TRANSITION_S = 30
+
+STATE_DEFAULTS: dict[str, Any] = {
+    "control": "auto",
+    "on": False,
+    "ambiance": NATUREL,
+    "profile": str(Profile.STANDARD),
+    "suspended": False,
+}
+
+
+class RoomEngine:
+    """Lighting brain of one room."""
+
+    def __init__(self, module: RoomsModule, area_id: str, stored: dict[str, Any]) -> None:
+        self.module = module
+        self.hass = module.hass
+        self.area_id = area_id
+        self.state: dict[str, Any] = {**STATE_DEFAULTS, **stored}
+        self.reason = "En attente"
+        self._listeners: list[Callable[[], None]] = []
+        self._unsub_states: CALLBACK_TYPE | None = None
+        self._unsub_tick: CALLBACK_TYPE | None = None
+        self._unsub_minute: CALLBACK_TYPE | None = None
+        self._habits: tuple[bool, bool] | None = None
+        self.source: str | None = None  # where presence came from
+        self._pending: CALLBACK_TYPE | None = None  # delayed on / off
+        self._pending_kind: str | None = None
+        self._watched: tuple[str, ...] = ()
+        self._step = 0
+        self._last_step = dt_util.utcnow()
+        self._effects: dict[str, str] = {}
+        self._next_effect: dict[str, datetime] = {}
+        self._rng = random.Random()
+
+    # ------------------------------------------------------------ lifecycle
+    @callback
+    def async_start(self) -> None:
+        self.async_watch()
+        self._unsub_minute = async_track_time_interval(self.hass, self._async_minute, SCHEDULE_TICK)
+        if self.state["on"] and self.theme():
+            self._start_animation()
+        self.evaluate()
+
+    @callback
+    def async_stop(self) -> None:
+        for unsub in (self._unsub_states, self._unsub_tick, self._pending, self._unsub_minute):
+            if unsub:
+                unsub()
+        self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = None
+        self._listeners.clear()
+
+    @callback
+    def async_watch(self) -> None:
+        """(Re)subscribe to the presence and lux sensors of the room."""
+        room = self.room()
+        ids = tuple(sorted(
+            eq.entity.entity_id
+            for kind in (Kind.PRESENCE, Kind.ILLUMINANCE)
+            for eq in (active_equipment(room, kind) if room else [])
+        ))
+        if ids == self._watched and self._unsub_states:
+            return
+        if self._unsub_states:
+            self._unsub_states()
+            self._unsub_states = None
+        self._watched = ids
+        if ids:
+            self._unsub_states = async_track_state_change_event(self.hass, ids, self._async_sensor_changed)
+
+    @callback
+    def _async_sensor_changed(self, _event: Event) -> None:
+        self.evaluate()
+
+    @callback
+    def _async_minute(self, _now: datetime | None = None) -> None:
+        """Re-evaluate when the weekly habits switch (start or end of a range)."""
+        habits = (self.habit("presence"), self.habit("sleep"))
+        if habits != self._habits:
+            self._habits = habits
+            self.evaluate()
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener) if listener in self._listeners else None
+
+    def _changed(self) -> None:
+        self.module.save_engine_state(self.area_id, self.state)
+        for listener in list(self._listeners):
+            listener()
+        self.module.notify()
+
+    # --------------------------------------------------------------- inputs
+    def room(self) -> Room | None:
+        return self.module.room_or_none(self.area_id)
+
+    def prefs(self) -> dict[str, Any]:
+        return self.module.prefs(self.area_id)
+
+    def profile(self) -> Profile:
+        return Profile(self.state["profile"])
+
+    def level(self) -> int:
+        prefs = self.prefs()
+        return prefs["sleep_power" if self.profile() is Profile.SLEEP else "standard_power"]
+
+    def habit(self, layer: str) -> bool:
+        """Does the weekly schedule say "usually" right now?"""
+        return schedule.active(self.module.schedule(self.area_id), layer, dt_util.now())
+
+    def presence(self) -> bool | None:
+        """Someone there? Sets :attr:`source`: capteur, manuel, planning, secours."""
+        room = self.room()
+        self.source = None
+        if room is None:
+            return None
+        sensors = active_equipment(room, Kind.PRESENCE)
+        if not sensors:
+            manual = self.module.manual_presence(self.area_id)
+            if manual == "planning":
+                self.source = "planning"
+                return self.habit("presence")
+            self.source = "manuel" if manual is not None else None
+            return manual
+        states = [self.hass.states.get(eq.entity.entity_id) for eq in sensors]
+        known = [s for s in states if s and s.state in ("on", "off")]
+        if not known:
+            if self._assist() and not schedule.is_empty(self.module.schedule(self.area_id), "presence"):
+                self.source = "secours"
+                return self.habit("presence")
+            return None
+        self.source = "capteur"
+        return any(s.state == "on" for s in known)
+
+    def _say(self, text: str) -> str:
+        """Reason worded after the presence source."""
+        if self.source == "planning":
+            return text.replace("présence détectée", "présence prévue au planning").replace("Absence", "Fin de plage du planning").replace("Personne", "Hors planning")
+        if self.source == "secours":
+            return f"{text} (capteur indisponible, planning)"
+        return text
+
+    def lux(self) -> float | None:
+        room = self.room()
+        values = []
+        for eq in active_equipment(room, Kind.ILLUMINANCE) if room else []:
+            state = self.hass.states.get(eq.entity.entity_id)
+            try:
+                values.append(float(state.state))
+            except (AttributeError, TypeError, ValueError):
+                continue
+        return sum(values) / len(values) if values else None
+
+    def dark(self) -> bool:
+        lux = self.lux()
+        return lux is None or lux < self.prefs()["lux_threshold"]
+
+    def theme(self) -> dict[str, Any] | None:
+        if self.state["ambiance"] in (NATUREL, BLANC):
+            return None
+        themes = self.module.runtime.modules.get("themes")
+        return themes.get(self.state["ambiance"]) if themes else None
+
+    # ------------------------------------------------------------ automatic
+    @callback
+    def evaluate(self) -> None:
+        """Apply the automatic rules (control = auto only)."""
+        if self.state["control"] != "auto":
+            self._cancel_pending()
+            self.reason = "Manuel : Avantium n'allume ni n'éteint seul"
+            self._notify_only()
+            return
+        presence = self.presence()
+        if presence is True:
+            if self._pending_kind == "off":
+                self._cancel_pending()
+            if self.state["on"]:
+                self.reason = self._say("Allumé : présence détectée")
+            elif self.state["suspended"]:
+                self.reason = "Éteint à la main : se rallumera après une absence"
+            elif not self.dark():
+                self.reason = f"Assez de lumière ({self.lux():.0f} lx) : pas d'allumage"
+            elif self._pending_kind != "on":
+                delay = self.prefs()["presence_delay_s"]
+                self.reason = self._say("Présence détectée : allumage")
+                self._schedule("on", delay)
+        elif presence is False:
+            if self._pending_kind == "on":
+                self._cancel_pending()
+            if self.state["suspended"]:
+                self.state["suspended"] = False
+                self.module.save_engine_state(self.area_id, self.state)
+            if self.state["on"] and self._pending_kind != "off":
+                delay = self.absence_delay()
+                self.reason = self._say(f"Absence : extinction dans {_duration(delay)}" if delay else "Absence : extinction")
+                self._schedule("off", delay)
+            elif not self.state["on"]:
+                self.reason = self._say("Personne : éteint")
+        else:
+            self.reason = "Présence inconnue : rien n'est décidé"
+        self._notify_only()
+
+    def _assist(self) -> bool:
+        """The schedule helps a sensor only once the user has saved one."""
+        return self.prefs()["schedule_assist"] and self.module.has_schedule(self.area_id)
+
+    def absence_delay(self) -> int:
+        """Absence delay, longer when a sensor says empty during usual presence."""
+        prefs = self.prefs()
+        delay = prefs["absence_delay_s"]
+        if self.source == "capteur" and self._assist() and self.habit("presence"):
+            delay *= prefs["schedule_absence_factor"]
+        return int(delay)
+
+    def _notify_only(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
+    def _schedule(self, kind: str, delay: float) -> None:
+        self._cancel_pending()
+        self._pending_kind = kind
+
+        @callback
+        def _fire(_now: datetime | None = None) -> None:
+            self._pending = None
+            self._pending_kind = None
+            if kind == "on":
+                self.hass.async_create_task(self.async_turn_on(source="auto"))
+            else:
+                self.hass.async_create_task(self.async_turn_off(source="auto"))
+
+        if delay <= 0:
+            _fire()
+        else:
+            self._pending = async_call_later(self.hass, delay, _fire)
+
+    def _cancel_pending(self) -> None:
+        if self._pending:
+            self._pending()
+        self._pending = None
+        self._pending_kind = None
+
+    # ------------------------------------------------------------- commands
+    async def async_turn_on(self, level: float | None = None, source: str = "user") -> None:
+        if level is not None:
+            if level <= 0:
+                await self.async_turn_off(source)
+                return
+            self.module.remember_level(self.area_id, self.profile(), level)
+        self.state["on"] = True
+        self.state["suspended"] = False
+        if source == "auto":
+            room = self.room()
+            if room and room.bedroom and self.prefs()["schedule_sleep_profile"] and self.module.has_schedule(self.area_id):
+                self.state["profile"] = str(Profile.SLEEP if self.habit("sleep") else Profile.STANDARD)
+            self.reason = self._say("Allumé : présence détectée")
+            if self.state["profile"] == str(Profile.SLEEP):
+                self.reason += " · profil Sommeil (heures de sommeil)"
+        await self.async_apply()
+        self._changed()
+
+    async def async_turn_off(self, source: str = "user") -> None:
+        self._cancel_pending()
+        self._stop_animation()
+        was_on = self.state["on"]
+        self.state["on"] = False
+        if source == "user" and self.state["control"] == "auto" and self.presence():
+            self.state["suspended"] = True
+            self.reason = "Éteint à la main : se rallumera après une absence"
+        elif source == "auto":
+            self.reason = "Absence confirmée : éteint"
+        room = self.room()
+        ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
+        if ids and (was_on or source == "user"):
+            await self._call("turn_off", {"entity_id": ids})
+        self._changed()
+
+    async def async_set(self, **changes: Any) -> None:
+        """control / ambiance / profile from the panel or the entities."""
+        for key, value in changes.items():
+            if key == "control" and value not in ("auto", "manuel"):
+                raise ValueError("Contrôle : auto ou manuel")
+            if key == "profile":
+                value = str(Profile(value))
+            if key == "ambiance" and value not in (NATUREL, BLANC):
+                themes = self.module.runtime.modules.get("themes")
+                if not themes or not themes.get(value):
+                    raise ValueError(f"Ambiance inconnue : {value}")
+            self.state[key] = value
+        if "control" in changes and changes["control"] == "auto":
+            self.state["suspended"] = False
+        if self.state["on"] and ({"ambiance", "profile"} & changes.keys()):
+            self._stop_animation()
+            self._effects.clear()
+            await self.async_apply()
+        self.evaluate()
+        self._changed()
+
+    # ----------------------------------------------------------- rendering
+    def _lamp(self, entity_id: str) -> Lamp:
+        state = self.hass.states.get(entity_id)
+        attrs = state.attributes if state else {}
+        entry = er.async_get(self.hass).async_get(entity_id)
+        device = dr.async_get(self.hass).async_get(entry.device_id) if entry and entry.device_id else None
+        return Lamp(
+            entity_id=entity_id,
+            model=device.model if device else None,
+            color_modes=frozenset(attrs.get("supported_color_modes") or []),
+            effects=tuple(attrs.get("effect_list") or []),
+        )
+
+    async def _call(self, service: str, data: dict[str, Any]) -> None:
+        try:
+            await self.hass.services.async_call("light", service, data, blocking=False)
+        except Exception as err:  # noqa: BLE001 — one lamp must never block the room
+            _LOGGER.warning("AVANTIUM %s: %s %s refusé : %s", self.area_id, service, data, err)
+
+    async def async_apply(self) -> None:
+        """Send the room's current light (power + colour/effect) to its lamps."""
+        room = self.room()
+        if room is None or not self.state["on"]:
+            return
+        prefs = self.prefs()
+        profile = self.profile()
+        theme = self.theme() if profile is Profile.STANDARD else None
+        override = prefs["white_kelvin"] if self.state["ambiance"] == BLANC else None
+        targets = self.module.room_targets(room, self.level(), profile, kelvin_override=override)
+        for index, target in enumerate(targets):
+            entity_id = target["entity_id"]
+            if target["brightness"] == 0:
+                await self._call("turn_off", {"entity_id": entity_id})
+                continue
+            data: dict[str, Any] = {"entity_id": entity_id, "brightness": target["brightness"]}
+            if theme:
+                lamp = self._lamp(entity_id)
+                attrs = plan(theme, lamp, index, self._step, self._effects.get(entity_id), self._rng)
+                if attrs is None:
+                    await self._call("turn_off", {"entity_id": entity_id})
+                    continue
+                if attrs.get("effect"):
+                    self._effects[entity_id] = attrs["effect"]
+                    rule = model_rule(theme, lamp)
+                    self._next_effect[entity_id] = dt_util.utcnow() + timedelta(minutes=rule["rotate_min"])
+                data.update(attrs)
+            elif target["kelvin"]:
+                data["color_temp_kelvin"] = target["kelvin"]
+            await self._call("turn_on", data)
+        if theme:
+            self._start_animation()
+
+    async def async_follow_natural_light(self) -> None:
+        """New natural light reference: only the temperature moves (spec §6.1)."""
+        if not self.state["on"] or self.state["ambiance"] != NATUREL or self.profile() is not Profile.STANDARD:
+            return
+        room = self.room()
+        if room is None:
+            return
+        for target in self.module.room_targets(room, self.level(), Profile.STANDARD):
+            state = self.hass.states.get(target["entity_id"])
+            if target["kelvin"] and target["brightness"] and state and state.state == "on":
+                await self._call("turn_on", {
+                    "entity_id": target["entity_id"],
+                    "color_temp_kelvin": target["kelvin"],
+                    "transition": CIRCADIAN_TRANSITION_S,
+                })
+
+    # ------------------------------------------------------------ animation
+    def _start_animation(self) -> None:
+        if not self._unsub_tick:
+            self._last_step = dt_util.utcnow()
+            self._unsub_tick = async_track_time_interval(
+                self.hass, self._async_tick, ANIMATION_TICK, name=f"avantium {self.area_id} animation"
+            )
+
+    def _stop_animation(self) -> None:
+        if self._unsub_tick:
+            self._unsub_tick()
+            self._unsub_tick = None
+        self._next_effect.clear()
+
+    async def _async_tick(self, now: datetime) -> None:
+        theme = self.theme()
+        room = self.room()
+        if not theme or not self.state["on"] or room is None or self.profile() is not Profile.STANDARD:
+            self._stop_animation()
+            return
+        period = theme["rgb"]["period_s"]
+        advance = theme["rgb"]["animate"] and (now - self._last_step).total_seconds() >= period - 1
+        if advance:
+            self._step += 1
+            self._last_step = now
+        targets = {t["entity_id"]: t for t in self.module.room_targets(room, self.level(), Profile.STANDARD)}
+        for index, (entity_id, target) in enumerate(targets.items()):
+            if not target["brightness"]:
+                continue
+            lamp = self._lamp(entity_id)
+            kind = family(theme, lamp)
+            if kind == "rgb" and advance:
+                attrs = plan(theme, lamp, index, self._step)
+                await self._call("turn_on", {"entity_id": entity_id, **attrs, "transition": round(period * 0.8)})
+            elif kind == "model" and now >= self._next_effect.get(entity_id, now):
+                attrs = plan(theme, lamp, index, self._step, self._effects.get(entity_id), self._rng)
+                self._effects[entity_id] = attrs["effect"]
+                self._next_effect[entity_id] = now + timedelta(minutes=model_rule(theme, lamp)["rotate_min"])
+                await self._call("turn_on", {"entity_id": entity_id, **attrs})
+
+    # ------------------------------------------------------------- snapshot
+    def snapshot(self) -> dict[str, Any]:
+        theme = self.theme()
+        return {
+            **{k: self.state[k] for k in ("control", "on", "ambiance", "profile", "suspended")},
+            "level": self.level(),
+            "reason": self.reason,
+            "presence": self.presence(),
+            "presence_source": self.source,
+            "lux": self.lux(),
+            "effects": dict(self._effects) if theme else {},
+        }
+
+
+def _duration(seconds: float) -> str:
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, rest = divmod(seconds, 60)
+    return f"{minutes} min" + (f" {rest} s" if rest else "")

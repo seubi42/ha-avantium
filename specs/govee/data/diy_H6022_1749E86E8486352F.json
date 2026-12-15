@@ -1,0 +1,15 @@
+﻿{
+    "requestId":  "1e562302-33cd-499b-8a63-825d464a090f",
+    "msg":  "success",
+    "code":  200,
+    "payload":  {
+                    "sku":  "H6022",
+                    "device":  "17:49:E8:6E:84:86:35:2F",
+                    "capabilities":  [
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "diyScene"
+                                         }
+                                     ]
+                }
+}

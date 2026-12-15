@@ -1,0 +1,81 @@
+﻿{
+    "requestId":  "30607734-2901-48a9-abb1-c853ee8cf117",
+    "msg":  "success",
+    "code":  200,
+    "payload":  {
+                    "sku":  "H6022",
+                    "device":  "17:49:E8:6E:84:86:35:2F",
+                    "capabilities":  [
+                                         {
+                                             "type":  "devices.capabilities.online",
+                                             "instance":  "online",
+                                             "state":  {
+                                                           "value":  false
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.on_off",
+                                             "instance":  "powerSwitch",
+                                             "state":  {
+                                                           "value":  0
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.range",
+                                             "instance":  "brightness",
+                                             "state":  {
+                                                           "value":  30
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.color_setting",
+                                             "instance":  "colorRgb",
+                                             "state":  {
+                                                           "value":  0
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.color_setting",
+                                             "instance":  "colorTemperatureK",
+                                             "state":  {
+                                                           "value":  5184
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.segment_color_setting",
+                                             "instance":  "segmentedColorRgb",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "lightScene",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.music_setting",
+                                             "instance":  "musicMode",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "diyScene",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         },
+                                         {
+                                             "type":  "devices.capabilities.dynamic_scene",
+                                             "instance":  "snapshot",
+                                             "state":  {
+                                                           "value":  ""
+                                                       }
+                                         }
+                                     ]
+                }
+}
