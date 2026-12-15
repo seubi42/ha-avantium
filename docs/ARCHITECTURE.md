@@ -226,12 +226,12 @@ panneau est construit avec ces mêmes cartes.
 
 | Carte | Contenu |
 | --- | --- |
-| `custom:avantium-room-card` | toute la pièce (détaillé) ou pilule variateur + marche (compact) |
-| `custom:avantium-power-card` | marche, Auto / Manuel, raison |
-| `custom:avantium-ambiance-card` | Naturel, Blanc, thèmes |
-| `custom:avantium-dimmer-card` | variateur de pièce (zones + température), Standard / Sommeil |
-| `custom:avantium-presence-card` | présence, lux, choix manuel ou planning sans capteur |
-| `custom:avantium-lights-card` | les lampes de la pièce |
+| `custom:avantium-room-card` | pastilles, Éclairage (variateur + lampes), Ambiances (détaillé) ou pilule variateur (compact) |
+| `custom:avantium-power-card` | pastilles Allumé / Auto éclairage / Sommeil (détaillé) ou bulle Auto avec interrupteur (compact) |
+| `custom:avantium-ambiance-card` | tuiles : Naturel, Blanc, ambiances récentes de la pièce, « Autres » en popup |
+| `custom:avantium-dimmer-card` | variateur (barre à glisser), bouton vers la popup des lampes |
+| `custom:avantium-presence-card` | pastille présence ; popup Capteur / Je suis là / Pièce vide / Planning |
+| `custom:avantium-lights-card` | ligne de résumé (détaillé) ou pastilles de lampes ; popup : intensité et blanc par lampe, Standard / Sommeil |
 
 ```yaml
 type: custom:avantium-room-card
@@ -247,6 +247,16 @@ show: [power, dimmer]  # room-card détaillée : blocs affichés
   les 30 s, et reçoit directement le résultat des actions.
 - **Compact** : pilule façon Bubble Card ; sur la carte variateur et la carte
   pièce, glisser sur la pilule règle le niveau, l'icône allume ou éteint.
+- **Style** (v0.10) : façon Bubble Card, sans bordures. Aplats sombres
+  arrondis, couleur seulement pour l'actif : vert Auto, bleu Sommeil, violet
+  ambiance choisie, teinte de la lumière sur les barres. Titres de section avec
+  un trait.
+- **Popups** : `<dialog>` natif (couche supérieure, donc pas coupé par le
+  tableau), rendu à part de la carte et pas rafraîchi pendant un glissé.
+- **Ambiances récentes** : le module `rooms` garde les 4 dernières ambiances
+  choisies par pièce (`recent_ambiances`), quelle que soit l'origine du choix.
+- **Présence manuelle** : Je suis là / Pièce vide / Planning remplacent le
+  capteur tant qu'on ne revient pas sur « Capteur » (`present: null`).
 - Éditeur visuel (`avantium-card-editor`) : pièce, mode, nom, icône, blocs.
 - Les actions sont celles du panneau, donc permises aux non-admins.
 

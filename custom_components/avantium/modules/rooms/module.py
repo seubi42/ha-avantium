@@ -59,6 +59,7 @@ from .engine import BLANC, NATUREL, RoomEngine
 
 CURVE_STEP = 5  # dimmer step of the distribution preview, in %
 DEFAULT_REFERENCE_K = 4000
+RECENT_MAX = 4  # recent ambiances kept per room
 
 ROLE_NAMES: dict[str, str] = {
     Role.CEILING: "Plafonnier",
@@ -105,7 +106,8 @@ class RoomsModule(AvantiumModule):
         super().__init__(runtime)
         self._validated: dict[str, dict[str, Any]] = {}
         self._prefs: dict[str, dict[str, Any]] = {}
-        self._presence: dict[str, bool | str] = {}  # rooms without sensor: True / False / "planning"
+        self._presence: dict[str, bool | str] = {}  # manual override: True / False / "planning" (none = sensor)
+        self._recent: dict[str, list[str]] = {}  # last ambiances chosen per room, newest first
         self._schedules: dict[str, schedule.Schedule] = {}
         self._engine_state: dict[str, dict[str, Any]] = {}
         self.engines: dict[str, RoomEngine] = {}
@@ -121,6 +123,7 @@ class RoomsModule(AvantiumModule):
         self._validated = dict(stored.get("validated", {}))
         self._prefs = dict(stored.get("prefs", {}))
         self._presence = dict(stored.get("presence", {}))
+        self._recent = {k: list(v)[:RECENT_MAX] for k, v in (stored.get("recent") or {}).items()}
         self._schedules = {k: schedule.validate(v) for k, v in (stored.get("schedules") or {}).items()}
         self._engine_state = dict(stored.get("state", {}))
         for event_type in _REGISTRY_EVENTS:
@@ -474,8 +477,14 @@ class RoomsModule(AvantiumModule):
         self.runtime.store.save_section(self.key, {
             "validated": self._validated, "prefs": self._prefs,
             "presence": self._presence, "state": self._engine_state,
-            "schedules": self._schedules,
+            "schedules": self._schedules, "recent": self._recent,
         })
+
+    def note_ambiance(self, area_id: str, ambiance: str) -> None:
+        """Remember an ambiance chosen in the room (for the dashboard's recent tiles)."""
+        recent = [a for a in self._recent.get(area_id, []) if a != ambiance]
+        self._recent[area_id] = [ambiance, *recent][:RECENT_MAX]
+        self._save()
 
     # ------------------------------------------------------------ snapshot
     def validation(self, room: Room) -> str:
@@ -551,6 +560,7 @@ class RoomsModule(AvantiumModule):
             "prefs": self.prefs(room.area.id),
             "reference_k": self._reference(),
             "manual_presence": self._presence.get(room.area.id),
+            "recent_ambiances": self._recent.get(room.area.id, []),
             "schedule": self.schedule(room.area.id),
             "schedule_saved": self.has_schedule(room.area.id),
             "schedule_now": schedule.status(self.schedule(room.area.id), dt_util.now()),

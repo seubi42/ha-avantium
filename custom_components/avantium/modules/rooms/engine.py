@@ -166,8 +166,9 @@ class RoomEngine:
         if room is None:
             return None
         sensors = active_equipment(room, Kind.PRESENCE)
-        if not sensors:
-            manual = self.module.manual_presence(self.area_id)
+        manual = self.module.manual_presence(self.area_id)
+        if not sensors or manual is not None:
+            # No sensor, or the sensor is overridden by hand (Je suis là / Pièce vide / Planning).
             if manual == "planning":
                 self.source = "planning"
                 return self.habit("presence")
@@ -338,6 +339,8 @@ class RoomEngine:
                 if not themes or not themes.get(value):
                     raise ValueError(f"Ambiance inconnue : {value}")
             self.state[key] = value
+        if "ambiance" in changes:
+            self.module.note_ambiance(self.area_id, changes["ambiance"])
         if "control" in changes and changes["control"] == "auto":
             self.state["suspended"] = False
         if self.state["on"] and ({"ambiance", "profile"} & changes.keys()):

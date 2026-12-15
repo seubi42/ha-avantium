@@ -271,3 +271,26 @@ async def test_planning_helps_sensor(hass: HomeAssistant, house, entry, hass_ws_
     hass.states.async_set("binary_sensor.prime_radar", "on")
     await hass.async_block_till_done()
     assert engine.state["on"] and engine.state["profile"] == "sommeil"
+
+
+async def test_manual_presence_overrides_sensor_and_recent_ambiances(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, _ids = await _setup(hass, house, client)
+
+    data = await _ws(client, action="set_presence", area_id=prime.id, present=True)
+    await hass.async_block_till_done()
+    room = next(r for r in data["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["manual_presence"] is True
+    assert hass.states.get("light.prime_eclairage").state == "on"  # "Je suis là" beats the idle sensor
+
+    data = await _ws(client, action="set_presence", area_id=prime.id, present=None)
+    room = next(r for r in data["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["manual_presence"] is None and room["engine"]["presence_source"] == "capteur"
+
+    for amb in ("spatial", "blanc", "spatial", "miami"):
+        data = await _ws(client, action="room_control", area_id=prime.id, ambiance=amb)
+    room = next(r for r in data["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["recent_ambiances"] == ["miami", "spatial", "blanc"]
