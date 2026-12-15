@@ -274,6 +274,8 @@ show: [power, dimmer]  # room-card détaillée : blocs affichés
 
 Règles pures dans `core/covers.py` (événements lever/coucher avec décalages, `crossed`, `desired`, paliers du réveil), pilotage par pièce dans `modules/rooms/covers.py` (`RoomCovers`, attaché au moteur de la pièce, sur l'horloge d'Avantium donc simulable).
 
+Lever et coucher peuvent se faire en crans (`ramp_position`) : `covers_open_steps` / `covers_close_steps` (1 à 10) répartis sur `covers_open_duration_min` / `covers_close_duration_min`. Ouvrir en 3 crans = 33 %, 67 %, 100 %, au début, au milieu et à la fin de la durée. Une main sur le volet, le Sommeil ou une reprise annulent la rampe en cours ; un volet sans position fait un seul mouvement au premier cran.
+
 - Coucher du soleil + décalage : fermeture, quelle que soit la présence. Lever + décalage : ouverture, sauf si la pièce dort (elle attend le réveil).
 - Sommeil : fermeture (réglable). Réveil : ouverture en 4 paliers (25/50/75/100 %) seulement si le soleil est levé ; volet sans position : une ouverture simple.
 - Main sur un volet (commande du panneau, d'une carte, ou mouvement non commandé par Avantium) : pause de `covers_override_min` (120 min). À la fin, ou sur « Reprendre », la règle du moment s'applique ; les événements passés ne sont jamais rejoués. Rien ne bouge au démarrage.

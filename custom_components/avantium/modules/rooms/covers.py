@@ -36,6 +36,7 @@ class RoomCovers:
         self._last: datetime | None = None
         self._own_until = dt_util.utcnow()
         self._wake_pos = 0
+        self._ramp: dict[str, Any] | None = None  # sunrise/sunset move in steps
         self._unsub: CALLBACK_TYPE | None = None
         self._watched: tuple[str, ...] = ()
 
@@ -118,6 +119,7 @@ class RoomCovers:
 
     # -------------------------------------------------------------- actions
     def set_override(self, why: str) -> None:
+        self._ramp = None
         until = self.engine.clock_now() + timedelta(minutes=self.prefs()["covers_override_min"])
         self.engine.state["covers_override"] = until.isoformat()
         self.engine.log("covers", f"{why} : automatisme des volets en pause jusqu'à {until:%H:%M}")
@@ -151,6 +153,7 @@ class RoomCovers:
         now = self.engine.clock_now()
         if self.entity_ids() and self.auto() and not self.overridden(now) and self.prefs()["covers_close_on_sleep"]:
             self.engine.log("covers", "Sommeil : fermeture des volets")
+            self._ramp = None
             await self._call("close_cover")
 
     async def async_wake(self, progress: float, end: bool = False) -> None:
@@ -188,19 +191,70 @@ class RoomCovers:
             self.engine.save_and_notify()
             return
         if not self.auto():
+            self._ramp = None
             return
         event = rules.crossed(previous, now, self.moments(now))
         if event == rules.CLOSE:
-            self.engine.log("covers", "Coucher du soleil : fermeture des volets")
-            await self._call("close_cover")
+            self.engine.log("covers", "Coucher du soleil : fermeture des volets" + self._steps_text(rules.CLOSE))
+            await self._start_ramp(rules.CLOSE, now)
         elif event == rules.OPEN:
             if self.engine.state["asleep"] or self.engine.transition:
                 self.engine.log("covers", "Lever du soleil : la pièce dort, volets laissés fermés")
             else:
-                self.engine.log("covers", "Lever du soleil : ouverture des volets")
-                await self._call("open_cover")
+                self.engine.log("covers", "Lever du soleil : ouverture des volets" + self._steps_text(rules.OPEN))
+                await self._start_ramp(rules.OPEN, now)
+        elif self._ramp:
+            await self._ramp_step(now)
+
+    # ------------------------------------------------- sunrise/sunset in steps
+    def _steps(self, kind: str) -> tuple[int, float]:
+        p = self.prefs()
+        if kind == rules.OPEN:
+            return int(p["covers_open_steps"]), float(p["covers_open_duration_min"]) * 60
+        return int(p["covers_close_steps"]), float(p["covers_close_duration_min"]) * 60
+
+    def _steps_text(self, kind: str) -> str:
+        steps, duration = self._steps(kind)
+        return f" en {steps} crans sur {round(duration / 60)} min" if steps > 1 else ""
+
+    async def _start_ramp(self, kind: str, now: datetime) -> None:
+        steps, _duration = self._steps(kind)
+        if steps <= 1:
+            self._ramp = None
+            await self._call("open_cover" if kind == rules.OPEN else "close_cover")
+            return
+        self._ramp = {"kind": kind, "start": now, "sent": None}
+        await self._ramp_step(now)
+
+    async def _ramp_step(self, now: datetime) -> None:
+        ramp = self._ramp
+        if ramp is None:
+            return
+        steps, duration = self._steps(ramp["kind"])
+        elapsed = (now - ramp["start"]).total_seconds()
+        if elapsed < 0:
+            self._ramp = None
+            return
+        target = rules.ramp_position(ramp["kind"], elapsed, steps, duration)
+        if target != ramp["sent"]:
+            first = ramp["sent"] is None
+            ramp["sent"] = target
+            await self._ramp_move(ramp["kind"], target, first)
+        if elapsed >= duration:
+            self._ramp = None
+
+    async def _ramp_move(self, kind: str, position: int, first: bool) -> None:
+        for entity_id in self.entity_ids():
+            state = self.hass.states.get(entity_id)
+            features = int(state.attributes.get("supported_features", 0)) if state else 0
+            if features & SUPPORT_SET_POSITION:
+                await self._call("set_cover_position", {"position": position}, [entity_id])
+            elif first:
+                # No position: one plain move at the start.
+                await self._call("open_cover" if kind == rules.OPEN else "close_cover", {}, [entity_id])
 
     async def _apply_desired(self, now: datetime, why: str) -> None:
+        self._ramp = None
         if not self.auto() or not self.entity_ids():
             return
         want = rules.desired(now, self.moments(now), bool(self.engine.state["asleep"]))

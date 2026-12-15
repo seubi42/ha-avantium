@@ -78,6 +78,8 @@ const PALETTE = ["#4fc3f7", "#ffb74d", "#81c784", "#ce93d8", "#f06292", "#fff176
 const formatPref = (key, v) => {
   if (key === "schedule_absence_factor") return `× ${v}`;
   if (key.endsWith("_k") || key.endsWith("kelvin")) return `${v} K`;
+  if (key === "covers_open_steps" || key === "covers_close_steps") return v === 1 ? "d'un coup" : `${v} crans`;
+  if (key === "covers_open_duration_min" || key === "covers_close_duration_min") return `${v} min`;
   if (key === "covers_override_min") return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h${v % 60 ? ` ${v % 60}` : ""}`;
   if (key.startsWith("covers_") && key.endsWith("offset_min")) return v === 0 ? "à l'heure" : `${v > 0 ? "+" : "−"}${Math.abs(v)} min`;
   if (key.endsWith("_min")) return `${v} min`;
@@ -1045,7 +1047,7 @@ class AvantiumTabRooms extends HTMLElement {
   _coversCard(r) {
     if (!r.engine?.covers) return "";
     const p = r.prefs;
-    const keys = ["covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min", "covers_close_on_sleep", "covers_wake_open"];
+    const keys = ["covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min", "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min", "covers_close_steps", "covers_close_duration_min"];
     return `<div class="card">
       <div class="kind-head"><ha-icon icon="mdi:window-shutter-auto"></ha-icon><h2>Volets</h2>${this._resetBtn(r, keys)}</div>
       <p class="subtitle">Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort). Toucher un volet met l'automatisme en pause.</p>
@@ -1053,6 +1055,10 @@ class AvantiumTabRooms extends HTMLElement {
       <div class="prefs-grid ${p.covers_auto ? "" : "dim"}">
         ${this._prefSlider(r, "covers_open_offset_min", "Ouverture", "Décalage par rapport au lever du soleil.", -120, 120, 5)}
         ${this._prefSlider(r, "covers_close_offset_min", "Fermeture", "Décalage par rapport au coucher du soleil.", -120, 120, 5)}
+        ${this._prefSlider(r, "covers_open_steps", "Crans à l'ouverture", "1 = ouverture d'un coup. 3 = 33 %, puis 67 %, puis 100 %.", 1, 10, 1)}
+        ${p.covers_open_steps > 1 ? this._prefSlider(r, "covers_open_duration_min", "Durée de l'ouverture", "Temps entre le premier et le dernier cran.", 1, 120, 1) : ""}
+        ${this._prefSlider(r, "covers_close_steps", "Crans à la fermeture", "1 = fermeture d'un coup. 3 = 67 %, puis 33 %, puis fermé.", 1, 10, 1)}
+        ${p.covers_close_steps > 1 ? this._prefSlider(r, "covers_close_duration_min", "Durée de la fermeture", "Temps entre le premier et le dernier cran.", 1, 120, 1) : ""}
         ${this._prefSlider(r, "covers_override_min", "Pause après une commande manuelle", "Ensuite, Avantium reprend la règle du moment.", 5, 1440, 5)}
       </div>
       <div class="${p.covers_auto ? "" : "dim"}">

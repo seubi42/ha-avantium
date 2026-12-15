@@ -103,6 +103,10 @@ PREF_DEFAULTS: dict[str, Any] = {
     "covers_override_min": 120,
     "covers_close_on_sleep": True,
     "covers_wake_open": True,
+    "covers_open_steps": 1,
+    "covers_open_duration_min": 10,
+    "covers_close_steps": 1,
+    "covers_close_duration_min": 10,
 }
 PREF_LIMITS: dict[str, Limit] = {
     "neutral_pct": Limit(10, 90),
@@ -123,6 +127,10 @@ PREF_LIMITS: dict[str, Limit] = {
     "covers_open_offset_min": Limit(-120, 120),
     "covers_close_offset_min": Limit(-120, 120),
     "covers_override_min": Limit(1, 1440),
+    "covers_open_steps": Limit(1, 10),
+    "covers_open_duration_min": Limit(1, 120),
+    "covers_close_steps": Limit(1, 10),
+    "covers_close_duration_min": Limit(1, 120),
 }
 
 

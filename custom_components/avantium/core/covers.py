@@ -52,6 +52,21 @@ def desired(now: datetime, moments: list[tuple[datetime, str]], asleep: bool) ->
     return OPEN if daylight(now, moments) and not asleep else CLOSE
 
 
+def ramp_position(kind: str, elapsed_s: float, steps: int, duration_s: float) -> int:
+    """Position of a sunrise/sunset move made in ``steps`` notches over ``duration_s``.
+
+    Opening in 3 steps: 33 % at once, 67 % after half the duration, 100 % at
+    the end. Closing mirrors it (67 %, 33 %, 0 %). One step = a plain move.
+    """
+    steps = max(1, int(steps))
+    if steps == 1 or duration_s <= 0:
+        done = steps
+    else:
+        done = min(steps, 1 + int(max(0.0, elapsed_s) // (duration_s / (steps - 1))))
+    opened = round(done * 100 / steps)
+    return opened if kind == OPEN else 100 - opened
+
+
 def wake_position(progress: float, steps: int = WAKE_STEPS) -> int:
     """Opening of the wake-up in a few steps: 0 before it starts, then 25/50/75/100."""
     if progress <= 0:

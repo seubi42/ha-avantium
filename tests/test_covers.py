@@ -67,3 +67,25 @@ async def test_covers_follow_sun_pause_and_sleep(hass: HomeAssistant, house, ent
 
     msg = await _ws(client, action="cover", area_id=prime.id, service="explode")
     assert not msg["success"]
+
+
+async def test_covers_close_in_steps(hass: HomeAssistant, house, entry, hass_ws_client) -> None:  # noqa: F811
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    close = async_mock_service(hass, "cover", "close_cover")
+    position = async_mock_service(hass, "cover", "set_cover_position")
+    prime, _hub, ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["cover"], "role": "cover"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"covers_close_steps": 3, "covers_close_duration_min": 10})
+    await hass.async_block_till_done()
+    sunset = dt_util.as_local(get_astral_event_date(hass, SUN_EVENT_SUNSET, dt_util.now().date()))
+    minute = sunset.hour * 60 + sunset.minute
+    await _sim(client, hass, minute - 20)
+    await _sim(client, hass, minute + 1)
+    assert not close and [c.data["position"] for c in position] == [67]
+    await _sim(client, hass, minute + 6)
+    await _sim(client, hass, minute + 11)
+    await _sim(client, hass, minute + 15)
+    assert [c.data["position"] for c in position] == [67, 33, 0]
