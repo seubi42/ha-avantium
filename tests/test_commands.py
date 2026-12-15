@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -74,3 +76,56 @@ async def test_gestures_drive_the_room(hass: HomeAssistant, house, entry, hass_w
 
     bad = await _ws(client, action="set_command", area_id=prime.id, entity_id=ids["bedside"], mapping={})
     assert not bad["success"]
+
+
+async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    """A fast turn (one event per notch, as the PresKnob sends) becomes one change per send."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    prime, _hub, ids = house
+    ent_reg = er.async_get(hass)
+    ev = ent_reg.async_get_or_create("event", "esphome", "presknob_variateur", suggested_object_id="presknob_variateur", original_name="Variateur")
+    ent_reg.async_update_entity(ev.entity_id, area_id=prime.id)
+    types = ["click", "double_click", "long_press", "rotate_left", "rotate_right"]
+    hass.states.async_set(ev.entity_id, "unknown", {"event_types": types, "friendly_name": "Variateur"})
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    data = (await _ws(client, action="apply_labels", assignments=[
+        {"entity_id": ids["bedside"], "role": "bedside"},
+        {"entity_id": ev.entity_id, "role": "command"},
+    ]))["result"]
+    await hass.async_block_till_done()
+    room = next(r for r in data["rooms"] if r["area_id"] == prime.id)
+    assert room["engine"]["controls"][ev.entity_id]["mapping"] == {
+        "click": "toggle", "double_click": "ambiance_next", "long_press": "sleep",
+        "rotate_left": "dimmer", "rotate_right": "brighter",
+    }
+    rt = entry.runtime_data
+    engine = rt.modules["rooms"].engines[prime.id]
+
+    def send(kind, n):
+        hass.states.async_set(ev.entity_id, f"2026-12-15T10:00:{n:02d}+00:00", {"event_types": types, "event_type": kind, "friendly_name": "Variateur"})
+
+    send("click", 1)
+    await hass.async_block_till_done()
+    assert engine.state["on"]
+    start = engine.level()
+    sent: list[float | None] = []
+    gate = asyncio.Event()
+    real_turn_on = engine.async_turn_on
+
+    async def slow_turn_on(level=None, source="user"):
+        sent.append(level)
+        await gate.wait()  # a lamp that answers slowly, like Zigbee
+        await real_turn_on(level, source)
+
+    engine.async_turn_on = slow_turn_on
+    for n in range(2, 5):  # three notches right, one left, while the first is still being sent
+        send("rotate_right", n)
+        await asyncio.sleep(0)
+    send("rotate_left", 5)
+    await asyncio.sleep(0)
+    gate.set()
+    await hass.async_block_till_done()
+    assert sent == [start + 10, start + 20]  # first notch, then the other three summed (+2 −1)
+    assert engine.level() == start + 20

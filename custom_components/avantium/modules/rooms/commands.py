@@ -31,6 +31,9 @@ class RoomCommands:
         self._unsub: CALLBACK_TYPE | None = None
         self._watched: tuple[str, ...] = ()
         self.last: dict[str, dict[str, str]] = {}  # entity_id → {type, at, action}
+        # Rotary notches arriving while a change is being sent add up into one command.
+        self._dim_steps = 0
+        self._dimming = False
 
     def entity_ids(self) -> list[str]:
         room = self.engine.room()
@@ -87,8 +90,32 @@ class RoomCommands:
         name = new.attributes.get("friendly_name") or entity_id
         label = next((a[1] for a in rules.ACTIONS if a[0] == action), action)
         self.engine._log("commande", f"{name} : {gesture} → {label}")
-        self.hass.async_create_task(self._run(action))
+        if action in ("brighter", "dimmer"):
+            self._dim_steps += 1 if action == "brighter" else -1
+            if not self._dimming:
+                self._dimming = True
+                self.hass.async_create_task(self._run_dim())
+        else:
+            self.hass.async_create_task(self._run(action))
         self.engine.module.notify()
+
+    async def _run_dim(self) -> None:
+        """Send the notches received so far as one change, then the ones that came meanwhile."""
+        engine = self.engine
+        try:
+            while self._dim_steps:
+                steps, self._dim_steps = self._dim_steps, 0
+                if not engine.state["on"]:
+                    if steps > 0:
+                        await engine.async_turn_on()
+                    continue
+                level = max(1, min(100, engine.level() + steps * rules.STEP))
+                await engine.async_turn_on(float(level))
+        except (ValueError, KeyError) as err:
+            engine._log("commande", f"Variateur impossible : {err}")
+        finally:
+            self._dimming = False
+            self._dim_steps = 0
 
     async def _run(self, action: str) -> None:
         engine = self.engine
@@ -104,14 +131,6 @@ class RoomCommands:
                 await engine.async_turn_on()
             elif action == "off":
                 await engine.async_turn_off()
-            elif action in ("brighter", "dimmer"):
-                if not engine.state["on"]:
-                    if action == "brighter":
-                        await engine.async_turn_on()
-                    return
-                step = rules.STEP if action == "brighter" else -rules.STEP
-                level = max(1, min(100, engine.level() + step))
-                await engine.async_turn_on(float(level))
             elif action == "ambiance_next":
                 ids = [a["id"] for a in engine.module.ambiances()]
                 await engine.async_set(ambiance=rules.next_ambiance(engine.state.get("ambiance", ids[0]), ids))
