@@ -424,12 +424,14 @@ class AvantiumCard extends HTMLElement {
   _tiles(r) {
     const list = this._store.data.ambiances || [];
     const byId = Object.fromEntries(list.map((a) => [a.id, a]));
-    const shown = ["naturel", "blanc"].filter((id) => byId[id]);
-    for (const id of [...(r.recent_ambiances || []), r.engine.ambiance, ...list.map((a) => a.id)]) {
-      if (shown.length >= 5) break;
-      if (byId[id] && !shown.includes(id)) shown.push(id);
+    // Which tiles: Naturel, Blanc and the most recent themes. In which order:
+    // the catalogue's, fixed, so a tap never moves the tile under the finger.
+    const picked = new Set(["naturel", "blanc"].filter((id) => byId[id]));
+    for (const id of [r.engine.ambiance, ...(r.recent_ambiances || []), ...list.map((a) => a.id)]) {
+      if (picked.size >= 5) break;
+      if (byId[id]) picked.add(id);
     }
-    return { shown: shown.map((id) => byId[id]), rest: list.filter((a) => !shown.includes(a.id)) };
+    return { shown: list.filter((a) => picked.has(a.id)), rest: list.filter((a) => !picked.has(a.id)) };
   }
 
   _tile(a, active) {
