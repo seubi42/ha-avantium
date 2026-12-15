@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|
 | Govee Table Lamp 2 | **H6022** | ✅ listé | ✅ H6022 | ✅ | 60-64+ |
 | Govee 46cm Ceiling Light Pro | **H1250** (fiche EU) — variantes H1252 / R1250 | ⚠️ non listé* | ⚠️ H1252/R1250 listés, H1250 non | ✅ | non indiqué |
-| Govee 38cm RGBICWW Smart Ceiling Light Pro | **H60A6** (rond) — carré : H1232 | ⚠️ non listé* | ✅ H60A6 | ✅ | 66-70+ |
+| Govee 38cm RGBICWW Smart Ceiling Light Pro | **H60A6** ✅ confirmé (étiquette H60A6301-YZ-EU, 15/12) | ⚠️ non listé* | ✅ H60A6 | ✅ | 66-70+ |
 | Govee 53cm Smart Ceiling Light Ultra | **H1270** | ⚠️ non listé* | ✅ H1270 | ✅ | 100 |
 
 \* La page « Supported Product Models » de Govee n'a pas été mise à jour depuis plusieurs mois (série H60xx s'arrête
@@ -34,6 +34,7 @@ c'est le script qui tranchera.
   Les scènes animées passent par paramètres → à lister via l'API cloud.
 
 ### Govee 38cm RGBICWW Smart Ceiling Light Pro — H60A6
+- SKU confirmé par l'étiquette de la lampe de Seb : « H60A6301-YZ-EU » (variante européenne de H60A6).
 - [OFFICIEL fiche EU] 120+ segments lumineux (133 LED), 66+ scènes, modes musique, DreamView, Wi-Fi + BLE, Matter.
 - [OFFICIEL] Liste LAN : « Govee Ceiling Light Pro » H60A6.
 - [NON OFFICIEL] LAN limité à 2700-6500 K (firmware 1.00.41), pas de segments pilotables en LAN dans la lib.
