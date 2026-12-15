@@ -155,7 +155,7 @@ Module `modules/rooms/`, logique pure dans `core/discovery.py`.
   est mémorisé par profil.
 - Entité : `sensor.avantium_pieces_gerees`. Le panneau passe par
   `avantium/module/update` avec `{"action": ...}` : `create_labels`,
-  `manage_area`, `set_bedroom`, `apply_labels`, `validate_room`.
+  `manage_area`, `set_bedroom`, `apply_labels`, `assign_entity` (range une entité dans la pièce, en changeant sa pièce HA si besoin, et lui donne son rôle), `validate_room`.
 
 ## Moteur de pièce
 

@@ -366,6 +366,25 @@ class RoomsModule(AvantiumModule):
         if labels != set(entry.labels):
             ent_reg.async_update_entity(entity_id, labels=labels)
 
+    def _assign_entity(self, entity_id: str, area_id: str, role: str | None) -> None:
+        """Put an entity in a room (if it lives elsewhere) and give it a role."""
+        if ar.async_get(self.hass).async_get_area(area_id) is None:
+            raise ValueError(f"Pièce inconnue : {area_id}")
+        ent_reg = er.async_get(self.hass)
+        entry = ent_reg.async_get(entity_id)
+        if entry is None:
+            raise ValueError(f"Entité inconnue : {entity_id}")
+        if not role or role == "excluded":
+            raise ValueError("Choisissez un rôle pour cet équipement.")
+        current = entry.area_id
+        if current is None and entry.device_id:
+            device = dr.async_get(self.hass).async_get(entry.device_id)
+            current = device.area_id if device else None
+        if current != area_id:
+            ent_reg.async_update_entity(entity_id, area_id=area_id)
+        self._set_entity_role(entity_id, role)
+        self._rooms = None
+
     # -------------------------------------------------------------- updates
     async def async_update(self, changes: dict[str, Any]) -> dict[str, Any]:
         action = changes.get("action")
@@ -379,6 +398,8 @@ class RoomsModule(AvantiumModule):
                 self._forget(changes["area_id"])
         elif action == "set_bedroom":
             self._set_area_label(changes["area_id"], "bedroom", bool(changes.get("bedroom", True)))
+        elif action == "assign_entity":
+            self._assign_entity(changes["entity_id"], changes["area_id"], changes.get("role"))
         elif action == "apply_labels":
             for item in changes.get("assignments", []):
                 self._set_entity_role(item["entity_id"], item.get("role"))

@@ -219,3 +219,24 @@ async def test_ambiance_order(hass: HomeAssistant, house, entry, hass_ws_client)
     assert room["ambiance_order"] == []
     msg = await _ws(client, action="set_ambiance_order", area_id=prime.id, order="blanc")
     assert not msg["success"]
+
+
+async def test_assign_entity_from_another_room(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, hub, ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    # The HUB ceiling light is moved into PRIME and confirmed as a ceiling light.
+    msg = await _ws(client, action="assign_entity", entity_id=ids["hub"], area_id=prime.id, role="ceiling")
+    assert msg["success"], msg
+    assert er.async_get(hass).async_get(ids["hub"]).area_id == prime.id
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    eq = next(e for e in room["equipment"] if e["entity_id"] == ids["hub"])
+    assert eq["source"] == "etiquette" and eq["role"] == "ceiling"
+    # An entity already in the room keeps its area and only gets its role.
+    msg = await _ws(client, action="assign_entity", entity_id=ids["cover"], area_id=prime.id, role="cover")
+    assert msg["success"], msg
+    # A role is required, and unknown rooms are refused.
+    msg = await _ws(client, action="assign_entity", entity_id=ids["lamp"], area_id=prime.id, role="")
+    assert not msg["success"]
+    msg = await _ws(client, action="assign_entity", entity_id=ids["lamp"], area_id="nowhere", role="ambient")
+    assert not msg["success"]

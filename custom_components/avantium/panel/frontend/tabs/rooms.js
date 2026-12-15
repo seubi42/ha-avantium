@@ -95,6 +95,8 @@ class AvantiumTabRooms extends HTMLElement {
     this._data = null;
     this._busy = false;
     this._choices = {}; // assistant: entity_id -> {role, include}
+    this._search = ""; // config: entity search text
+    this._searchRoles = {}; // config: entity_id -> role picked in the search results
     this._showAll = false; // room view: show suggestions in every section
     this._roomTab = "pilotage"; // room view sub-tab: pilotage | configuration | preferences
     this._profile = "standard"; // pilotage and distribution: standard | sommeil
@@ -292,6 +294,29 @@ class AvantiumTabRooms extends HTMLElement {
         this._choices = {};
         this._go({ name: "assistant", step: this._data.missing_labels ? 0 : 1 });
         break;
+      case "room-assistant":
+        this._choices = {};
+        this._go({ name: "assistant", step: 2, area: this._view.area });
+        break;
+      case "back-room":
+        this._go({ name: "room", area: this._view.area });
+        break;
+      case "check-all":
+      case "uncheck-all": {
+        const room = this._room(area);
+        for (const eq of room ? this._pending(room) : []) this._choice(eq.entity_id).include = el.dataset.do === "check-all";
+        this._render();
+        break;
+      }
+      case "assign-entity": {
+        const role = this._searchRoles[entity] || this._guessRole(entity);
+        const moving = this._areaOf(entity) !== this._view.area;
+        this._act({ action: "assign_entity", entity_id: entity, area_id: this._view.area, role }, moving ? "Équipement déplacé dans la pièce et confirmé" : "Équipement confirmé").then(() => {
+          this._search = "";
+          this._render();
+        });
+        break;
+      }
       case "step":
         this._go({ ...this._view, step: Number(step) });
         break;
@@ -384,6 +409,8 @@ class AvantiumTabRooms extends HTMLElement {
       this._act({ action: "manage_area", area_id: area, managed: el.checked });
     } else if (action === "choice-role") {
       this._choice(entity).role = el.value;
+    } else if (action === "search-role") {
+      this._searchRoles[entity] = el.value;
     } else if (action === "choice-include") {
       this._choice(entity).include = el.checked;
       this._render();
@@ -393,6 +420,12 @@ class AvantiumTabRooms extends HTMLElement {
   /** Live labels while a slider moves; the value is sent on release. */
   _onInput(ev) {
     const el = ev.target;
+    if (el.dataset.do === "eq-search") {
+      this._search = el.value;
+      const box = this.shadowRoot.querySelector(".search-results");
+      if (box) box.innerHTML = this._searchResults();
+      return;
+    }
     if (el.type !== "range") return;
     const out = el.closest("[data-out]")?.querySelector("output") || el.parentElement.querySelector("output");
     if (out) out.textContent = formatPref(el.dataset.key || el.dataset.field || "pct", Number(el.value));
@@ -443,7 +476,8 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   _confirmEquipment() {
-    const managed = this._data.rooms.filter((r) => r.managed);
+    const only = this._view.area;
+    const managed = this._data.rooms.filter((r) => (only ? r.area_id === only : r.managed));
     const assignments = [];
     for (const room of managed) {
       for (const eq of this._pending(room)) {
@@ -451,7 +485,7 @@ class AvantiumTabRooms extends HTMLElement {
         if (choice.include && choice.role) assignments.push({ entity_id: eq.entity_id, role: choice.role });
       }
     }
-    const next = () => this._go({ ...this._view, step: 3 });
+    const next = () => (only ? this._go({ name: "room", area: only }) : this._go({ ...this._view, step: 3 }));
     if (!assignments.length) return next();
     this._act({ action: "apply_labels", assignments }, `${assignments.length} équipement${assignments.length > 1 ? "s" : ""} étiqueté${assignments.length > 1 ? "s" : ""}`).then(next);
   }
@@ -490,10 +524,15 @@ class AvantiumTabRooms extends HTMLElement {
 
   _render() {
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
+    const hadSearchFocus = this.shadowRoot.activeElement?.dataset?.do === "eq-search";
     const view = !this._data ? this._skeleton() : this._view.name === "room" ? this._renderRoom() : this._view.name === "assistant" ? this._renderAssistant() : this._renderList();
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
       <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+    if (hadSearchFocus) {
+      const input = this.shadowRoot.querySelector('[data-do="eq-search"]');
+      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
     if (this._showsCards()) {
       this._hydrateCards();
       this._updateLive();
@@ -650,6 +689,7 @@ class AvantiumTabRooms extends HTMLElement {
       ${this._notice()}
       <div class="layout">
         <div class="main">
+          ${this._addCard(r)}
           ${KIND_ORDER.map((k) => this._kindCard(k, byKind[k])).join("")}
           ${unknown.length ? this._kindCard(null, unknown, true) : ""}
         </div>
@@ -676,6 +716,66 @@ class AvantiumTabRooms extends HTMLElement {
           </div>
         </aside>
       </div>`;
+  }
+
+  /** Config: add equipment, from the suggestions or from any room of the house. */
+  _addCard(r) {
+    const pending = this._pending(r).length;
+    return `<div class="card add-eq">
+      <h2>Ajouter un équipement</h2>
+      <p class="subtitle">Cherchez une entité par son nom ou son identifiant, dans toute la maison. Si elle est rangée dans une autre pièce, Avantium la déplace ici en lui donnant son rôle.</p>
+      <div class="search-box"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" data-do="eq-search" placeholder="Ex. volet, cover.volet_bureau…" value="${esc(this._search)}" autocomplete="off"></div>
+      <div class="search-results">${this._searchResults()}</div>
+      ${pending ? `<div class="add-foot"><span class="muted small">${pending} suggestion${pending > 1 ? "s" : ""} à confirmer dans cette pièce.</span><button class="btn ghost small-btn" data-do="room-assistant"><ha-icon icon="mdi:auto-fix"></ha-icon>Les passer en revue</button></div>` : ""}
+    </div>`;
+  }
+
+  /** Effective room of an entity: its own, else its device's. */
+  _areaOf(entityId) {
+    const ent = this._hass.entities?.[entityId];
+    if (!ent) return null;
+    return ent.area_id || (ent.device_id && this._hass.devices?.[ent.device_id]?.area_id) || null;
+  }
+
+  _guessRole(entityId) {
+    const known = this._data.rooms.flatMap((x) => x.equipment).find((e) => e.entity_id === entityId);
+    if (known?.role) return known.role;
+    const domain = entityId.split(".")[0];
+    const st = this._hass.states[entityId];
+    if (domain === "cover") return "cover";
+    if (domain === "binary_sensor") return "presence";
+    if (domain === "sensor" && st?.attributes.device_class === "illuminance") return "illuminance";
+    if (domain === "event" || domain === "sensor") return "command";
+    return "ambient";
+  }
+
+  _searchResults() {
+    const q = this._search.trim().toLowerCase();
+    if (q.length < 2) return "";
+    const area = this._view.area;
+    const domains = new Set(["light", "switch", "binary_sensor", "sensor", "cover", "event"]);
+    const hits = Object.keys(this._hass.states)
+      .filter((id) => domains.has(id.split(".")[0]))
+      .map((id) => ({ id, name: this._hass.states[id].attributes.friendly_name || id }))
+      .filter((e) => e.id.toLowerCase().includes(q) || e.name.toLowerCase().includes(q))
+      .slice(0, 12);
+    if (!hits.length) return `<p class="muted small">Aucune entité ne correspond.</p>`;
+    const room = this._room(area);
+    return hits.map((e) => {
+      const where = this._areaOf(e.id);
+      const whereName = where ? this._hass.areas?.[where]?.name || where : null;
+      const eq = room?.equipment.find((x) => x.entity_id === e.id);
+      const confirmed = eq && eq.source === "etiquette" && !eq.excluded;
+      const role = this._searchRoles[e.id] || this._guessRole(e.id);
+      const opts = this._data.roles.map((x) => `<option value="${x.key}" ${x.key === role ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+      const placeChip = where === area ? this._chip(["Dans cette pièce", "ok"]) : whereName ? this._chip([`Dans ${whereName}`, "warn"]) : this._chip(["Sans pièce", "warn"]);
+      return `<div class="hit">
+        <div class="eq-name"><div><div>${esc(e.name)}</div><div class="eid">${esc(e.id)}</div></div></div>
+        ${placeChip}
+        ${confirmed ? this._chip([this._roleName(eq.role), "label"]) : `<select class="sel" data-do="search-role" data-entity="${esc(e.id)}" aria-label="Rôle">${opts}</select>
+        <button class="btn primary small-btn" data-do="assign-entity" data-entity="${esc(e.id)}">${where === area ? "Ajouter" : "Déplacer ici et ajouter"}</button>`}
+      </div>`;
+    }).join("");
   }
 
   _infoBtn(entityId) {
@@ -1175,8 +1275,11 @@ class AvantiumTabRooms extends HTMLElement {
   _renderAssistant() {
     const step = this._view.step ?? 0;
     const body = [this._stepLabels, this._stepRooms, this._stepEquipment, this._stepSummary][step].call(this);
+    if (this._view.area) {
+      return `<a class="back" data-do="back-room">‹ Retour à la pièce</a>${body}`;
+    }
     return `
-      <a class="back" data-do="back">‹ Quitter l'assistant</a>
+      <a class="back" data-do="${this._view.area ? "back-room" : "back"}">‹ ${this._view.area ? "Retour à la pièce" : "Quitter l'assistant"}</a>
       <div class="card">
         <h2>Assistant de configuration</h2>
         <p class="subtitle">Quatre étapes pour dire à AVANTIUM quelles pièces gérer et avec quels équipements. Tout reste modifiable ensuite.</p>
@@ -1221,11 +1324,13 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   _stepEquipment() {
-    const managed = this._data.rooms.filter((r) => r.managed);
+    const only = this._view.area;
+    const managed = this._data.rooms.filter((r) => (only ? r.area_id === only : r.managed));
     const sections = managed.map((r) => {
       const pending = this._pending(r);
       const done = r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).length;
-      return `<div class="wiz-room"><div class="kind-head"><h3>${esc(r.name)}</h3><span class="muted small">${done} déjà confirmé${done > 1 ? "s" : ""}${pending.length ? ` · ${pending.length} proposé${pending.length > 1 ? "s" : ""}` : ""}</span></div>
+      return `<div class="wiz-room"><div class="kind-head"><h3>${esc(r.name)}</h3><span class="muted small">${done} déjà confirmé${done > 1 ? "s" : ""}${pending.length ? ` · ${pending.length} proposé${pending.length > 1 ? "s" : ""}` : ""}</span>
+          ${pending.length > 1 ? `<span class="spacer"></span><button class="btn ghost small-btn" data-do="check-all" data-area="${esc(r.area_id)}">Tout cocher</button><button class="btn ghost small-btn" data-do="uncheck-all" data-area="${esc(r.area_id)}">Tout décocher</button>` : ""}</div>
         ${pending.length ? pending.map((eq) => {
           const c = this._choice(eq.entity_id);
           const [conf, tone] = CONFIDENCE[eq.confidence];
@@ -1239,10 +1344,10 @@ class AvantiumTabRooms extends HTMLElement {
       </div>`;
     });
     return `<div class="card">
-      <h2>3. Les équipements</h2>
-      <p class="subtitle">Pour chaque pièce, AVANTIUM propose un rôle. Les propositions « À préciser » sont décochées : cochez-les si l'équipement doit servir. Ce qui reste décoché n'est pas modifié.</p>
+      <h2>${only ? `Équipements proposés · ${esc(managed[0]?.name || "")}` : "3. Les équipements"}</h2>
+      <p class="subtitle">${only ? "Cochez seulement ceux qu'Avantium doit utiliser. « Tout décocher » permet de repartir de zéro pour n'en confirmer qu'un. " : ""}Pour chaque pièce, AVANTIUM propose un rôle. Les propositions « À préciser » sont décochées : cochez-les si l'équipement doit servir. Ce qui reste décoché n'est pas modifié.</p>
       ${sections.join("") || `<p class="empty">Aucune pièce cochée à l'étape précédente.</p>`}
-      ${this._nav(1, null, "Appliquer les étiquettes", "confirm-equipment")}
+      ${only ? `<div class="wizard-nav"><button class="btn ghost" data-do="back-room">Retour à la pièce</button><button class="btn primary" data-do="confirm-equipment">Appliquer les étiquettes</button></div>` : this._nav(1, null, "Appliquer les étiquettes", "confirm-equipment")}
     </div>`;
   }
 
@@ -1267,6 +1372,15 @@ class AvantiumTabRooms extends HTMLElement {
 
 const STYLES = `
   :host { display: block; }
+  .search-box { display: flex; align-items: center; gap: 8px; background: var(--av-surface-2, rgba(127,127,127,.12)); border-radius: 12px; padding: 0 12px; margin: 8px 0; }
+  .search-box input { flex: 1; border: 0; background: transparent; color: inherit; font: inherit; height: 40px; outline: none; }
+  .search-box ha-icon { --mdc-icon-size: 20px; opacity: .6; }
+  .hit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid rgba(127,127,127,.12); }
+  .hit .eq-name { flex: 1 1 200px; min-width: 0; }
+  .hit .sel { width: auto; flex: 0 0 170px; }
+  .add-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .wiz-room .kind-head .spacer { flex: 1; }
+  .wiz-room .kind-head .small-btn { margin-left: 6px; }
   .busy { opacity: .7; pointer-events: none; transition: opacity .2s; }
   .small { font-size: 12px; }
   .btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 500; background: var(--secondary-background-color); color: var(--primary-text-color); white-space: nowrap; transition: filter .15s, background .15s; }
