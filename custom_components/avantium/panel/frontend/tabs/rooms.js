@@ -39,6 +39,21 @@ const REFRESH_MS = 15_000;
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// Actions a gesture of a physical control can run (same ids as core/commands.py).
+const CMD_ACTIONS = [
+  ["none", "Rien"], ["toggle", "Allumer / éteindre"], ["on", "Allumer"], ["off", "Éteindre"],
+  ["brighter", "Plus fort (+10 %)"], ["dimmer", "Moins fort (−10 %)"], ["ambiance_next", "Ambiance suivante"],
+  ["naturel", "Ambiance Naturel"], ["sleep", "Sommeil (marche / arrêt)"], ["auto", "Auto / Manuel"],
+  ["covers_toggle", "Volets : ouvrir / fermer"], ["covers_open", "Volets : ouvrir"], ["covers_close", "Volets : fermer"],
+];
+const GESTURE_NAMES = {
+  press: "Appui", initial_press: "Appui", single: "Appui", single_press: "Appui", short_press: "Appui court", click: "Clic",
+  double: "Double appui", double_press: "Double appui", multi_press_2: "Double appui", triple_press: "Triple appui", multi_press_3: "Triple appui",
+  long: "Appui long", long_press: "Appui long", hold: "Maintien", short_release: "Relâché (court)", long_release: "Relâché (long)", release: "Relâché",
+  rotate_left: "Rotation à gauche", rotate_right: "Rotation à droite",
+};
+const gestureName = (t) => GESTURE_NAMES[t] || t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
 const KIND_ORDER = ["light", "presence", "illuminance", "cover", "security", "command"];
 const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", command: "mdi:knob", security: "mdi:shield-lock-outline" };
 const KIND_HELP = {
@@ -376,6 +391,9 @@ class AvantiumTabRooms extends HTMLElement {
         this._act({ action: "apply_labels", assignments: [{ entity_id: entity, role: chosen }] }, "Équipement ajouté");
         break;
       }
+      case "cmd-actions":
+        this._openCmd(el.dataset.entity);
+        break;
       case "exclude":
         this._act({ action: "apply_labels", assignments: [{ entity_id: entity, role: "excluded" }] }, "Équipement exclu");
         break;
@@ -561,6 +579,7 @@ class AvantiumTabRooms extends HTMLElement {
 
   _render() {
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
+    if (this._cmd && this.shadowRoot.querySelector("dialog.cmd-pop[open]")) { this._fillCmd(); return; }
     // A room popup is open on the plan: moving the card would close it. Refresh later.
     const openPlan = this.shadowRoot.querySelector("avantium-plan-card");
     if (openPlan?.shadowRoot?.querySelector("dialog[open]")) {
@@ -1247,6 +1266,82 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   /** Popup with the card YAML, selected and ready to copy by hand. */
+  // ----- physical controls: one action per gesture, with a learning mode
+  _openCmd(entityId) {
+    const root = this.shadowRoot;
+    root.querySelector("dialog.cmd-pop")?.remove();
+    const dlg = document.createElement("dialog");
+    dlg.className = "cmd-pop";
+    this._cmd = { entity_id: entityId, area: this._view.area, opened: Date.now() };
+    dlg.addEventListener("click", (ev) => {
+      if (ev.target === dlg) return dlg.close();
+      const b = ev.target.closest("[data-cmd]");
+      if (!b) return;
+      if (b.dataset.cmd === "close") dlg.close();
+      if (b.dataset.cmd === "defaults") this._saveCmd({});
+    });
+    dlg.addEventListener("change", (ev) => {
+      const sel = ev.target.closest("select[data-gesture]");
+      if (!sel) return;
+      const mapping = { ...(this._cmdData()?.mapping || {}), [sel.dataset.gesture]: sel.value };
+      this._saveCmd(mapping);
+    });
+    dlg.addEventListener("close", () => {
+      clearInterval(this._cmdTimer);
+      this._cmd = null;
+      dlg.remove();
+      this._render();
+    });
+    root.appendChild(dlg);
+    this._fillCmd();
+    dlg.showModal();
+    // Learning mode: follow the gestures received while the popup is open.
+    this._cmdTimer = setInterval(() => this._load(true), 1000);
+  }
+
+  _cmdData() {
+    const r = this._data?.rooms.find((x) => x.area_id === this._cmd?.area);
+    return r?.engine?.controls?.[this._cmd?.entity_id] || null;
+  }
+
+  async _saveCmd(mapping) {
+    try {
+      this._data = await this._hass.callWS({ type: "avantium/module/update", module: MODULE, changes: { action: "set_command", area_id: this._cmd.area, entity_id: this._cmd.entity_id, mapping } });
+      this._store?.set(this._data);
+      this._cmdNote = "Enregistré";
+    } catch (err) {
+      this._cmdNote = err.message || String(err);
+    }
+    this._fillCmd();
+  }
+
+  _fillCmd() {
+    const dlg = this.shadowRoot.querySelector("dialog.cmd-pop");
+    if (!dlg || !this._cmd) return;
+    const ctl = this._cmdData();
+    const st = this._hass.states[this._cmd.entity_id];
+    const name = st?.attributes.friendly_name || this._cmd.entity_id;
+    const last = ctl?.last;
+    const fresh = last && Date.parse(last.at) > this._cmd.opened - 1000 && Date.now() - Date.parse(last.at) < 8000;
+    const mapping = ctl?.mapping || {};
+    const gestures = Object.keys(mapping);
+    const focus = dlg.querySelector("select:focus")?.dataset.gesture;
+    dlg.innerHTML = `
+      <div class="cmd-head"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>
+        <div><div class="cmd-title">${esc(name)}</div><div class="hint">Choisissez ce que fait chaque geste dans la pièce.</div></div></div>
+      <div class="learn ${fresh ? "hit" : ""}"><ha-icon icon="${fresh ? "mdi:check-circle" : "mdi:radar"}"></ha-icon>
+        <span>${fresh ? `Reçu : <b>${esc(gestureName(last.type))}</b>` : "Appuyez sur la commande : le geste reçu s'allume ci-dessous."}</span></div>
+      ${gestures.length ? `<div class="gestures">${gestures.map((g) => `
+        <div class="gesture ${fresh && last.type === g ? "hit" : ""}">
+          <div><b>${esc(gestureName(g))}</b><span class="eid">${esc(g)}</span></div>
+          <select data-gesture="${esc(g)}">${CMD_ACTIONS.map(([id, label]) => `<option value="${id}" ${mapping[g] === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+        </div>`).join("")}</div>`
+        : `<div class="empty">Cette commande n'annonce aucun geste. Appuyez dessus une fois : il apparaîtra ici.</div>`}
+      <div class="yaml-actions"><span class="hint cmd-note">${esc(this._cmdNote || "")}</span><button class="small-btn" data-cmd="defaults"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button><button class="small-btn" data-cmd="close">Fermer</button></div>`;
+    if (focus) dlg.querySelector(`select[data-gesture="${CSS.escape(focus)}"]`)?.focus();
+    this._cmdNote = "";
+  }
+
   _showYaml(yaml, copied) {
     const root = this.shadowRoot;
     root.querySelector("dialog.yaml-pop")?.remove();
@@ -1388,7 +1483,9 @@ class AvantiumTabRooms extends HTMLElement {
       return `<div class="eq excluded">${id}<div class="muted small">Exclu : jamais piloté par AVANTIUM</div><div></div><div class="eq-actions">${this._infoBtn(eq.entity_id)}<button class="btn ghost" data-do="restore" data-entity="${esc(eq.entity_id)}">Réintégrer</button></div></div>`;
     }
     if (eq.source === "etiquette") {
-      return `<div class="eq">${id}${this._roleSelect(eq, "role", eq.role, false)}<div class="caps">${this._caps(eq)}</div><div class="eq-actions">${this._chip(["Étiquette", "label"], `title="Rôle donné par l'étiquette AVANTIUM"`)}${this._infoBtn(eq.entity_id)}<button class="icon-btn" title="Exclure" data-do="exclude" data-entity="${esc(eq.entity_id)}"><ha-icon icon="mdi:cancel"></ha-icon></button></div></div>`;
+      const cmd = eq.kind === "command" && eq.entity_id.startsWith("event.") && this._view.area
+        ? `<button class="btn ghost cmd-btn" data-do="cmd-actions" data-entity="${esc(eq.entity_id)}" title="Choisir ce que fait chaque geste"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Actions</button>` : "";
+      return `<div class="eq">${id}${this._roleSelect(eq, "role", eq.role, false)}<div class="caps">${this._caps(eq)}</div><div class="eq-actions">${cmd}${this._chip(["Étiquette", "label"], `title="Rôle donné par l'étiquette AVANTIUM"`)}${this._infoBtn(eq.entity_id)}<button class="icon-btn" title="Exclure" data-do="exclude" data-entity="${esc(eq.entity_id)}"><ha-icon icon="mdi:cancel"></ha-icon></button></div></div>`;
     }
     const [conf, tone] = CONFIDENCE[eq.confidence];
     return `<div class="eq proposed">${id}
@@ -1598,7 +1695,22 @@ const STYLES = `
   .order-btn:hover:not([disabled]) { background: rgba(255,255,255,.08); color: var(--primary-text-color); }
   .order-btn[disabled] { opacity: .25; cursor: default; }
   dialog.yaml-pop { border: none; border-radius: 20px; padding: 18px; width: min(520px, 92vw); background: var(--card-background-color, #1c1f26); color: var(--primary-text-color); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  dialog.yaml-pop::backdrop { background: rgba(0,0,0,.55); }
+  dialog.yaml-pop::backdrop, dialog.cmd-pop::backdrop { background: rgba(0,0,0,.55); }
+  dialog.cmd-pop { border: none; border-radius: 20px; padding: 18px; width: min(560px, 94vw); background: var(--card-background-color, #1c1f26); color: var(--primary-text-color); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .cmd-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+  .cmd-head ha-icon { color: var(--primary-color); }
+  .cmd-title { font-size: 16px; font-weight: 500; margin-bottom: 2px; }
+  .learn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; font-size: 13px; background: var(--secondary-background-color); color: var(--secondary-text-color); margin-bottom: 12px; transition: background .3s; }
+  .learn.hit { background: color-mix(in srgb, #66bb6a 20%, var(--secondary-background-color)); color: var(--primary-text-color); }
+  .learn.hit ha-icon { color: #66bb6a; }
+  .gestures { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
+  .gesture { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--secondary-background-color); transition: background .3s, box-shadow .3s; }
+  .gesture > div { display: flex; flex-direction: column; min-width: 0; }
+  .gesture .eid { font-size: 11px; color: var(--secondary-text-color); }
+  .gesture.hit { background: color-mix(in srgb, #66bb6a 22%, var(--secondary-background-color)); box-shadow: 0 0 0 2px #66bb6a inset; }
+  .gesture select { font: inherit; font-size: 13px; color: var(--primary-text-color); background: var(--card-background-color); border: none; border-radius: 10px; padding: 8px 10px; min-width: 200px; }
+  .cmd-note { margin-right: auto; align-self: center; }
+  .cmd-btn ha-icon { --mdc-icon-size: 16px; }
   .yaml-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
   .yaml-head ha-icon { color: var(--primary-color); }
   .yaml-title { font-size: 16px; font-weight: 500; margin-bottom: 2px; }

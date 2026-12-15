@@ -351,3 +351,14 @@ des fichiers JS.
 ## Réglages par défaut de la maison
 
 Les préférences des pièces sont rangées en blocs (`PREF_GROUPS` dans `core/room_light.py` : variateur, sommeil, réveil, présence, volets). La maison a ses valeurs par défaut (`house` dans le stockage du module Pièces, réglées dans l'onglet Général, un sous-onglet par famille : Lumière naturelle (réglages de la courbe en accordéon fermé), Variateur, Sommeil et réveil, Présence, Volets ; dernier sous-onglet mémorisé ; `<avantium-house-prefs section=…>` n'affiche que ses blocs ; par les actions `set_house_prefs` / `reset_house_prefs`). Chaque pièce suit la maison bloc par bloc, sauf les blocs « sur mesure » (`custom`, action `set_custom`). Changer un réglage d'un bloc dans une pièce le passe sur mesure, en partant des valeurs de la maison. La puissance mémorisée, la répartition des lampes, le blanc, le planning et l'ordre des ambiances restent propres à chaque pièce. À la première lecture, les blocs déjà modifiés d'une pièce deviennent sur mesure, pour ne rien perdre.
+
+## Commandes physiques (v0.25.0)
+
+- Une commande = une entité `event` (ESPHome, Matter, Zigbee…) étiquetée « AVANTIUM · Commande » dans la pièce.
+- `core/commands.py` : catalogue d'actions et mapping par défaut (appui = allumer/éteindre, double = ambiance suivante, long = sommeil, rotation = plus/moins fort, relâchés = rien).
+- `modules/rooms/commands.py` (`engine.controls`) : écoute les entités, applique l'action, garde le dernier geste reçu (mode apprentissage) et l'écrit au journal.
+- Mapping par commande enregistré par le module des pièces (action `set_command`), modifiable dans la popup « Actions » de la Configuration.
+
+## Pourcentage des volets sur le plan
+
+Le pourcentage est posé à distance fixe du bord du mur (texte compris). Par fenêtre, l'éditeur propose « Pourcentage de l'autre côté » (`label_flip`) et « Distance du pourcentage » (`label_gap`).

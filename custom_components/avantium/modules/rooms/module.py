@@ -45,6 +45,7 @@ from ...core.discovery import (
     room_checks,
 )
 from ...core import schedule
+from ...core.commands import validate_mapping
 from ...core.room_light import (
     GROUP_OF,
     PREF_DEFAULTS,
@@ -144,6 +145,10 @@ class RoomsModule(AvantiumModule):
         self._recent = {k: list(v)[:RECENT_MAX] for k, v in (stored.get("recent") or {}).items()}
         self._schedules = {k: schedule.validate(v) for k, v in (stored.get("schedules") or {}).items()}
         self._order = {k: [str(i) for i in v] for k, v in (stored.get("order") or {}).items() if v}
+        self._commands: dict[str, dict[str, dict[str, str]]] = {
+            area: {eid: dict(m) for eid, m in per.items() if isinstance(m, dict)}
+            for area, per in (stored.get("commands") or {}).items() if isinstance(per, dict)
+        }
         self._engine_state = dict(stored.get("state", {}))
         for event_type in _REGISTRY_EVENTS:
             self._unsubs.append(self.hass.bus.async_listen(event_type, self._async_registry_changed))
@@ -200,7 +205,12 @@ class RoomsModule(AvantiumModule):
 
     def _sync_bedroom_entities(self, area_id: str, room: Room) -> None:
         """Sommeil/Réveil (bedrooms) and Auto volets (rooms with shutters) follow the room."""
-        from .entities import CoversAutoSwitch, SleepSwitch, WakeupSwitch, optional_switches  # local import: avoids a cycle
+        from .entities import (  # local import: avoids a cycle
+            CoversAutoSwitch,
+            SleepSwitch,
+            WakeupSwitch,
+            optional_switches,
+        )
 
         current = self._room_entities.setdefault(area_id, [])
         engine = self.engines[area_id]
@@ -582,6 +592,18 @@ class RoomsModule(AvantiumModule):
             self._save()
             if engine := self.engines.get(room.area.id):
                 engine.evaluate()
+        elif action == "set_command":
+            room = self._room(changes["area_id"])
+            entity_id = str(changes.get("entity_id"))
+            if not any(eq.entity.entity_id == entity_id for eq in active_equipment(room, Kind.COMMAND)):
+                raise ValueError("Cette commande n'appartient pas à la pièce")
+            mapping = validate_mapping(changes.get("mapping"))
+            per = self._commands.setdefault(room.area.id, {})
+            if mapping:
+                per[entity_id] = mapping
+            else:
+                per.pop(entity_id, None)
+            self._save()
         elif action == "invalidate_room":
             self._forget(changes["area_id"])
         else:
@@ -670,9 +692,13 @@ class RoomsModule(AvantiumModule):
             "validated": self._validated, "prefs": self._prefs,
             "presence": self._presence, "state": self._engine_state,
             "schedules": self._schedules, "recent": self._recent,
-            "order": self._order,
+            "order": self._order, "commands": self._commands,
             "house": self._house, "custom": self._custom,
         })
+
+    def command_mapping(self, area_id: str, entity_id: str) -> dict[str, str]:
+        """Gestures chosen by hand for a control (the others use their default)."""
+        return dict(self._commands.get(area_id, {}).get(entity_id, {}))
 
     def note_ambiance(self, area_id: str, ambiance: str) -> None:
         """Remember an ambiance chosen in the room (for the dashboard's recent tiles)."""

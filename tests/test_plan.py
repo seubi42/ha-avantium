@@ -78,3 +78,15 @@ def test_plan_lights():
 
     with pytest.raises(ValueError):
         validate_plan({"lights": [{"x": 1, "y": 1, "entity": "cover.volet"}]})
+
+
+def test_window_label_settings():
+    from custom_components.avantium.core.plan import validate_plan
+
+    floor = {"id": "f", "name": "RDC", "width": 1000, "height": 800, "grid": 20, "walls": [], "rooms": [], "lights": [],
+             "openings": [{"id": "w", "type": "window", "x": 10, "y": 10, "length": 100, "angle": 0, "entity": "cover.a",
+                           "label_flip": True, "label_gap": 500}, {"id": "w2", "type": "window", "x": 10, "y": 10, "length": 100, "angle": 0, "label_gap": 0}]}
+    plan = validate_plan({"floors": [floor]})
+    w, w2 = plan["floors"][0]["openings"]
+    assert w["label_flip"] is True and w["label_gap"] == 100
+    assert "label_gap" not in w2 and "label_flip" not in w2

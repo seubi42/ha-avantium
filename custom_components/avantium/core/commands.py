@@ -1,0 +1,80 @@
+"""Physical controls: what each gesture of a button or a rotary does.
+
+A control is an HA ``event`` entity (ESPHome, Zigbee2MQTT, Matter, IKEA…): each
+press fires a state change whose ``event_type`` names the gesture. Avantium
+maps every gesture to one room action. Nothing here talks to Home Assistant.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+# id, label, icon: the actions a gesture can trigger, in the order shown.
+ACTIONS: tuple[tuple[str, str, str], ...] = (
+    ("none", "Rien", "mdi:minus"),
+    ("toggle", "Allumer / éteindre", "mdi:lightbulb-on-outline"),
+    ("on", "Allumer", "mdi:lightbulb-on"),
+    ("off", "Éteindre", "mdi:lightbulb-off-outline"),
+    ("brighter", "Plus fort (+10 %)", "mdi:brightness-7"),
+    ("dimmer", "Moins fort (−10 %)", "mdi:brightness-5"),
+    ("ambiance_next", "Ambiance suivante", "mdi:palette-outline"),
+    ("naturel", "Ambiance Naturel", "mdi:white-balance-sunny"),
+    ("sleep", "Sommeil (marche / arrêt)", "mdi:weather-night"),
+    ("auto", "Auto / Manuel", "mdi:autorenew"),
+    ("covers_toggle", "Volets : ouvrir / fermer", "mdi:window-shutter"),
+    ("covers_open", "Volets : ouvrir", "mdi:window-shutter-open"),
+    ("covers_close", "Volets : fermer", "mdi:window-shutter"),
+)
+ACTION_IDS = frozenset(a[0] for a in ACTIONS)
+STEP = 10  # % per brighter / dimmer gesture
+
+# Usual gesture names, accent-free lower case, by family. The first match wins.
+_DEFAULTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("ambiance_next", ("double", "multi_press_2", "press_2", "2_click", "click_2")),
+    ("sleep", ("long", "hold")),
+    ("brighter", ("rotate_right", "clockwise", "turn_right", "up", "plus", "increase", "brightness_move_up", "brightness_step_up")),
+    ("dimmer", ("rotate_left", "counter", "anticlockwise", "turn_left", "down", "minus", "decrease", "brightness_move_down", "brightness_step_down")),
+    ("none", ("release", "stop", "triple", "multi_press_3")),
+    ("toggle", ("press", "single", "click", "short", "toggle", "on", "off", "initial")),
+)
+# Event types that come right after another gesture and must not act twice.
+_FOLLOW_UPS = ("short_release", "long_release", "release", "stop", "up_release")
+
+
+def default_action(event_type: str) -> str:
+    """Best guess for a gesture, from its name."""
+    name = event_type.lower().replace("-", "_").replace(" ", "_")
+    if any(name == f or name.endswith(f"_{f}") for f in _FOLLOW_UPS) or name.endswith("_release"):
+        return "none"
+    for action, keys in _DEFAULTS:
+        if any(k in name for k in keys):
+            return action
+    return "none"
+
+
+def effective_mapping(event_types: list[str], stored: dict[str, str] | None) -> dict[str, str]:
+    """The action of each gesture: the stored choice, else the default guess."""
+    stored = stored or {}
+    return {t: stored.get(t, default_action(t)) for t in event_types}
+
+
+def validate_mapping(mapping: Any) -> dict[str, str]:
+    if not isinstance(mapping, dict):
+        raise ValueError("mapping : objet geste → action attendu")
+    clean: dict[str, str] = {}
+    for gesture, action in list(mapping.items())[:64]:
+        if not isinstance(gesture, str) or not gesture or len(gesture) > 64:
+            raise ValueError("Geste invalide")
+        if action not in ACTION_IDS:
+            raise ValueError(f"Action inconnue : {action}")
+        clean[gesture] = action
+    return clean
+
+
+def next_ambiance(current: str, ambiances: list[str]) -> str:
+    """The ambiance after ``current`` in the list, looping."""
+    if not ambiances:
+        return current
+    if current not in ambiances:
+        return ambiances[0]
+    return ambiances[(ambiances.index(current) + 1) % len(ambiances)]

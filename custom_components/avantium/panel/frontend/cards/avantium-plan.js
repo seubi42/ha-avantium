@@ -166,8 +166,14 @@ export const planSvg = (plan, ctx = {}) => {
       const xs = plan.walls.flatMap((w) => [w.x1, w.x2]), ys = plan.walls.flatMap((w) => [w.y1, w.y2]);
       const mxc = (Math.min(...xs) + Math.max(...xs)) / 2, myc = (Math.min(...ys) + Math.max(...ys)) / 2;
       if ((mxc - o.x) * nx + (myc - o.y) * ny < 0) { nx = -nx; ny = -ny; }
+      if (o.label_flip) { nx = -nx; ny = -ny; }
       const fs = Math.max(11, plan.width / 80);
-      const label = partial && !editing ? `<text x="${o.x + nx * fs * 1.9}" y="${o.y + ny * fs * 1.9 + fs * 0.35}" font-size="${fs}" text-anchor="middle" fill="${COLORS.open}" font-weight="600" pointer-events="none">${Math.round(open)} %</text>` : "";
+      const txt = `${Math.round(open)} %`;
+      // Distance from the wall to the text's edge, not its centre: the text is
+      // wider than tall, so a fixed offset looked far on horizontal windows.
+      const halfW = txt.length * fs * 0.3, halfH = fs * 0.42;
+      const dist = WALL / 2 + 3 + Math.abs(nx) * halfW + Math.abs(ny) * halfH + (Number(o.label_gap) || 0);
+      const label = partial && (!editing || sel) ? `<text x="${o.x + nx * dist}" y="${o.y + ny * dist}" dominant-baseline="central" font-size="${fs}" text-anchor="middle" fill="${COLORS.open}" font-weight="600" pointer-events="none">${txt}</text>` : "";
       return `<g class="opening">${cut}
         ${end < 1 ? `<line x1="${mx}" y1="${my}" x2="${x2}" y2="${y2}" stroke="${COLORS.closed}" stroke-width="${WALL + 1}"/>${slats.join("")}` : ""}
         ${open ? `<line x1="${x1}" y1="${y1}" x2="${mx}" y2="${my}" stroke="${COLORS.open}" stroke-width="${WALL + 2}" stroke-linecap="butt"/>` : ""}

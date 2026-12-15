@@ -236,6 +236,8 @@ class AvantiumTabPlan extends HTMLElement {
           <label>${o.type === "window" ? "Volet (témoin ouvert / fermé / %)" : "Capteur d'ouverture"}<select data-prop="entity"><option value="">— Aucun —</option>${list.map((id) => `<option value="${esc(id)}" ${id === o.entity ? "selected" : ""}>${esc(states[id].attributes.friendly_name || id)}</option>`).join("")}${o.entity && !states[o.entity] ? `<option value="${esc(o.entity)}" selected>${esc(o.entity)} (introuvable)</option>` : ""}</select></label>
           <div class="row2"><label>Largeur<input type="number" data-prop="length" value="${o.length}" min="5" step="5"></label><label>Angle<input type="number" data-prop="angle" value="${o.angle}" step="90"></label></div>
           ${o.type === "door" ? `<label class="check"><input type="checkbox" data-prop="flip" ${o.flip ? "checked" : ""}>Ouvre de l'autre côté</label>` : ""}
+          ${o.type === "window" && o.entity?.startsWith("cover.") ? `<label class="check"><input type="checkbox" data-prop="label_flip" ${o.label_flip ? "checked" : ""}>Pourcentage de l'autre côté</label>
+          <label>Distance du pourcentage<input type="number" data-prop="label_gap" value="${o.label_gap || 0}" min="-40" max="100" step="2"></label>` : ""}
           <button class="pill-btn danger" data-do="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer</button>`;
       }
     } else if (s?.kind === "light") {
@@ -626,10 +628,10 @@ class AvantiumTabPlan extends HTMLElement {
     if (!item) return;
     this._commit(() => {
       let v = el.type === "checkbox" ? el.checked : el.value;
-      if (["length", "angle"].includes(prop)) v = Number(v) || 0;
-      if (v === "" || v === false) delete item[prop];
+      if (["length", "angle", "label_gap"].includes(prop)) v = Number(v) || 0;
+      if (v === "" || v === false || (prop === "label_gap" && v === 0)) delete item[prop];
       else item[prop] = v;
-      if (prop === "type") { delete item.entity; delete item.flip; }
+      if (prop === "type") { delete item.entity; delete item.flip; delete item.label_flip; delete item.label_gap; }
     });
   }
 }

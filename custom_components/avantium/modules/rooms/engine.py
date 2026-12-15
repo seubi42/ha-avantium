@@ -42,6 +42,7 @@ from ...core.room_light import Profile
 from ...core.themes import Lamp, family, model_rule, plan
 from ...core.transitions import LampPoint, bedtime_frame, wakeup_frame, wakeup_progress, wakeup_window
 
+from .commands import RoomCommands
 from .covers import RoomCovers
 
 if TYPE_CHECKING:
@@ -118,6 +119,7 @@ class RoomEngine:
         self._last_sig: dict[str, Any] | None = None
         self._last_source = "auto"
         self.covers = RoomCovers(self)
+        self.controls = RoomCommands(self)
         self.commands_coalesced = 0
         self._last_sent: dict[str, float] = {}
         self._queued: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -169,6 +171,7 @@ class RoomEngine:
                 unsub()
         self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = self._unsub_transition = None
         self.covers.async_stop()
+        self.controls.async_stop()
         for unsub in self._flush.values():
             unsub()
         self._flush.clear()
@@ -177,8 +180,9 @@ class RoomEngine:
 
     @callback
     def async_watch(self) -> None:
-        """(Re)subscribe to the presence and lux sensors (and shutters) of the room."""
+        """(Re)subscribe to the presence and lux sensors (shutters, controls) of the room."""
         self.covers.async_watch()
+        self.controls.async_watch()
         room = self.room()
         ids = tuple(sorted(
             eq.entity.entity_id
@@ -1024,6 +1028,7 @@ class RoomEngine:
             "lux": self.lux(),
             "effects": dict(self._effects) if theme else {},
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
+            "controls": self.controls.snapshot() or None,
         }
 
 

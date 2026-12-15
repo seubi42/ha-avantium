@@ -136,6 +136,11 @@ def validate_floor(plan: Any, index: int = 0) -> dict[str, Any]:
             opening["entity"] = entity
         if o.get("flip"):
             opening["flip"] = True
+        if o.get("label_flip"):
+            opening["label_flip"] = True
+        gap = _num(o.get("label_gap", 0), -40, 100, "Distance du pourcentage")
+        if gap:
+            opening["label_gap"] = gap
         openings.append(opening)
 
     lights = []
