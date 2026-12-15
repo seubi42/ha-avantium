@@ -239,7 +239,10 @@ class AvantiumCard extends HTMLElement {
       case "sleep": this._act({ action: "sleep", on: value === "on" }); break;
       case "cover": this._act({ action: "cover", service: value, entity_id: entity || undefined }); break;
       case "resume-covers": this._act({ action: "resume_covers" }); break;
-      case "covers-auto": this._act({ action: "set_prefs", changes: { covers_auto: !r.engine.covers.auto } }); break;
+      case "covers-auto":
+        if (r.engine.covers.auto && r.engine.covers.override_until) this._act({ action: "resume_covers" });
+        else this._act({ action: "set_prefs", changes: { covers_auto: !r.engine.covers.auto } });
+        break;
       case "toggle-profile": this._act({ action: "room_control", profile: r.engine.profile === "sommeil" ? "standard" : "sommeil" }); break;
       case "presence": this._act({ action: "set_presence", present: { on: true, off: false, planning: "planning", capteur: null }[value] }); break;
       case "pop": this._open(value); break;
@@ -610,7 +613,8 @@ class AvantiumCard extends HTMLElement {
   _coversState(r) {
     const c = r.engine.covers;
     if (!c.auto) return ["", "Automatisme désactivé"];
-    if (c.override_until) return ["amber", `En pause jusqu'à ${hhmm(c.override_until)}`];
+    // Manual pause: the chip looks off; a tap resumes the automation.
+    if (c.override_until) return ["", `En pause jusqu'à ${hhmm(c.override_until)}`];
     const next = c.next_event ? `${c.next_event.kind === "open" ? "Ouverture" : "Fermeture"} vers ${hhmm(c.next_event.at)}` : "";
     return ["green", next || "Automatique"];
   }
@@ -643,12 +647,14 @@ class AvantiumCard extends HTMLElement {
       <div class="covers">${rows}</div>`;
   }
 
-  /** "Auto volets" chip (+ "Reprendre" during a manual pause), for the top bar of the room. */
+  /** "Auto volets" chip for the top bar of the room (off during a manual pause; a tap resumes). */
   _coversChips(r) {
     const c = r.engine.covers;
     const [tone] = this._coversState(r);
-    return `<button class="chip ${tone}" data-act="covers-auto" title="${c.auto ? "Désactiver l'automatisme des volets" : "Activer l'automatisme des volets"}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Auto volets</button>
-      ${c.override_until ? `<button class="chip amber" data-act="resume-covers" title="Volets en pause jusqu'à ${hhmm(c.override_until)}"><ha-icon icon="mdi:play"></ha-icon>Reprendre</button>` : ""}`;
+    const title = !c.auto ? "Activer l'automatisme des volets"
+      : c.override_until ? `Volet bougé à la main : automatisme en pause jusqu'à ${hhmm(c.override_until)}. Touchez pour le reprendre maintenant.`
+      : "Désactiver l'automatisme des volets";
+    return `<button class="chip ${tone}" data-act="covers-auto" title="${title}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Auto volets</button>`;
   }
 
   _coversC(r) {
