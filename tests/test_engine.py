@@ -511,12 +511,16 @@ async def test_room_white_range_bounds_every_lamp(hass: HomeAssistant, house, en
     msg = await _ws(client, action="set_prefs", area_id=prime.id, changes={"range_min_k": 3000, "range_max_k": 3000})
     assert msg["success"]
     await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))  # commands to a lamp are paced
+    await hass.async_block_till_done()
     sent = [c.data for c in on if c.data.get("entity_id") == ids["bedside"] and "color_temp_kelvin" in c.data]
     assert sent and sent[-1]["color_temp_kelvin"] == 3000
 
     # Blanc at 6000 K stays inside the room range too.
     on.clear()
     await _ws(client, action="set_prefs", area_id=prime.id, changes={"white_kelvin": 6000, "range_min_k": 2500, "range_max_k": 4000})
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))  # commands to a lamp are paced
     await hass.async_block_till_done()
     sent = [c.data for c in on if c.data.get("entity_id") == ids["bedside"] and "color_temp_kelvin" in c.data]
     assert sent and all(2500 <= d["color_temp_kelvin"] <= 4000 for d in sent)
