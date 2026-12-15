@@ -366,3 +366,10 @@ Le pourcentage est posé à distance fixe du bord du mur (texte compris). Par fe
 ## Allumage automatique (v0.27.0)
 
 Bloc de Préférences « allumage » (Maison ou Sur mesure) : `lux_threshold` (déplacé depuis Présence), `auto_power_order` (priorités parmi `last`, `time`, `lux` : la première source disponible décide, `last` répond toujours), `auto_power_time_curve` (points [minute, %], bouclée à minuit, heure simulée comprise) et `auto_power_lux_curve` (points [lx, %], plate au-delà des extrémités). Calcul pur : `core/room_light.auto_power` / `curve_value`. Le moteur garde la valeur dans `state.auto_level` jusqu'à l'extinction ou un réglage du variateur ; profil Standard seulement. Éditeur : `panel/frontend/components/curve-edit.js` (points à glisser, ajouter, retirer ; point bleu = valeur actuelle).
+
+## Découpage des gros fichiers (v0.27.1)
+
+Sans changement de comportement (111 tests identiques, écrans comparés pixel à pixel avant/après) :
+
+- `modules/rooms/engine.py` garde le cœur (état, allumer/éteindre, ambiances, animations) ; les parties sont des mixins de `RoomEngine` : `engine_presence.py` (présence, lux, règles auto), `engine_sleep.py` (coucher et réveil), `engine_output.py` (commandes aux lampes, cadence, « couleur d'abord »), `engine_report.py` (journal, Diagnostic, snapshot), `engine_const.py` (constantes).
+- `panel/frontend/tabs/rooms.js` garde le cœur de l'onglet (chargement, événements, navigation) ; les vues sont des classes de méthodes recopiées sur son prototype : `rooms-usage.js` (cartes, plan, Pilotage), `rooms-config.js` (équipements, commandes, assistant), `rooms-prefs.js` (Préférences, allumage, volets, planning) ; `rooms-shared.js` (constantes, helpers) et `rooms-styles.js` (CSS).

@@ -59,7 +59,8 @@ from ...core.room_light import (
     zone_setting,
 )
 from ...module import AvantiumModule
-from .engine import BLANC, NATUREL, RoomEngine
+from .engine import RoomEngine
+from .engine_const import BLANC, NATUREL
 
 CURVE_STEP = 5  # dimmer step of the distribution preview, in %
 DEFAULT_REFERENCE_K = 4000

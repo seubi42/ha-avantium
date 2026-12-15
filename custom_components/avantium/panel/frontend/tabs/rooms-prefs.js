@@ -1,0 +1,327 @@
+/** Préférences of a room (and house defaults): blocks, automatic switch-on, shutters, ambiance order, schedule, lamp distribution. Methods mixed into AvantiumTabRooms. */
+const V = new URL(import.meta.url).search;
+const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
+
+export class PrefsMethods {
+  /** One preference, for the house defaults or the room being shown. */
+  _savePref(key, value) {
+    if (this._house) this._act({ action: "set_house_prefs", changes: { [key]: value } }, "Réglage par défaut enregistré");
+    else this._act({ action: "set_prefs", area_id: this._view.area, changes: { [key]: value } }, "Préférence enregistrée");
+  }
+
+  _prefSlider(r, key, label, hint, min, max, step = 1) {
+    const value = r.prefs[key];
+    return `<div class="pref" data-out>
+      <div class="pref-head"><label>${label}</label><output>${formatPref(key, value)}</output></div>
+      <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-do="pref" data-key="${key}">
+      <div class="hint">${hint}</div>
+    </div>`;
+  }
+
+  /** Automatic switch-on: lux threshold, priorities and the two power curves. */
+  _autoPowerCard(r) {
+    const p = r.prefs;
+    const names = { last: ["mdi:history", "Dernière valeur", "Le dernier niveau réglé au variateur. Toujours disponible : ce qui suit est ignoré."],
+      time: ["mdi:clock-outline", "Selon l'heure", "La courbe heure → puissance ci-dessous."],
+      lux: ["mdi:brightness-6", "Selon la luminosité", "La courbe lx → puissance, si la pièce a un capteur de luminosité."] };
+    const order = p.auto_power_order || ["last", "time", "lux"];
+    const lastAt = order.indexOf("last");
+    const minute = this._data?.clock_minute;
+    const lux = r.house ? null : r.engine?.lux;
+    const curve = (key, kind, marker, label) => `<avantium-curve-edit data-key="${key}" kind="${kind}" points='${JSON.stringify(p[key])}'
+      ${marker != null ? `marker="${marker}" marker-label="${label}"` : ""} ${kind === "lux" ? `threshold="${p.lux_threshold}"` : ""}></avantium-curve-edit>`;
+    return `<div class="card wide ${this._inherited(r, "allumage") ? "inherited" : ""}">
+      ${this._blockHead(r, "allumage", "mdi:lightbulb-auto", "Allumage automatique", ["lux_threshold", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"])}
+      <p class="subtitle">Quand une présence allume la pièce (profil Standard). Toucher au variateur reste prioritaire jusqu'à l'extinction.</p>
+      ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "Au-dessus, il fait assez clair : la présence n'allume pas.", 0, 1000, 5)}
+      <h3 class="pref-title">Puissance : par ordre de priorité</h3>
+      <div class="hint">La première source disponible décide.</div>
+      <div class="order-list prio">${order.map((k, i) => `
+        <div class="order-row ${lastAt >= 0 && i > lastAt ? "unused" : ""}">
+          <span class="prio-n">${i + 1}</span>
+          <span class="order-icon" style="--c:#ffb74d"><ha-icon icon="${names[k][0]}"></ha-icon></span>
+          <span class="order-name">${names[k][1]}<small>${lastAt >= 0 && i > lastAt ? "Jamais utilisé : « Dernière valeur » passe avant." : names[k][2]}</small></span>
+          <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </div>`).join("")}</div>
+      <h3 class="pref-title">Selon l'heure</h3>
+      ${curve("auto_power_time_curve", "time", minute, "Maintenant")}
+      <h3 class="pref-title">Selon la luminosité</h3>
+      ${curve("auto_power_lux_curve", "lux", lux != null ? Math.round(lux) : null, `${lux != null ? Math.round(lux) : ""} lx`)}
+      <div class="hint">Glissez un point pour le déplacer, cliquez sur la courbe pour en ajouter un, double-cliquez sur un point pour le retirer. Le point bleu montre la valeur actuelle${r.house ? " (heure)" : ""}.</div>
+    </div>`;
+  }
+
+  _prefToggle(r, key, label, hint) {
+    return `<label class="toggle pref-toggle"><input type="checkbox" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}><span>${label}<small>${hint}</small></span></label>`;
+  }
+
+  /** A block that follows the house defaults (not "sur mesure") in this room. */
+  _inherited(r, group) {
+    return !r.house && !(r.custom_groups || []).includes(group);
+  }
+
+  _houseNote() {
+    return `<div class="notice"><ha-icon icon="mdi:home-outline"></ha-icon><span>Les blocs marqués « Maison » suivent les réglages par défaut (onglet Général). Activez <b>Sur mesure</b> pour régler un bloc pour cette pièce seulement ; changer un réglage le fait aussi.</span></div>`;
+  }
+
+  /** Header of a preferences block: house defaults (reset) or room (Maison / Sur mesure). */
+  _blockHead(r, group, icon, title, keys) {
+    if (r.house) return `<div class="kind-head" data-block="${group}"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>${this._resetBtn(r, keys)}</div>`;
+    const custom = !this._inherited(r, group);
+    return `<div class="kind-head"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>
+      <label class="toggle small-toggle custom-toggle" title="${custom ? "Réglé pour cette pièce. Décocher pour revenir aux réglages de la maison." : "Suit les réglages de la maison. Cocher pour régler cette pièce à part."}"><input type="checkbox" data-do="custom" data-group="${group}" ${custom ? "checked" : ""}><span>${custom ? "Sur mesure" : "Maison"}</span></label></div>`;
+  }
+
+  /** "Par défaut" button of a preferences block: active only when something differs. */
+  _resetBtn(r, keys, zones = false) {
+    const d = (r.house ? this._data.factory_defaults : this._data.pref_defaults) || {};
+    const changed = keys.some((k) => d[k] !== undefined && r.prefs[k] !== d[k])
+      || (zones && r.equipment.some((e) => e.zone && Object.values(e.zone).some((z) => z.custom)));
+    return `<button class="reset-btn" data-do="reset-prefs" data-keys="${keys.join(",")}" data-zones="${zones ? "1" : ""}" ${changed ? "" : "disabled"} title="${changed ? "Remettre les valeurs par défaut de ce bloc" : "Déjà aux valeurs par défaut"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button>`;
+  }
+
+  _renderPrefs(r) {
+    if (!r.managed) return `<div class="empty">Ajoutez la pièce à AVANTIUM pour régler ses préférences.</div>`;
+    const p = r.prefs;
+    const G = r.reference_k;
+    const warmEnd = G - p.warm_offset_k;
+    const coolEnd = G + p.cool_offset_k;
+    const lights = r.house ? [] : this._active(r, "light");
+    return `
+      ${r.house ? "" : this._houseNote()}
+      <div class="card ${this._inherited(r, "variateur") ? "inherited" : ""}">
+        ${this._blockHead(r, "variateur", "mdi:knob", "Variateur et couleur", ["dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"])}
+        <p class="subtitle">Ce que fait le variateur de la pièce en ambiance Naturel, en plus de régler la puissance.</p>
+        ${this._prefToggle(r, "dimmer_temperature", "Le variateur change aussi la température", "Plus chaud quand on baisse, plus froid quand on monte, autour de la lumière naturelle.")}
+        <div class="temp-preview ${p.dimmer_temperature ? "" : "off"}">
+          <div class="temp-bar" style="background:${p.dimmer_temperature ? kelvinGradient(Math.max(1500, warmEnd), coolEnd) : kelvinToHex(G)}"><i style="left:${p.neutral_pct}%"></i></div>
+          <div class="temp-scale"><span>Variateur 0 % · <b>${p.dimmer_temperature ? Math.max(1500, warmEnd) : G} K</b></span><span style="left:${p.neutral_pct}%">${p.neutral_pct} % · <b>${G} K</b><br><small>lumière naturelle actuelle</small></span><span>100 % · <b>${p.dimmer_temperature ? coolEnd : G} K</b></span></div>
+        </div>
+        <div class="prefs-grid ${p.dimmer_temperature ? "" : "dim"}">
+          ${this._prefSlider(r, "neutral_pct", "Point neutre", "Position du variateur où la lumière est exactement la lumière naturelle.", 10, 90)}
+          ${this._prefSlider(r, "warm_offset_k", "Écart chaud", "Combien la lumière se réchauffe variateur au minimum.", 0, 3000, 50)}
+          ${this._prefSlider(r, "cool_offset_k", "Écart froid", "Combien la lumière se refroidit variateur au maximum.", 0, 3000, 50)}
+        </div>
+      </div>
+
+      ${r.house ? "" : `<div class="card">
+        <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._resetBtn(r, [], true)}${this._profileSwitch()}</div>
+        <p class="subtitle">Chaque lampe a une <b>part</b> (sa puissance quand le variateur est à fond${this._profile === "sommeil" ? `, dans la limite du plafond Sommeil de ${p.sleep_ceiling} %` : ""}) et un <b>seuil</b> (la position du variateur où elle s'allume). Le graphique montre qui s'allume, et à quel niveau.</p>
+        ${lights.length ? this._distributionChart(r, lights) : `<div class="empty">Aucune lampe confirmée dans la pièce.</div>`}
+        <div class="zones">${lights.map((e, i) => this._zoneRow(e, i)).join("")}</div>
+      </div>`}
+
+      <div class="prefs-cols">
+        <div class="card ${this._inherited(r, "sommeil") ? "inherited" : ""}">
+          ${this._blockHead(r, "sommeil", "mdi:weather-night", "Sommeil", ["sleep_ceiling", "sleep_kelvin", "sleep_duration_min"])}
+          <p class="subtitle">${r.house ? "Profil de nuit des chambres et coucher naturel." : r.bedroom ? "Profil de nuit de la chambre et coucher naturel." : "Activez le profil chambre (en haut) pour le coucher et le réveil naturels."}</p>
+          ${this._prefSlider(r, "sleep_ceiling", "Plafond de puissance", "Puissance maximale de chaque lampe en Sommeil, variateur à fond.", 1, 100)}
+          ${this._prefSlider(r, "sleep_kelvin", "Température", "Blanc très chaud conseillé la nuit.", 1500, 6500, 50)}
+          ${this._prefSlider(r, "sleep_duration_min", "Durée du coucher naturel", "Temps pour descendre doucement jusqu'à l'extinction.", 1, 60)}
+        </div>
+        <div class="card ${this._inherited(r, "reveil") ? "inherited" : ""}">
+          ${this._blockHead(r, "reveil", "mdi:weather-sunset-up", "Réveil", ["wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"])}
+          <p class="subtitle">Désactivé par défaut, pour ne réveiller personne sans le vouloir.</p>
+          ${this._prefToggle(r, "wakeup_enabled", "Réveil programmé", "Lumière (et volets) qui montent progressivement avant l'heure.")}
+          <div class="pref ${p.wakeup_enabled ? "" : "dim"}"><div class="pref-head"><label>Heure du réveil</label></div><input type="time" class="time" value="${p.wakeup_time}" data-do="pref" data-key="wakeup_time"></div>
+          <div class="${p.wakeup_enabled ? "" : "dim"}">
+            ${this._prefSlider(r, "wakeup_duration_min", "Durée de la montée", "La lumière commence à monter cette durée avant l'heure.", 1, 120)}
+            ${this._prefSlider(r, "wakeup_power", "Puissance à l'heure du réveil", "Niveau atteint à la fin de la montée.", 1, 100)}
+          </div>
+        </div>
+        <div class="card ${this._inherited(r, "presence") ? "inherited" : ""}">
+          ${this._blockHead(r, "presence", "mdi:motion-sensor", "Présence", ["presence_delay_s", "absence_delay_s"])}
+          <p class="subtitle">Quand allumer et éteindre automatiquement.</p>
+          ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
+          ${this._prefSlider(r, "absence_delay_s", "Délai d'absence", "Temps sans détection avant que le capteur passe à « Non détecté » et que la pièce s'éteigne.", 0, 3600, 10)}
+        </div>
+        ${this._autoPowerCard(r)}
+      </div>
+      ${this._coversCard(r)}
+      ${r.house ? "" : `${this._orderCard(r)}
+      ${this._scheduleCard(r)}`}
+      <p class="hint center">${r.house ? "Les réglages sont enregistrés dès que vous relâchez un curseur, et s'appliquent aux pièces qui ne sont pas « sur mesure »." : "Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer."}</p>`;
+  }
+
+  // ----- shutters
+  _coversCard(r) {
+    if (!r.engine?.covers) return "";
+    const p = r.prefs;
+    const keys = ["covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min", "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min", "covers_close_steps", "covers_close_duration_min"];
+    return `<div class="card ${this._inherited(r, "volets") ? "inherited" : ""}">
+      ${this._blockHead(r, "volets", "mdi:window-shutter-auto", "Volets", keys)}
+      <p class="subtitle">Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort). Toucher un volet met l'automatisme en pause.</p>
+      ${this._prefToggle(r, "covers_auto", "Volets automatiques", "Sans cela, Avantium ne bouge jamais les volets de la pièce.")}
+      <div class="prefs-grid ${p.covers_auto ? "" : "dim"}">
+        ${this._prefSlider(r, "covers_open_offset_min", "Ouverture", "Décalage par rapport au lever du soleil.", -120, 120, 5)}
+        ${this._prefSlider(r, "covers_close_offset_min", "Fermeture", "Décalage par rapport au coucher du soleil.", -120, 120, 5)}
+        ${this._prefSlider(r, "covers_open_steps", "Crans à l'ouverture", "1 = ouverture d'un coup. 3 = 33 %, puis 67 %, puis 100 %.", 1, 10, 1)}
+        ${p.covers_open_steps > 1 ? this._prefSlider(r, "covers_open_duration_min", "Durée de l'ouverture", "Temps entre le premier et le dernier cran.", 1, 120, 1) : ""}
+        ${this._prefSlider(r, "covers_close_steps", "Crans à la fermeture", "1 = fermeture d'un coup. 3 = 67 %, puis 33 %, puis fermé.", 1, 10, 1)}
+        ${p.covers_close_steps > 1 ? this._prefSlider(r, "covers_close_duration_min", "Durée de la fermeture", "Temps entre le premier et le dernier cran.", 1, 120, 1) : ""}
+        ${this._prefSlider(r, "covers_override_min", "Pause après une commande manuelle", "Ensuite, Avantium reprend la règle du moment.", 5, 1440, 5)}
+      </div>
+      <div class="${p.covers_auto ? "" : "dim"}">
+        ${this._prefToggle(r, "covers_close_on_sleep", "Fermer au Sommeil", "Les volets se ferment quand la pièce passe en Sommeil.")}
+        ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Au début du réveil, avec les mêmes crans qu'à l'ouverture, seulement si le soleil est levé.") : ""}
+      </div>
+    </div>`;
+  }
+
+  // ----- ambiance order
+  _orderedAmbiances(r) {
+    const catalogue = this._data.ambiances || [];
+    const byId = Object.fromEntries(catalogue.map((a) => [a.id, a]));
+    const custom = (r.ambiance_order || []).filter((id) => byId[id]);
+    return [...custom.map((id) => byId[id]), ...catalogue.filter((a) => !custom.includes(a.id))];
+  }
+
+  _orderCard(r) {
+    const list = this._orderedAmbiances(r);
+    if (!list.length) return "";
+    const custom = (r.ambiance_order || []).length > 0;
+    return `<div class="card">
+      <div class="kind-head"><ha-icon icon="mdi:sort"></ha-icon><h2>Ordre des ambiances</h2><button class="reset-btn" data-do="reset-order" ${custom ? "" : "disabled"} title="${custom ? "Revenir à l'ordre du catalogue et aux ambiances récentes" : "Déjà l'ordre par défaut"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button></div>
+      <p class="subtitle">${custom
+        ? "Glissez pour réordonner. Les 5 premières s'affichent sur la carte de la pièce, les autres sont dans « Autres »."
+        : "Par défaut, la carte montre Naturel, Blanc et vos ambiances récentes. Glissez une ambiance pour fixer votre propre ordre : les 5 premières s'afficheront sur la carte."}</p>
+      <div class="order-list">${list.map((a, i) => `
+        <div class="order-row ${custom && i < 5 ? "fav" : ""}" data-id="${esc(a.id)}" style="--c:${esc(a.color || "#888")}">
+          <span class="grip" title="Glisser pour déplacer"><ha-icon icon="mdi:drag-vertical"></ha-icon></span>
+          <span class="order-icon"><ha-icon icon="${esc(a.icon || "mdi:creation-outline")}"></ha-icon></span>
+          <span class="order-name">${esc(a.name)}</span>
+          ${custom && i < 5 ? `<span class="order-tag">Sur la carte</span>` : ""}
+          <button class="order-btn" data-do="order-move" data-id="${esc(a.id)}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button class="order-btn" data-do="order-move" data-id="${esc(a.id)}" data-dir="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </div>`).join("")}</div>
+    </div>`;
+  }
+
+  _orderStart(ev) {
+    const grip = ev.target.closest?.(".order-row .grip") || (ev.composedPath?.() || []).find((n) => n.classList?.contains("grip"));
+    if (!grip) return;
+    const row = grip.closest(".order-row");
+    const listEl = row.parentElement;
+    ev.preventDefault();
+    row.classList.add("dragging");
+    this._orderDragging = true;
+    const move = (e) => {
+      const rows = [...listEl.querySelectorAll(".order-row")].filter((x) => x !== row);
+      const after = rows.find((x) => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+      if (after) listEl.insertBefore(row, after); else listEl.appendChild(row);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      row.classList.remove("dragging");
+      this._orderDragging = false;
+      const ids = [...listEl.querySelectorAll(".order-row")].map((x) => x.dataset.id);
+      const before = this._orderedAmbiances(this._room(this._view.area)).map((a) => a.id);
+      if (ids.join() !== before.join()) this._act({ action: "set_ambiance_order", area_id: this._view.area, order: ids }, "Ordre enregistré");
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  // ----- planning
+  _schedFor(r) {
+    if (!this._sched || this._sched.area !== r.area_id) {
+      const layer = (k) => Object.fromEntries(DAYS.map(([d]) => [d, toSlots(r.schedule[k][d])]));
+      this._sched = { area: r.area_id, presence: layer("presence"), sleep: layer("sleep"), dirty: false };
+    }
+    return this._sched;
+  }
+
+  _scheduleCard(r) {
+    const sc = this._schedFor(r);
+    const hasSensor = this._active(r, "presence").length > 0;
+    const now = new Date();
+    const today = (now.getDay() + 6) % 7;
+    const nowSlot = Math.floor((now.getHours() * 60 + now.getMinutes()) / 30);
+    const tpl = this._data.schedule_templates || {};
+    const use = hasSensor
+      ? "Avec un capteur, le planning sert de filet de sécurité : délai d'extinction plus long pendant vos heures habituelles, et il prend le relais si le capteur ne répond plus."
+      : r.manual_presence === "planning"
+        ? "La présence de cette pièce suit ce planning (choix « Planning » dans le Pilotage)."
+        : "Sans capteur, choisissez « Planning » dans le Pilotage pour que la présence suive cette grille.";
+    return `<div class="card sched-card">
+      <div class="kind-head"><ha-icon icon="mdi:calendar-clock"></ha-icon><h2>Habitudes de la semaine</h2>${r.schedule_saved ? "" : this._chip(["Modèle par défaut, pas encore enregistré", "muted"])}</div>
+      <p class="subtitle">Quand la pièce est habituellement occupée, et quand on y dort. ${use}${r.bedroom ? " Dans une chambre, un allumage automatique pendant les heures de sommeil se fait en profil Sommeil." : ""}</p>
+      <div class="sched-tools">
+        <div class="segmented brush">${(r.bedroom ? [["presence", "Présence", "mdi:account"], ["sleep", "Sommeil", "mdi:weather-night"]] : [["presence", "Présence", "mdi:account"]]).map(([k, l, i]) => `<button data-do="brush" data-layer="${k}" class="${this._brush === k ? "active" : ""}"><i class="lg ${k}"></i>${l}</button>`).join("")}</div>
+        <span class="hint">Cliquez ou glissez sur la grille pour peindre ; repassez pour effacer.</span>
+        <span class="spacer"></span>
+        <label class="tpl-label">Partir d'un modèle</label>
+        <select data-do="sched-template"><option value="">Choisir…</option>${Object.entries(tpl).map(([k, t]) => `<option value="${esc(k)}">${esc(t.name)}</option>`).join("")}</select>
+      </div>
+      <div class="sched ${r.bedroom ? "" : "no-sleep"}" data-brush="${r.bedroom ? this._brush : "presence"}">
+        <div class="sched-hours"><span></span>${Array.from({ length: 9 }, (_, i) => `<span style="left:calc(${(i * 3 * 100) / 24}% )">${String(i * 3).padStart(2, "0")}h</span>`).join("")}</div>
+        ${DAYS.map(([d, label], di) => `<div class="sched-row ${di === today ? "today" : ""}"><span class="day">${label}</span><div class="cells">${Array.from({ length: SLOTS }, (_, i) => `<i class="cell ${sc.presence[d][i] ? "p" : ""} ${sc.sleep[d][i] ? "s" : ""} ${di === today && i === nowSlot ? "now" : ""} ${i % 6 === 0 ? "h3" : ""}" data-day="${d}" data-slot="${i}" title="${DAY_NAMES[di]} ${slotTime(i)} – ${slotTime(i + 1)}"></i>`).join("")}</div>
+          <button class="icon-btn mini copy-day" data-do="copy-day" data-day="${d}" title="Copier ce jour sur les autres jours de semaine (ou du week-end)"><ha-icon icon="mdi:content-copy"></ha-icon></button></div>`).join("")}
+      </div>
+      <div class="sched-legend"><span><i class="lg presence"></i>Présence habituelle</span>${r.bedroom ? `<span><i class="lg sleep"></i>Sommeil</span><span><i class="lg both"></i>Les deux</span>` : ""}<span><i class="lg nowlg"></i>Maintenant</span>${r.bedroom ? "" : `<span>Le sommeil ne concerne que les chambres.</span>`}</div>
+      ${hasSensor ? `<div class="prefs-grid sched-prefs">${this._prefToggle(r, "schedule_assist", "Aider le capteur", "Délai d'extinction allongé pendant les heures habituelles, planning si le capteur ne répond plus.")}
+        <div class="${r.prefs.schedule_assist ? "" : "dim"}">${this._prefSlider(r, "schedule_absence_factor", "Délai allongé", `Pendant une plage habituelle : ${formatPref("absence_delay_s", r.prefs.absence_delay_s * r.prefs.schedule_absence_factor)} au lieu de ${formatPref("absence_delay_s", r.prefs.absence_delay_s)}.`, 1, 10)}</div></div>` : ""}
+      ${r.bedroom ? this._prefToggle(r, "schedule_sleep_profile", "Profil Sommeil pendant les heures de sommeil", "Un allumage automatique la nuit reste doux, sans éblouir.") : ""}
+      <div class="sched-save ${sc.dirty ? "show" : ""}"><span>Planning modifié</span><button class="btn ghost" data-do="sched-cancel">Annuler</button><button class="btn primary" data-do="sched-save"><ha-icon icon="mdi:content-save-outline"></ha-icon>Enregistrer</button></div>
+    </div>`;
+  }
+
+  _paintStart(ev) {
+    const cell = ev.target.closest?.(".cell");
+    if (!cell || !this._sched) return;
+    ev.preventDefault();
+    if (!this._room(this._view.area)?.bedroom) this._brush = "presence";
+    const layer = this._sched[this._brush][cell.dataset.day];
+    this._painting = { value: !layer[Number(cell.dataset.slot)] };
+    this._paintCell(cell);
+  }
+
+  _paintMove(ev) {
+    if (!this._painting) return;
+    const cell = ev.target.closest?.(".cell");
+    if (cell) this._paintCell(cell);
+  }
+
+  _paintCell(cell) {
+    const sc = this._sched;
+    sc[this._brush][cell.dataset.day][Number(cell.dataset.slot)] = this._painting.value;
+    cell.classList.toggle(this._brush === "presence" ? "p" : "s", this._painting.value);
+    if (!sc.dirty) {
+      sc.dirty = true;
+      this.shadowRoot.querySelector(".sched-save")?.classList.add("show");
+    }
+  }
+
+  _distributionChart(r, lights) {
+    const W = 1040;
+    const H = 260;
+    const pad = { l: 44, r: 16, t: 14, b: 28 };
+    const step = r.curve_step;
+    const max = this._profile === "sommeil" ? Math.max(r.prefs.sleep_ceiling, 1) : 100;
+    const x = (v) => pad.l + (v / 100) * (W - pad.l - pad.r);
+    const y = (p) => H - pad.b - (p / max) * (H - pad.t - pad.b);
+    const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(f * max)}" y2="${y(f * max)}" class="g"/><text x="${pad.l - 6}" y="${y(f * max) + 4}" text-anchor="end">${Math.round(f * max)}%</text>`).join("");
+    const xs = [0, 25, 50, 75, 100].map((v) => `<text x="${x(v)}" y="${H - 6}" text-anchor="middle">${v}%</text>`).join("");
+    const lines = lights.map((e, i) => {
+      const pts = e.zone[this._profile].curve.map((p, k) => `${x(k * step).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
+      return `<polyline points="${pts}" fill="none" stroke="${PALETTE[i % PALETTE.length]}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    }).join("");
+    const level = this._profile === "sommeil" ? r.prefs.sleep_power : r.prefs.standard_power;
+    return `<div class="dist"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Puissance de chaque lampe selon la position du variateur">
+      ${grid}${xs}<line x1="${x(level)}" x2="${x(level)}" y1="${pad.t}" y2="${H - pad.b}" class="now"/><text x="${x(level) + 4}" y="${pad.t + 10}" class="now-t">niveau mémorisé</text>${lines}
+    </svg><div class="axis-label">Position du variateur →</div></div>`;
+  }
+
+  _zoneRow(e, i) {
+    const z = e.zone[this._profile];
+    return `<div class="zone" data-zone="${esc(e.entity_id)}">
+      <div class="zone-name"><i style="background:${PALETTE[i % PALETTE.length]}"></i><div><b>${esc(e.name)}</b><span class="muted small">${esc(this._roleName(e.role))} · ${z.custom ? `personnalisé · <a data-do="reset-zone" data-entity="${esc(e.entity_id)}">valeurs du rôle</a>` : "valeurs du rôle"}</span></div></div>
+      <div class="pref" data-out><div class="pref-head"><label>Part</label><output>${z.ratio} %</output></div><input type="range" min="0" max="100" step="5" value="${z.ratio}" data-field="ratio" data-do="zone"></div>
+      <div class="pref" data-out><div class="pref-head"><label>S'allume à partir de</label><output>${z.threshold} %</output></div><input type="range" min="0" max="95" step="5" value="${z.threshold}" data-field="threshold" data-do="zone"></div>
+    </div>`;
+  }
+}
