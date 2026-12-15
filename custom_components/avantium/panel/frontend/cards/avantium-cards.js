@@ -738,6 +738,7 @@ class AvantiumCardEditor extends HTMLElement {
     const show = this._config.show || BLOCKS;
     this.innerHTML = `<style>
       .ae { display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
+      .ae select option { background-color: var(--card-background-color, #1c1f26); color: var(--primary-text-color, #e8eaed); }
       .ae label { display: flex; flex-direction: column; gap: 6px; color: var(--secondary-text-color); }
       .ae select, .ae input[type=text] { font: inherit; color: var(--primary-text-color); background: var(--secondary-background-color, #222); border: 1px solid var(--divider-color); border-radius: 8px; padding: 10px; }
       .ae .row { display: flex; gap: 12px; } .ae .row > * { flex: 1; }
@@ -771,6 +772,9 @@ if (!customElements.get("avantium-card-editor")) customElements.define("avantium
 
 // ----------------------------------------------------------------- styles
 const STYLES = `
+  select option, select optgroup { background-color: var(--card-background-color, #1c1f26); color: var(--primary-text-color, #e8eaed); }
+  select option:checked { background-color: var(--primary-color, #03a9f4); color: #fff; }
+  select option:disabled { color: var(--secondary-text-color, #9aa0a6); }
   :host { display: block; --av-panel: var(--ha-card-background, var(--card-background-color, #222326)); --av-soft: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); --av-soft2: color-mix(in srgb, var(--primary-text-color, #fff) 13%, transparent); --av-green: #2f7d5b; --av-blue: #1f6fbf; --av-violet: #8b6cff; --av-amber: #ffb547; }
   ha-card { display: flex; flex-direction: column; gap: 10px; background: none; border: none; box-shadow: none; padding: 0; color: var(--primary-text-color); }
   ha-icon { --mdc-icon-size: 20px; flex: none; }

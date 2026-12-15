@@ -635,6 +635,9 @@ class AvantiumTabPlan extends HTMLElement {
 }
 
 const STYLES = `
+  select option, select optgroup { background-color: var(--card-background-color, #1c1f26); color: var(--primary-text-color, #e8eaed); }
+  select option:checked { background-color: var(--primary-color, #03a9f4); color: #fff; }
+  select option:disabled { color: var(--secondary-text-color, #9aa0a6); }
   :host { display: block; }
   .msg { text-align: center; color: var(--secondary-text-color); }
   .editor { display: flex; flex-direction: column; gap: 12px; }
