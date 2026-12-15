@@ -127,6 +127,7 @@ class AreaInfo:
     id: str
     name: str
     labels: frozenset[str] = frozenset()
+    icon: str | None = None  # the area's icon in Home Assistant
 
 
 @dataclass(frozen=True, slots=True)

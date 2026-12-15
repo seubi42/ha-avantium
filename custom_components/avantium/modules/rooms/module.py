@@ -368,7 +368,7 @@ class RoomsModule(AvantiumModule):
         dev_reg = dr.async_get(self.hass)
         ent_reg = er.async_get(self.hass)
         areas = [
-            AreaInfo(area.id, area.name, frozenset(area.labels))
+            AreaInfo(area.id, area.name, frozenset(area.labels), area.icon)
             for area in area_reg.async_list_areas()
         ]
         entities: list[EntityInfo] = []
@@ -788,6 +788,7 @@ class RoomsModule(AvantiumModule):
             "name": room.area.name,
             "managed": room.managed,
             "bedroom": room.bedroom,
+            "icon": room.area.icon,  # the area's own icon in Home Assistant
             "status": status,
             "validation": self.validation(room),
             "validated_at": stored.get("at"),

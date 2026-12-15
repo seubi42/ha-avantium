@@ -532,7 +532,7 @@ class AvantiumCard extends HTMLElement {
     const amb = this._store.data.ambiances?.find((a) => a.id === en.ambiance);
     return `<div class="pill" data-slide="dimmer">
       <div class="fill" style="width:${lvl}%"></div>
-      <button class="pill-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || (this.block === "room" ? (r.bedroom ? "mdi:bed-outline" : DEFAULT_ICONS.room) : "mdi:lightbulb-on-outline"))}"></ha-icon></button>
+      <button class="pill-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || (this.block === "room" ? (r.icon || (r.bedroom ? "mdi:bed-outline" : DEFAULT_ICONS.room)) : "mdi:lightbulb-on-outline"))}"></ha-icon></button>
       <div class="pill-text nohit"><b>${this._title(r)}</b><span><span class="pill-state">${lvl ? `${lvl} %` : "Off"}</span>${amb ? ` · ${esc(amb.name)}` : ""}${en.control === "manuel" ? " · Manuel" : ""}</span></div>
       <button class="pill-btn" data-act="pop" data-value="lamps" aria-label="Régler chaque lampe"><ha-icon icon="mdi:tune-variant"></ha-icon></button>
     </div>`;

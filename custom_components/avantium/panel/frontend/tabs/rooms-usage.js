@@ -74,7 +74,7 @@ export class UsageMethods {
       glow ? `<b>${lvl} %</b>` : en?.phase === "sommeil" ? "Sommeil" : "Éteint",
     ].join(" · ");
     return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "#ffd54f"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
-      ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="${r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"></ha-icon></button>` : ""}
+      ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon></button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
       ${this._lockBadge(r)}
       ${en ? this._coverBtn(r) : ""}

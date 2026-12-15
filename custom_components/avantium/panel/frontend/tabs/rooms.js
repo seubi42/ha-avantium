@@ -531,7 +531,7 @@ class AvantiumTabRooms extends HTMLElement {
     return `
       <a class="back" data-do="back">‹ Toutes les pièces</a>
       <div class="card hero">
-        <div class="hero-icon"><ha-icon icon="${r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"}"></ha-icon></div>
+        <div class="hero-icon"><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"))}"></ha-icon></div>
         <div class="hero-text">
           <div class="title-row"><h2>${esc(r.name)}</h2>${cfg ? (r.managed ? this._chip(["Gérée", "ok"]) : this._chip(["Non gérée", "muted"])) : ""}${r.bedroom ? this._chip(["Chambre", "info"]) : ""}${cfg && r.managed ? this._chip(VALIDATION[r.validation]) : ""}</div>
           <p class="subtitle">${cfg ? `Pièce Home Assistant. ${r.validated_at ? `Validée le ${new Date(r.validated_at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}.` : ""}` : r.bedroom ? "Chambre : sommeil et réveil naturel." : "Pièce gérée par Avantium."}</p>
