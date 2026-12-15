@@ -108,7 +108,7 @@ class RoomLight(_RoomEntity, LightEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         snap = self.engine.snapshot()
-        return {"controle": snap["control"], "ambiance": snap["ambiance"], "profil": snap["profile"], "raison": snap["reason"]}
+        return {"controle": snap["control"], "ambiance": snap["ambiance"], "profil": snap["profile"], "etat": snap["phase"], "raison": snap["reason"]}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         level = kwargs[ATTR_BRIGHTNESS] * 100 / 255 if ATTR_BRIGHTNESS in kwargs else None
@@ -160,9 +160,63 @@ class AutoSwitch(_RoomEntity, SwitchEntity):
         await self._run(self.engine.async_set(control="manuel"))
 
 
+class SleepSwitch(_RoomEntity, SwitchEntity):
+    """Sommeil (bedrooms): ON starts the natural bedtime, OFF leaves Sommeil (spec §12.3)."""
+
+    _attr_icon = "mdi:weather-night"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SWITCH, "piece_sommeil", "sommeil")
+
+    @property
+    def is_on(self) -> bool:
+        return self.engine.phase() in ("endormissement", "sommeil")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"etat": self.engine.phase()}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_start_sleep())
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._run(self.engine.async_stop_sleep())
+
+
+class WakeupSwitch(_RoomEntity, SwitchEntity):
+    """Natural wake-up programmed (bedrooms)."""
+
+    _attr_icon = "mdi:weather-sunset-up"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SWITCH, "piece_reveil", "reveil_actif")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.engine.prefs()["wakeup_enabled"])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        prefs = self.engine.prefs()
+        nxt = self.engine.next_wakeup()
+        return {"heure": prefs["wakeup_time"], "duree_min": prefs["wakeup_duration_min"], "prochain": nxt.isoformat() if nxt else None}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._run(self._set(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._run(self._set(False))
+
+    async def _set(self, on: bool) -> None:
+        self.module.set_prefs(self.engine.area_id, {"wakeup_enabled": on})
+
+
 def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entity]]:
+    switches: list[Entity] = [AutoSwitch(module, engine, room)]
+    if room.bedroom:
+        switches += [SleepSwitch(module, engine, room), WakeupSwitch(module, engine, room)]
     return {
         Platform.LIGHT: [RoomLight(module, engine, room)],
         Platform.SELECT: [AmbianceSelect(module, engine, room)],
-        Platform.SWITCH: [AutoSwitch(module, engine, room)],
+        Platform.SWITCH: switches,
     }

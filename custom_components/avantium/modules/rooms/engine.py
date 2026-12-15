@@ -39,6 +39,7 @@ from ...core import schedule
 from ...core.discovery import Kind, Room, active_equipment
 from ...core.room_light import Profile
 from ...core.themes import Lamp, family, model_rule, plan
+from ...core.transitions import LampPoint, bedtime_frame, wakeup_frame, wakeup_progress, wakeup_window
 
 if TYPE_CHECKING:
     from .module import RoomsModule
@@ -50,6 +51,7 @@ BLANC = "blanc"
 ANIMATION_TICK = timedelta(seconds=30)
 SCHEDULE_TICK = timedelta(minutes=1)
 CIRCADIAN_TRANSITION_S = 30
+TRANSITION_TICK = timedelta(seconds=20)  # one command per lamp per tick during bedtime / wake-up
 
 STATE_DEFAULTS: dict[str, Any] = {
     "control": "auto",
@@ -57,6 +59,8 @@ STATE_DEFAULTS: dict[str, Any] = {
     "ambiance": NATUREL,
     "profile": str(Profile.STANDARD),
     "suspended": False,
+    "asleep": False,  # voluntary Sommeil (spec §8.1): presence never switches the lights on
+    "wake_done": None,  # date of the last wake-up, one per day (§9.1)
 }
 
 
@@ -83,6 +87,13 @@ class RoomEngine:
         self._effects: dict[str, str] = {}
         self._next_effect: dict[str, datetime] = {}
         self._rng = random.Random()
+        # Bedtime / wake-up in progress (not persisted: a restart never replays one, §15.4).
+        self.transition: str | None = None  # "bedtime" | "wakeup"
+        self._t_start: datetime | None = None
+        self._t_end: datetime | None = None
+        self._t_points: list[LampPoint] = []
+        self._t_dark = False  # wake-up in an empty room: no light, only the exit from Sommeil
+        self._unsub_transition: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------ lifecycle
     @callback
@@ -95,10 +106,10 @@ class RoomEngine:
 
     @callback
     def async_stop(self) -> None:
-        for unsub in (self._unsub_states, self._unsub_tick, self._pending, self._unsub_minute):
+        for unsub in (self._unsub_states, self._unsub_tick, self._pending, self._unsub_minute, self._unsub_transition):
             if unsub:
                 unsub()
-        self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = None
+        self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = self._unsub_transition = None
         self._listeners.clear()
 
     @callback
@@ -130,6 +141,7 @@ class RoomEngine:
         if habits != self._habits:
             self._habits = habits
             self.evaluate()
+        self.hass.async_create_task(self.async_clock())
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(listener)
@@ -217,6 +229,21 @@ class RoomEngine:
     @callback
     def evaluate(self) -> None:
         """Apply the automatic rules (control = auto only)."""
+        if self.transition == "bedtime":
+            self._cancel_pending()
+            self.reason = "Endormissement en cours"
+            self._notify_only()
+            return
+        if self.transition == "wakeup":
+            self._cancel_pending()
+            self.reason = "Réveil en cours" if not self._t_dark else "Réveil : pièce vide, pas de lumière"
+            self._notify_only()
+            return
+        if self.state["asleep"]:
+            self._cancel_pending()
+            self.reason = "Sommeil : la présence n'allume rien" + self._next_wake_text()
+            self._notify_only()
+            return
         if self.state["control"] != "auto":
             self._cancel_pending()
             self.reason = "Manuel : Avantium n'allume ni n'éteint seul"
@@ -294,6 +321,8 @@ class RoomEngine:
 
     # ------------------------------------------------------------- commands
     async def async_turn_on(self, level: float | None = None, source: str = "user") -> None:
+        if source == "user":
+            self._interrupt()
         if level is not None:
             if level <= 0:
                 await self.async_turn_off(source)
@@ -312,6 +341,8 @@ class RoomEngine:
         self._changed()
 
     async def async_turn_off(self, source: str = "user") -> None:
+        if source == "user":
+            self._interrupt()
         self._cancel_pending()
         self._stop_animation()
         was_on = self.state["on"]
@@ -349,6 +380,218 @@ class RoomEngine:
             await self.async_apply()
         self.evaluate()
         self._changed()
+
+    # ------------------------------------------------- bedtime and wake-up
+    def _now(self) -> datetime:
+        return self.module.clock()
+
+    def _next_wake_text(self) -> str:
+        prefs = self.prefs()
+        return f" · réveil à {prefs['wakeup_time']}" if prefs["wakeup_enabled"] else ""
+
+    def _interrupt(self) -> None:
+        """A hand on the light during a transition (spec §8.3, §9.3)."""
+        if self.transition == "bedtime":
+            self._end_transition()
+            self.state["asleep"] = True
+            self.state["profile"] = str(Profile.SLEEP)
+            self.state["control"] = "manuel"
+        elif self.transition == "wakeup":
+            self._end_transition()
+            self.state["asleep"] = False
+            self.state["profile"] = str(Profile.STANDARD)
+            self._mark_wake_done()
+
+    def _end_transition(self) -> None:
+        if self._unsub_transition:
+            self._unsub_transition()
+        self._unsub_transition = None
+        self.transition = None
+        self._t_points = []
+        self._t_dark = False
+
+    def _start_ticks(self) -> None:
+        if not self._unsub_transition:
+            self._unsub_transition = async_track_time_interval(
+                self.hass, self._async_transition_tick, TRANSITION_TICK, name=f"avantium {self.area_id} transition"
+            )
+
+    async def _async_transition_tick(self, _now: datetime) -> None:
+        await self.async_clock(TRANSITION_TICK.total_seconds())
+
+    def _current_points(self) -> list[LampPoint]:
+        """What the lamps really show now (start of a bedtime)."""
+        room = self.room()
+        points = []
+        for eq in active_equipment(room, Kind.LIGHT) if room else []:
+            state = self.hass.states.get(eq.entity.entity_id)
+            on = state is not None and state.state == "on"
+            attrs = state.attributes if state else {}
+            power = (attrs.get("brightness") or 255) * 100 / 255 if on else 0.0
+            kelvin = attrs.get("color_temp_kelvin") or (self.prefs()["sleep_kelvin"] if on else None)
+            points.append(LampPoint(eq.entity.entity_id, eq.classification.role, power, kelvin))
+        return points
+
+    def _wake_points(self) -> list[LampPoint]:
+        room = self.room()
+        if room is None:
+            return []
+        roles = {eq.entity.entity_id: eq.classification.role for eq in active_equipment(room, Kind.LIGHT)}
+        return [
+            LampPoint(t["entity_id"], roles.get(t["entity_id"]), t["power"], t["kelvin"])
+            for t in self.module.room_targets(room, self.prefs()["wakeup_power"], Profile.STANDARD)
+        ]
+
+    async def async_start_sleep(self) -> None:
+        """Natural bedtime (spec §8.2). All off already: Sommeil at once."""
+        self._end_transition()
+        self._cancel_pending()
+        self._stop_animation()
+        self._effects.clear()
+        start = self._current_points()
+        self.state["asleep"] = True
+        if not any(p.power > 0 for p in start):
+            await self._finish_bedtime()
+            return
+        self.transition = "bedtime"
+        self._t_points = start
+        self._t_start = self._now()
+        self._t_end = self._t_start + timedelta(minutes=self.prefs()["sleep_duration_min"])
+        self._start_ticks()
+        self.evaluate()
+        self._changed()
+        await self._send_frame(bedtime_frame(start, 0, self.prefs()["sleep_kelvin"]), 2)
+
+    async def async_stop_sleep(self) -> None:
+        """Explicit exit from Sommeil: back to Standard, the automatic rules resume."""
+        self._end_transition()
+        self.state["asleep"] = False
+        self.state["profile"] = str(Profile.STANDARD)
+        self._mark_wake_done()
+        if self.state["on"]:
+            await self.async_apply()
+        self.evaluate()
+        self._changed()
+
+    async def _finish_bedtime(self) -> None:
+        self._end_transition()
+        self.state["on"] = False
+        self.state["asleep"] = True
+        self.state["profile"] = str(Profile.SLEEP)
+        room = self.room()
+        ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
+        if ids:
+            await self._call("turn_off", {"entity_id": ids})
+        self.evaluate()
+        self._changed()
+
+    def _mark_wake_done(self) -> None:
+        if not self.module.simulating():
+            self.state["wake_done"] = self._now().date().isoformat()
+
+    async def _start_wakeup(self, start: datetime, end: datetime) -> None:
+        self.transition = "wakeup"
+        self._t_start, self._t_end = start, end
+        self._t_dark = self.presence() is False  # confirmed absence: no light (§9.2)
+        self._t_points = [] if self._t_dark else self._wake_points()
+        self._start_ticks()
+        self.evaluate()
+        self._changed()
+
+    async def _finish_wakeup(self) -> None:
+        dark = self._t_dark
+        self._end_transition()
+        self.state["asleep"] = False
+        self.state["profile"] = str(Profile.STANDARD)
+        self._mark_wake_done()
+        if not dark:
+            self.state["on"] = True
+            self.state["ambiance"] = NATUREL
+            self.module.remember_level(self.area_id, Profile.STANDARD, self.prefs()["wakeup_power"])
+            await self.async_apply()
+        self.evaluate()
+        self._changed()
+
+    async def async_clock(self, step_s: float = 2) -> None:
+        """Advance bedtime / wake-up to Avantium's clock (real or simulated)."""
+        now = self._now()
+        prefs = self.prefs()
+        if self.transition == "bedtime":
+            total = (self._t_end - self._t_start).total_seconds()
+            t = (now - self._t_start).total_seconds() / total if total else 1
+            if t >= 1:
+                await self._finish_bedtime()
+            else:
+                await self._send_frame(bedtime_frame(self._t_points, max(t, 0), prefs["sleep_kelvin"]), step_s)
+                self._notify_only()
+            return
+        if self.transition == "wakeup":
+            if now >= self._t_end:
+                await self._finish_wakeup()
+            elif now < self._t_start:
+                # The simulated clock went back before the wake-up: asleep again, lights off.
+                points = self._t_points
+                self._end_transition()
+                if points:
+                    await self._call("turn_off", {"entity_id": [p.entity_id for p in points]})
+                self.evaluate()
+                self._changed()
+            elif self._t_points:
+                t = (now - self._t_start) / (self._t_end - self._t_start)
+                await self._send_frame(wakeup_frame(self._t_points, t), step_s)
+                self._notify_only()
+            return
+        room = self.room()
+        if not (self.state["asleep"] and prefs["wakeup_enabled"] and room and room.bedroom):
+            return
+        if wakeup_progress(now, prefs["wakeup_time"], prefs["wakeup_duration_min"]) is None:
+            return
+        start, end = wakeup_window(now, prefs["wakeup_time"], prefs["wakeup_duration_min"])
+        if self.state.get("wake_done") == end.date().isoformat() and not self.module.simulating():
+            return
+        await self._start_wakeup(start, end)
+        await self.async_clock(step_s)
+
+    async def _send_frame(self, frame: list[LampPoint], step_s: float) -> None:
+        for point in frame:
+            if point.power <= 0:
+                state = self.hass.states.get(point.entity_id)
+                if state is not None and state.state == "on":
+                    await self._call("turn_off", {"entity_id": point.entity_id, "transition": round(step_s)})
+                continue
+            data: dict[str, Any] = {
+                "entity_id": point.entity_id,
+                "brightness": max(1, round(point.power * 255 / 100)),
+                "transition": round(step_s),
+            }
+            state = self.hass.states.get(point.entity_id)
+            modes = (state.attributes.get("supported_color_modes") or []) if state else []
+            if point.kelvin and "color_temp" in modes:
+                low = state.attributes.get("min_color_temp_kelvin") or point.kelvin
+                high = state.attributes.get("max_color_temp_kelvin") or point.kelvin
+                data["color_temp_kelvin"] = max(low, min(high, point.kelvin))
+            await self._call("turn_on", data)
+
+    def next_wakeup(self) -> datetime | None:
+        prefs = self.prefs()
+        room = self.room()
+        if not prefs["wakeup_enabled"] or room is None or not room.bedroom:
+            return None
+        return wakeup_window(self._now(), prefs["wakeup_time"], prefs["wakeup_duration_min"])[1]
+
+    def phase(self) -> str:
+        """Standard, Endormissement, Sommeil, Réveil (spec §5)."""
+        if self.transition == "bedtime":
+            return "endormissement"
+        if self.transition == "wakeup":
+            return "reveil"
+        return "sommeil" if self.state["asleep"] else "standard"
+
+    def transition_progress(self) -> float | None:
+        if not self.transition or not self._t_start or not self._t_end:
+            return None
+        total = (self._t_end - self._t_start).total_seconds()
+        return max(0.0, min(1.0, (self._now() - self._t_start).total_seconds() / total)) if total else 1.0
 
     # ----------------------------------------------------------- rendering
     def _lamp(self, entity_id: str) -> Lamp:
@@ -462,7 +705,11 @@ class RoomEngine:
     def snapshot(self) -> dict[str, Any]:
         theme = self.theme()
         return {
-            **{k: self.state[k] for k in ("control", "on", "ambiance", "profile", "suspended")},
+            **{k: self.state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep")},
+            "phase": self.phase(),
+            "transition_progress": self.transition_progress(),
+            "transition_end": self._t_end.isoformat() if self.transition and self._t_end else None,
+            "next_wakeup": (nw.isoformat() if (nw := self.next_wakeup()) else None),
             "level": self.level(),
             "reason": self.reason,
             "presence": self.presence(),

@@ -192,3 +192,16 @@ async def test_manual_presence(hass: HomeAssistant, house, entry, hass_ws_client
     assert next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)["manual_presence"] is True
     msg = await _ws(client, action="set_presence", area_id=prime.id, present=None)
     assert next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)["manual_presence"] is None
+
+
+async def test_reset_prefs_block(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, _ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"neutral_pct": 30, "lux_threshold": 200})
+    msg = await _ws(client, action="reset_prefs", area_id=prime.id, keys=["neutral_pct", "warm_offset_k"])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["prefs"]["neutral_pct"] == msg["result"]["pref_defaults"]["neutral_pct"]
+    assert room["prefs"]["lux_threshold"] == 200  # other blocks untouched
+    msg = await _ws(client, action="reset_prefs", area_id=prime.id, keys=["nope"])
+    assert not msg["success"]

@@ -45,6 +45,12 @@
       },
       "piece_auto": {
         "name": "Éclairage automatique"
+      },
+      "piece_sommeil": {
+        "name": "Sommeil"
+      },
+      "piece_reveil": {
+        "name": "Réveil naturel"
       }
     },
     "number": {

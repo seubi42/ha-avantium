@@ -236,6 +236,7 @@ class AvantiumCard extends HTMLElement {
       case "toggle-control": this._act({ action: "room_control", control: r.engine.control === "auto" ? "manuel" : "auto" }); break;
       case "ambiance": this._close(); this._act({ action: "room_control", ambiance: value }); break;
       case "profile": this._act({ action: "room_control", profile: value }); break;
+      case "sleep": this._act({ action: "sleep", on: value === "on" }); break;
       case "toggle-profile": this._act({ action: "room_control", profile: r.engine.profile === "sommeil" ? "standard" : "sommeil" }); break;
       case "presence": this._act({ action: "set_presence", present: { on: true, off: false, planning: "planning", capteur: null }[value] }); break;
       case "pop": this._open(value); break;
@@ -396,6 +397,8 @@ class AvantiumCard extends HTMLElement {
     const en = r.engine;
     const amb = this._store.data.ambiances?.find((a) => a.id === en.ambiance);
     const k = en.ambiance === "naturel" ? ` · ${r.reference_k} K` : en.ambiance === "blanc" ? ` · ${r.prefs.white_kelvin} K` : "";
+    if (en.phase === "endormissement") return "Endormissement en cours";
+    if (en.phase === "reveil") return "Réveil en cours";
     return `${en.control === "auto" ? "Auto" : "Manuel"} · ${esc(amb?.name || en.ambiance)}${k}${en.profile === "sommeil" ? " · Sommeil" : ""}`;
   }
 
@@ -404,7 +407,19 @@ class AvantiumCard extends HTMLElement {
     const en = r.engine;
     return `<button class="chip ${en.on ? "lit" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="mdi:power"></ha-icon>${en.on ? "Allumé" : "Éteint"}</button>
       <button class="chip ${en.control === "auto" ? "green" : ""}" data-act="toggle-control" title="${en.control === "auto" ? "Passer en manuel" : "Revenir en automatique"}"><ha-icon icon="mdi:lightbulb-auto-outline"></ha-icon>Auto éclairage</button>
-      ${r.bedroom || en.profile === "sommeil" ? `<button class="chip ${en.profile === "sommeil" ? "blue" : ""}" data-act="toggle-profile" title="Profil Sommeil : lumière basse et chaude"><ha-icon icon="mdi:weather-night"></ha-icon>Sommeil</button>` : ""}`;
+      ${r.bedroom ? this._sleepChip(r) : en.profile === "sommeil" ? `<button class="chip blue" data-act="toggle-profile" title="Revenir au profil Standard"><ha-icon icon="mdi:weather-night"></ha-icon>Profil Sommeil</button>` : ""}`;
+  }
+
+  /** Bedrooms: Sommeil starts the natural bedtime; pressed again, leaves Sommeil. */
+  _sleepChip(r) {
+    const en = r.engine;
+    const pct = en.transition_progress != null ? ` · ${Math.round(en.transition_progress * 100)} %` : "";
+    const [cls, icon, label, title] = {
+      endormissement: ["blue", "mdi:weather-night", `Endormissement${pct}`, "Coucher naturel en cours : appuyer pour l'arrêter et sortir du Sommeil"],
+      sommeil: ["blue", "mdi:weather-night", en.next_wakeup ? `Sommeil · réveil ${hhmm(en.next_wakeup)}` : "Sommeil", "Appuyer pour sortir du Sommeil"],
+      reveil: ["amber", "mdi:weather-sunset-up", `Réveil${pct}`, "Réveil en cours : appuyer pour se lever tout de suite"],
+    }[en.phase] || ["", "mdi:weather-night", "Sommeil", "Lancer le coucher naturel"];
+    return `<button class="chip ${cls}" data-act="sleep" data-value="${en.phase === "standard" || !en.phase ? "on" : "off"}" title="${title}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
   }
 
   _powerD(r) {
@@ -479,7 +494,7 @@ class AvantiumCard extends HTMLElement {
     return `<div class="panel">
       <div class="panel-head">
         <button class="head-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || (en.profile === "sommeil" ? "mdi:weather-night" : "mdi:lightbulb-on-outline"))}"></ha-icon></button>
-        <div class="head-text" data-act="room-info"><b>${this.block === "room" ? esc(r.name) : this._title(r)}</b><span>${en.on ? this._subtitle(r) : "Éteint"}</span></div>
+        <div class="head-text" data-act="room-info"><b>${this.block === "room" ? esc(r.name) : this._title(r)}</b><span>${en.on || en.phase === "reveil" ? this._subtitle(r) : en.phase === "sommeil" ? "Sommeil" : "Éteint"}</span></div>
         <span class="big-level" id="lvl">${lvl ? `${lvl} %` : "Off"}</span>
         <button class="round" data-act="pop" data-value="lamps" aria-label="Régler chaque lampe"><ha-icon icon="mdi:tune-variant"></ha-icon></button>
       </div>
@@ -691,6 +706,7 @@ const STYLES = `
   .chip.static { cursor: default; padding: 0 12px; }
   .chip.green { background: var(--av-green); color: #fff; }
   .chip.blue { background: var(--av-blue); color: #fff; }
+  .chip.amber { background: #b7791f; color: #fff; }
   .chip.lit { background: color-mix(in srgb, var(--glow) 35%, var(--av-panel)); }
   .reason-line { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .reason-line ha-icon { --mdc-icon-size: 14px; }

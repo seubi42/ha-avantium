@@ -294,3 +294,63 @@ async def test_manual_presence_overrides_sensor_and_recent_ambiances(hass: HomeA
         data = await _ws(client, action="room_control", area_id=prime.id, ambiance=amb)
     room = next(r for r in data["result"]["rooms"] if r["area_id"] == prime.id)
     assert room["recent_ambiances"] == ["miami", "spatial", "blanc"]
+
+
+async def test_natural_bedtime_and_simulated_wakeup(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "on", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="set_bedroom", area_id=prime.id, bedroom=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.prime_sommeil").state == "off"
+    hass.states.async_set(ids["bedside"], "on", {"brightness": 200, "color_temp_kelvin": 3200, "supported_color_modes": ["color_temp"]})
+
+    # Natural bedtime: Endormissement, then Sommeil and everything off.
+    data = await _ws(client, action="sleep", area_id=prime.id, on=True)
+    room = next(r for r in data["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["engine"]["phase"] == "endormissement"
+    assert hass.states.get("switch.prime_sommeil").state == "on"
+    freezer.tick(timedelta(minutes=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    mid = [c for c in on if c.data["entity_id"] == ids["bedside"]][-1].data
+    assert 0 < mid["brightness"] < 200 and mid["color_temp_kelvin"] < 3200
+    freezer.tick(timedelta(minutes=6))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+    assert hass.states.get("switch.prime_sommeil").attributes["etat"] == "sommeil"
+    assert off
+    # Sommeil: presence never switches on.
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").state == "off"
+
+    # Wake-up 07:00 / 20 min, played with the natural light's simulated clock.
+    client = await hass_ws_client(hass)  # the clock moved: a fresh connection
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"wakeup_enabled": True, "wakeup_time": "07:00", "wakeup_duration_min": 20})
+    hass.states.async_set(ids["bedside"], "off", {"supported_color_modes": ["color_temp"]})
+    count = len(on)
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "natural_light", "changes": {"simulated_minute": 6 * 60 + 50}})
+    await client.receive_json()
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.prime_sommeil").attributes["etat"] == "reveil"
+    assert len(on) > count and on[-1].data["color_temp_kelvin"] <= 3000  # warm first light
+
+    # Back before 06:40: asleep again (the wake-up can be replayed).
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "natural_light", "changes": {"simulated_minute": 6 * 60 + 30}})
+    await client.receive_json()
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.prime_sommeil").attributes["etat"] == "sommeil"
+
+    # 07:00 reached: out of Sommeil, lights on in Naturel.
+    for minute in (6 * 60 + 45, 7 * 60 + 1):
+        await client.send_json_auto_id({"type": "avantium/module/update", "module": "natural_light", "changes": {"simulated_minute": minute}})
+        await client.receive_json()
+        await hass.async_block_till_done()
+    assert hass.states.get("switch.prime_sommeil").state == "off"
+    light = hass.states.get("light.prime_eclairage")
+    assert light.state == "on" and light.attributes["etat"] == "standard"

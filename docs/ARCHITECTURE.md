@@ -200,6 +200,15 @@ travail (par défaut), télétravail, heures des repas, vide.
 - Action `set_schedule` (ouverte aux utilisateurs) ; la fiche pièce expose
   `schedule`, `schedule_saved`, `schedule_now` (état et prochain changement).
 
+## Coucher et réveil naturels
+
+Réservés aux pièces marquées « chambre ». Le calcul pur est dans `core/transitions.py` (`bedtime_frame`, `wakeup_frame`, `wakeup_window`), le pilotage dans `modules/rooms/engine.py` (`async_start_sleep`, `async_clock`, `phase()`).
+
+- **Coucher** : la pastille Sommeil (ou `switch.<pièce>_sommeil`) lance une descente de `sleep_duration_min` (10 min) : la lumière se réchauffe, le plafonnier baisse plus vite (P0×(1-t)²) que les chevets (P0×(1-t)). À la fin, tout est éteint et la pièce reste en Sommeil : la présence n'allume plus rien. Toucher au variateur arrête la descente (Sommeil manuel).
+- **Réveil** : désactivé par défaut (`switch.<pièce>_reveil_actif`). Démarre `wakeup_duration_min` avant `wakeup_time`, seulement si la pièce dort, chaud sur les chevets, le plafonnier rejoint en fin de montée, jusqu'à `wakeup_power`. À l'heure, la pièce sort du Sommeil en Naturel. Toucher à la lumière arrête le réveil.
+- **Simulation** : l'horloge des transitions est celle de l'onglet Lumière naturelle (`natural.now()`). Déplacer l'heure simulée fait avancer le coucher et le réveil ; revenir avant le début du réveil rendort la pièce pour le rejouer.
+- **Préférences** : chaque bloc a un bouton « Par défaut » (action `reset_prefs` avec les clés du bloc, ou `zones` pour la répartition).
+
 ## Thèmes
 
 `core/themes.py` (pur) + `modules/themes/` (stockage, admin uniquement).

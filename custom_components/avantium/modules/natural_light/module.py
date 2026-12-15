@@ -111,6 +111,10 @@ class NaturalLightModule(AvantiumModule):
         config = self.hass.config
         return AstralSolarModel(config.latitude, config.longitude, config.elevation or 0)
 
+    def now(self) -> datetime:
+        """Avantium's clock: real time, or the simulated time of day (panel slider)."""
+        return self._moment(self.simulated_minute)
+
     def _moment(self, simulated_minute: int | None) -> datetime:
         """Real now, or today at the simulated time of day."""
         now = dt_util.now()

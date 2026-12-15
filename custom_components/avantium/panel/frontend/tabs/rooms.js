@@ -8,6 +8,27 @@
  * Every change is a standard HA label (visible in Settings › Labels); the
  * panel only shows what the engine discovered and sends the user's choices.
  */
+/** Copy text, also on plain http where navigator.clipboard does not exist. */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_err) { /* fall back below */ }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;";
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_err) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
 const V = new URL(import.meta.url).search;
 const { cardStyles, kelvinToHex, kelvinGradient } = await import(`../components/theme.js${V}`);
 const { roomStore, cardYaml } = await import(`../cards/avantium-cards.js${V}`);
@@ -182,10 +203,7 @@ class AvantiumTabRooms extends HTMLElement {
         break;
       case "copy-card": {
         const yaml = cardYaml(el.dataset.type, { area: this._view.area, mode: el.dataset.mode || "detaille" });
-        navigator.clipboard?.writeText(yaml).then(
-          () => { this._flash = "Carte copiée : dans un tableau, Modifier › Ajouter une carte › Manuel, puis collez."; this._render(); },
-          () => { this._flash = `Copie impossible ici. YAML : ${yaml.replace(/\n/g, " · ")}`; this._render(); },
-        );
+        copyText(yaml).then((ok) => this._showYaml(yaml, ok));
         break;
       }
       case "navigate":
@@ -237,6 +255,9 @@ class AvantiumTabRooms extends HTMLElement {
         if (this._roomTab === "pilotage" && this._room(this._view.area)?.engine) {
           this._act({ action: "room_control", area_id: this._view.area, profile: this._profile }, this._profile === "sommeil" ? "Profil Sommeil" : "Profil Standard");
         } else this._render();
+        break;
+      case "reset-prefs":
+        this._act({ action: "reset_prefs", area_id: this._view.area, keys: el.dataset.keys ? el.dataset.keys.split(",") : [], zones: el.dataset.zones === "1" }, "Valeurs par défaut rétablies");
         break;
       case "reset-zone":
         this._act({ action: "reset_zone", area_id: this._view.area, entity_id: entity }, "Valeurs par défaut du rôle rétablies");
@@ -852,6 +873,14 @@ class AvantiumTabRooms extends HTMLElement {
     return `<label class="toggle pref-toggle"><input type="checkbox" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}><span>${label}<small>${hint}</small></span></label>`;
   }
 
+  /** "Par défaut" button of a preferences block: active only when something differs. */
+  _resetBtn(r, keys, zones = false) {
+    const d = this._data.pref_defaults || {};
+    const changed = keys.some((k) => d[k] !== undefined && r.prefs[k] !== d[k])
+      || (zones && r.equipment.some((e) => e.zone && Object.values(e.zone).some((z) => z.custom)));
+    return `<button class="reset-btn" data-do="reset-prefs" data-keys="${keys.join(",")}" data-zones="${zones ? "1" : ""}" ${changed ? "" : "disabled"} title="${changed ? "Remettre les valeurs par défaut de ce bloc" : "Déjà aux valeurs par défaut"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button>`;
+  }
+
   _renderPrefs(r) {
     if (!r.managed) return `<div class="empty">Ajoutez la pièce à AVANTIUM pour régler ses préférences.</div>`;
     const p = r.prefs;
@@ -861,7 +890,7 @@ class AvantiumTabRooms extends HTMLElement {
     const lights = this._active(r, "light");
     return `
       <div class="card">
-        <div class="kind-head"><ha-icon icon="mdi:knob"></ha-icon><h2>Variateur et couleur</h2></div>
+        <div class="kind-head"><ha-icon icon="mdi:knob"></ha-icon><h2>Variateur et couleur</h2>${this._resetBtn(r, ["dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"])}</div>
         <p class="subtitle">Ce que fait le variateur de la pièce en ambiance Naturel, en plus de régler la puissance.</p>
         ${this._prefToggle(r, "dimmer_temperature", "Le variateur change aussi la température", "Plus chaud quand on baisse, plus froid quand on monte, autour de la lumière naturelle.")}
         <div class="temp-preview ${p.dimmer_temperature ? "" : "off"}">
@@ -876,7 +905,7 @@ class AvantiumTabRooms extends HTMLElement {
       </div>
 
       <div class="card">
-        <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._profileSwitch()}</div>
+        <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._resetBtn(r, [], true)}${this._profileSwitch()}</div>
         <p class="subtitle">Chaque lampe a une <b>part</b> (sa puissance quand le variateur est à fond${this._profile === "sommeil" ? `, dans la limite du plafond Sommeil de ${p.sleep_ceiling} %` : ""}) et un <b>seuil</b> (la position du variateur où elle s'allume). Le graphique montre qui s'allume, et à quel niveau.</p>
         ${lights.length ? this._distributionChart(r, lights) : `<div class="empty">Aucune lampe confirmée dans la pièce.</div>`}
         <div class="zones">${lights.map((e, i) => this._zoneRow(e, i)).join("")}</div>
@@ -884,14 +913,14 @@ class AvantiumTabRooms extends HTMLElement {
 
       <div class="prefs-cols">
         <div class="card">
-          <div class="kind-head"><ha-icon icon="mdi:weather-night"></ha-icon><h2>Sommeil</h2></div>
+          <div class="kind-head"><ha-icon icon="mdi:weather-night"></ha-icon><h2>Sommeil</h2>${this._resetBtn(r, ["sleep_ceiling", "sleep_kelvin", "sleep_duration_min"])}</div>
           <p class="subtitle">${r.bedroom ? "Profil de nuit de la chambre et coucher naturel." : "Activez le profil chambre (en haut) pour le coucher et le réveil naturels."}</p>
           ${this._prefSlider(r, "sleep_ceiling", "Plafond de puissance", "Puissance maximale de chaque lampe en Sommeil, variateur à fond.", 1, 100)}
           ${this._prefSlider(r, "sleep_kelvin", "Température", "Blanc très chaud conseillé la nuit.", 1500, 6500, 50)}
           ${this._prefSlider(r, "sleep_duration_min", "Durée du coucher naturel", "Temps pour descendre doucement jusqu'à l'extinction.", 1, 60)}
         </div>
         <div class="card">
-          <div class="kind-head"><ha-icon icon="mdi:weather-sunset-up"></ha-icon><h2>Réveil</h2></div>
+          <div class="kind-head"><ha-icon icon="mdi:weather-sunset-up"></ha-icon><h2>Réveil</h2>${this._resetBtn(r, ["wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"])}</div>
           <p class="subtitle">Désactivé par défaut, pour ne réveiller personne sans le vouloir.</p>
           ${this._prefToggle(r, "wakeup_enabled", "Réveil programmé", "Lumière (et volets) qui montent progressivement avant l'heure.")}
           <div class="pref ${p.wakeup_enabled ? "" : "dim"}"><div class="pref-head"><label>Heure du réveil</label></div><input type="time" class="time" value="${p.wakeup_time}" data-do="pref" data-key="wakeup_time"></div>
@@ -901,7 +930,7 @@ class AvantiumTabRooms extends HTMLElement {
           </div>
         </div>
         <div class="card">
-          <div class="kind-head"><ha-icon icon="mdi:motion-sensor"></ha-icon><h2>Présence et luminosité</h2></div>
+          <div class="kind-head"><ha-icon icon="mdi:motion-sensor"></ha-icon><h2>Présence et luminosité</h2>${this._resetBtn(r, ["lux_threshold", "presence_delay_s", "absence_delay_s"])}</div>
           <p class="subtitle">Quand allumer et éteindre automatiquement.</p>
           ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "En dessous, il fait assez sombre pour allumer.", 0, 1000, 5)}
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
@@ -910,6 +939,43 @@ class AvantiumTabRooms extends HTMLElement {
       </div>
       ${this._scheduleCard(r)}
       <p class="hint center">Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer.</p>`;
+  }
+
+  /** Popup with the card YAML, selected and ready to copy by hand. */
+  _showYaml(yaml, copied) {
+    const root = this.shadowRoot;
+    root.querySelector("dialog.yaml-pop")?.remove();
+    const dlg = document.createElement("dialog");
+    dlg.className = "yaml-pop";
+    dlg.innerHTML = `
+      <div class="yaml-head">
+        <ha-icon icon="${copied ? "mdi:check-circle" : "mdi:content-copy"}"></ha-icon>
+        <div>
+          <div class="yaml-title">${copied ? "Carte copiée" : "Code de la carte"}</div>
+          <div class="hint">${copied ? "C'est aussi ci-dessous si besoin." : "Sélectionné : faites Ctrl+C."} Dans un tableau : Modifier › Ajouter une carte › Manuel, puis collez.</div>
+        </div>
+      </div>
+      <textarea readonly spellcheck="false"></textarea>
+      <div class="yaml-actions"><button class="small-btn" data-yaml="copy"><ha-icon icon="mdi:content-copy"></ha-icon>Copier</button><button class="small-btn" data-yaml="close">Fermer</button></div>`;
+    const ta = dlg.querySelector("textarea");
+    ta.value = yaml;
+    ta.rows = Math.min(12, yaml.split("\n").length + 1);
+    dlg.addEventListener("click", async (ev) => {
+      if (ev.target === dlg) return dlg.close();
+      const b = ev.target.closest("[data-yaml]");
+      if (!b) return;
+      if (b.dataset.yaml === "close") return dlg.close();
+      ta.focus(); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (_e) { ok = false; }
+      if (!ok) ok = await copyText(yaml);
+      b.innerHTML = ok ? '<ha-icon icon="mdi:check"></ha-icon>Copié' : "Ctrl+C";
+    });
+    dlg.addEventListener("close", () => dlg.remove());
+    root.appendChild(dlg);
+    dlg.showModal();
+    ta.focus();
+    ta.select();
   }
 
   // ----- planning
@@ -1192,6 +1258,21 @@ const STYLES = `
   .upresence.on { color: #81c784; } .upresence.on i { background: #66bb6a; box-shadow: 0 0 8px #66bb6a; }
   .usage-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px; text-align: center; }
   .usage-empty ha-icon { --mdc-icon-size: 40px; color: var(--primary-color); }
+  dialog.yaml-pop { border: none; border-radius: 20px; padding: 18px; width: min(520px, 92vw); background: var(--card-background-color, #1c1f26); color: var(--primary-text-color); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  dialog.yaml-pop::backdrop { background: rgba(0,0,0,.55); }
+  .yaml-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+  .yaml-head ha-icon { color: var(--primary-color); }
+  .yaml-title { font-size: 16px; font-weight: 500; margin-bottom: 2px; }
+  dialog.yaml-pop textarea { width: 100%; box-sizing: border-box; border: none; border-radius: 12px; padding: 12px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+  .yaml-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .yaml-actions button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: inherit; font-size: 13px; cursor: pointer; }
+  .yaml-actions button[data-yaml="copy"] { background: var(--primary-color); color: #fff; }
+  .yaml-actions ha-icon { --mdc-icon-size: 16px; }
+  .reset-btn { all: unset; cursor: pointer; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 10px; font-size: 12px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  .reset-btn ha-icon { --mdc-icon-size: 15px; }
+  .reset-btn:hover:not([disabled]) { color: var(--primary-text-color); }
+  .reset-btn[disabled] { opacity: .35; cursor: default; }
+  .kind-head .reset-btn + .segmented, .kind-head .reset-btn + * { margin-left: 8px; }
   .subtabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--divider-color); }
   .subtabs button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; font-size: 14px; color: var(--secondary-text-color); border-bottom: 2px solid transparent; }
   .subtabs button.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }

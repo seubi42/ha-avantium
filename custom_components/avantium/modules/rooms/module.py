@@ -12,6 +12,7 @@ for the room engine.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from homeassistant.const import Platform
@@ -99,7 +100,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule"}
+        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs"}
     )
 
     def __init__(self, runtime) -> None:
@@ -137,6 +138,16 @@ class RoomsModule(AvantiumModule):
     def _natural_light_changed(self) -> None:
         for engine in self.engines.values():
             self.hass.async_create_task(engine.async_follow_natural_light())
+            self.hass.async_create_task(engine.async_clock())
+
+    def clock(self) -> datetime:
+        """Avantium's clock: the natural light's simulated time when there is one."""
+        natural = self.runtime.modules.get("natural_light")
+        return natural.now() if natural is not None and hasattr(natural, "now") else dt_util.now()
+
+    def simulating(self) -> bool:
+        natural = self.runtime.modules.get("natural_light")
+        return getattr(natural, "simulated_minute", None) is not None
 
     @callback
     def themes_changed(self) -> None:
@@ -157,6 +168,7 @@ class RoomsModule(AvantiumModule):
         for area_id, room in managed.items():
             if area_id in self.engines:
                 self.engines[area_id].async_watch()
+                self._sync_bedroom_entities(area_id, room)
                 continue
             engine = RoomEngine(self, area_id, self._engine_state.get(area_id, {}))
             self.engines[area_id] = engine
@@ -167,6 +179,24 @@ class RoomsModule(AvantiumModule):
             self._room_entities[area_id] = [e for group in entities.values() for e in group]
             for platform, group in entities.items():
                 self.runtime.async_add_entities(platform, group)
+
+    def _sync_bedroom_entities(self, area_id: str, room: Room) -> None:
+        """Sommeil and Réveil switches exist in bedrooms only (spec §12.3)."""
+        from .entities import SleepSwitch, WakeupSwitch  # local import: avoids a cycle
+
+        current = self._room_entities.setdefault(area_id, [])
+        extra = [e for e in current if isinstance(e, (SleepSwitch, WakeupSwitch))]
+        if room.bedroom and not extra:
+            engine = self.engines[area_id]
+            new = [SleepSwitch(self, engine, room), WakeupSwitch(self, engine, room)]
+            current.extend(new)
+            self.runtime.async_add_entities(Platform.SWITCH, new)
+        elif not room.bedroom and extra:
+            ent_reg = er.async_get(self.hass)
+            for entity in extra:
+                current.remove(entity)
+                if entity.entity_id and ent_reg.async_get(entity.entity_id):
+                    ent_reg.async_remove(entity.entity_id)
 
     def _remove_room_entities(self, area_id: str) -> None:
         ent_reg = er.async_get(self.hass)
@@ -189,13 +219,22 @@ class RoomsModule(AvantiumModule):
         """Weekly habits of the room (the "travail" template until edited)."""
         return self._schedules.get(area_id) or schedule.default()
 
+    def set_prefs(self, area_id: str, changes: dict[str, Any]) -> None:
+        current = self._prefs.get(area_id, {})
+        values = validate_prefs({k: v for k, v in current.items() if k != "zones"}, changes)
+        self._prefs[area_id] = {**values, "zones": current.get("zones", {})}
+        self._save()
+        if engine := self.engines.get(area_id):
+            engine.evaluate()
+            engine._changed()
+
     def remember_level(self, area_id: str, profile: Profile, level: float) -> None:
         prefs = self._prefs.setdefault(area_id, {})
         prefs["standard_power" if profile is Profile.STANDARD else "sleep_power"] = int(round(level))
         self._save()
 
     def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
-        self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended")}
+        self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done") if k in state}
         self._save()
 
     def notify(self) -> None:
@@ -350,11 +389,7 @@ class RoomsModule(AvantiumModule):
             }
             self._save()
         elif action == "set_prefs":
-            area_id = self._room(changes["area_id"]).area.id
-            current = self._prefs.get(area_id, {})
-            values = validate_prefs({k: v for k, v in current.items() if k != "zones"}, changes.get("changes", {}))
-            self._prefs[area_id] = {**values, "zones": current.get("zones", {})}
-            self._save()
+            self.set_prefs(self._room(changes["area_id"]).area.id, changes.get("changes", {}))
         elif action in ("set_zone", "reset_zone"):
             room = self._room(changes["area_id"])
             eq = self._equipment(room, changes["entity_id"])
@@ -386,6 +421,22 @@ class RoomsModule(AvantiumModule):
         elif action == "room_control":
             engine = self._engine(self._room(changes["area_id"]).area.id)
             await engine.async_set(**{k: changes[k] for k in ("control", "ambiance", "profile") if k in changes})
+        elif action == "reset_prefs":
+            area_id = self._room(changes["area_id"]).area.id
+            keys = changes.get("keys") or []
+            unknown = [k for k in keys if k not in PREF_DEFAULTS]
+            if unknown:
+                raise ValueError(f"Réglage inconnu : {unknown[0]}")
+            if changes.get("zones"):
+                self._prefs.setdefault(area_id, {})["zones"] = {}
+            self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys})
+        elif action == "sleep":
+            room = self._room(changes["area_id"])
+            engine = self._engine(room.area.id)
+            if changes.get("on"):
+                await engine.async_start_sleep()
+            else:
+                await engine.async_stop_sleep()
         elif action == "set_presence":
             room = self._room(changes["area_id"])
             present = changes.get("present")
@@ -517,6 +568,7 @@ class RoomsModule(AvantiumModule):
             "kinds": KIND_NAMES,
             "ambiances": self.ambiances(),
             "schedule_templates": schedule.TEMPLATES,
+            "pref_defaults": PREF_DEFAULTS,
             "rooms": data,
             "stats": {
                 "managed": sum(r["managed"] for r in data),
