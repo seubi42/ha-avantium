@@ -57,6 +57,7 @@ CIRCADIAN_TRANSITION_S = 30
 TRANSITION_TICK = timedelta(seconds=20)  # one command per lamp per tick during bedtime / wake-up
 JOURNAL_MAX = 60  # decisions kept per room for the Diagnostic tab
 COMMANDS_MAX = 15  # last light commands kept per room
+MIN_GAP_S = 0.4  # one command per lamp at most this often; in between, only the latest is kept
 
 STATE_DEFAULTS: dict[str, Any] = {
     "control": "auto",
@@ -67,6 +68,9 @@ STATE_DEFAULTS: dict[str, Any] = {
     "asleep": False,  # voluntary Sommeil (spec §8.1): presence never switches the lights on
     "wake_done": None,  # date of the last wake-up, one per day (§9.1)
     "covers_override": None,  # shutters paused by a hand until this time (§10)
+    "t_kind": None,  # bedtime / wake-up running, kept to recover from a restart (§15.4)
+    "t_end": None,
+    "wake_exit_at": None,  # wake-up cut by a restart: leave Sommeil at this time, no light
 }
 
 
@@ -108,16 +112,49 @@ class RoomEngine:
         self._last_sig: dict[str, Any] | None = None
         self._last_source = "auto"
         self.covers = RoomCovers(self)
+        self.commands_coalesced = 0
+        self._last_sent: dict[str, float] = {}
+        self._queued: dict[str, tuple[str, dict[str, Any]]] = {}
+        self._flush: dict[str, CALLBACK_TYPE] = {}
 
     # ------------------------------------------------------------ lifecycle
     @callback
     def async_start(self) -> None:
+        self._recover()
         self.async_watch()
         self.covers.async_watch()
         self._unsub_minute = async_track_time_interval(self.hass, self._async_minute, SCHEDULE_TICK)
         if self.state["on"] and self.theme():
             self._start_animation()
         self.evaluate()
+
+    def _recover(self) -> None:
+        """A bedtime or wake-up was cut by a restart (spec §15.4): never replay it."""
+        kind = self.state.get("t_kind")
+        if not kind:
+            return
+        end = dt_util.parse_datetime(self.state["t_end"]) if self.state.get("t_end") else None
+        self.state["t_kind"] = self.state["t_end"] = None
+        now = self._now()
+        if kind == "bedtime":
+            self.state["asleep"] = True
+            self.state["profile"] = str(Profile.SLEEP)
+            if end is not None and now < end:
+                self.state["control"] = "manuel"
+                self._log("phase", "Coucher interrompu par un redémarrage : Sommeil manuel, sans reprise")
+            else:
+                self._log("phase", "Coucher interrompu par un redémarrage : Sommeil")
+        elif kind == "wakeup":
+            if end is not None:
+                self.state["wake_done"] = end.date().isoformat()
+            if end is not None and now < end:
+                self.state["wake_exit_at"] = end.isoformat()
+                self._log("phase", f"Réveil interrompu par un redémarrage : pas de rallumage, sortie du Sommeil à {dt_util.as_local(end):%H:%M}")
+            else:
+                self.state["asleep"] = False
+                self.state["profile"] = str(Profile.STANDARD)
+                self._log("phase", "Réveil interrompu par un redémarrage : sortie du Sommeil")
+        self.module.save_engine_state(self.area_id, self.state)
 
     @callback
     def async_stop(self) -> None:
@@ -126,6 +163,10 @@ class RoomEngine:
                 unsub()
         self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = self._unsub_transition = None
         self.covers.async_stop()
+        for unsub in self._flush.values():
+            unsub()
+        self._flush.clear()
+        self._queued.clear()
         self._listeners.clear()
 
     @callback
@@ -424,6 +465,7 @@ class RoomEngine:
             self._mark_wake_done()
 
     def _end_transition(self) -> None:
+        self.state["t_kind"] = self.state["t_end"] = None
         if self._unsub_transition:
             self._unsub_transition()
         self._unsub_transition = None
@@ -479,6 +521,8 @@ class RoomEngine:
         self._t_points = start
         self._t_start = self._now()
         self._t_end = self._t_start + timedelta(minutes=self.prefs()["sleep_duration_min"])
+        self.state["t_kind"], self.state["t_end"] = "bedtime", self._t_end.isoformat()
+        self.state["wake_exit_at"] = None
         self._start_ticks()
         self.evaluate()
         self._changed()
@@ -489,6 +533,7 @@ class RoomEngine:
         self._end_transition()
         self.state["asleep"] = False
         self.state["profile"] = str(Profile.STANDARD)
+        self.state["wake_exit_at"] = None
         self._mark_wake_done()
         if self.state["on"]:
             await self.async_apply()
@@ -515,6 +560,7 @@ class RoomEngine:
         self.transition = "wakeup"
         self.covers.wake_reset()
         self._t_start, self._t_end = start, end
+        self.state["t_kind"], self.state["t_end"] = "wakeup", end.isoformat()
         self._t_dark = self.presence() is False  # confirmed absence: no light (§9.2)
         self._t_points = [] if self._t_dark else self._wake_points()
         self._start_ticks()
@@ -541,6 +587,15 @@ class RoomEngine:
         await self.covers.async_tick()
         now = self._now()
         prefs = self.prefs()
+        exit_at = self.state.get("wake_exit_at")
+        if exit_at and not self.transition and now >= dt_util.parse_datetime(exit_at):
+            # Wake-up cut by a restart: leave Sommeil at the planned time, without light (§15.4).
+            self.state["wake_exit_at"] = None
+            self.state["asleep"] = False
+            self.state["profile"] = str(Profile.STANDARD)
+            self.evaluate()
+            self._changed()
+            return
         if self.transition == "bedtime":
             total = (self._t_end - self._t_start).total_seconds()
             t = (now - self._t_start).total_seconds() / total if total else 1
@@ -581,6 +636,8 @@ class RoomEngine:
 
     async def _send_frame(self, frame: list[LampPoint], step_s: float) -> None:
         for point in frame:
+            if not self._available(point.entity_id):
+                continue
             if point.power <= 0:
                 state = self.hass.states.get(point.entity_id)
                 if state is not None and state.state == "on":
@@ -636,6 +693,11 @@ class RoomEngine:
     async def _call(self, service: str, data: dict[str, Any]) -> None:
         await self.call_service("light", service, data)
 
+    def _available(self, entity_id: str) -> bool:
+        """An unavailable lamp is skipped: it never blocks the room (spec §15.5)."""
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state not in ("unavailable", "unknown")
+
     async def async_apply(self) -> None:
         """Send the room's current light (power + colour/effect) to its lamps."""
         room = self.room()
@@ -648,6 +710,8 @@ class RoomEngine:
         targets = self.module.room_targets(room, self.level(), profile, kelvin_override=override)
         for index, target in enumerate(targets):
             entity_id = target["entity_id"]
+            if not self._available(entity_id):
+                continue
             if target["brightness"] == 0:
                 await self._call("turn_off", {"entity_id": entity_id})
                 continue
@@ -712,7 +776,7 @@ class RoomEngine:
             self._last_step = now
         targets = {t["entity_id"]: t for t in self.module.room_targets(room, self.level(), Profile.STANDARD)}
         for index, (entity_id, target) in enumerate(targets.items()):
-            if not target["brightness"]:
+            if not target["brightness"] or not self._available(entity_id):
                 continue
             lamp = self._lamp(entity_id)
             kind = family(theme, lamp)
@@ -739,7 +803,40 @@ class RoomEngine:
         self._notify_only()
 
     async def call_service(self, domain: str, service: str, data: dict[str, Any]) -> None:
-        """Every command of the room goes through here (logged for the Diagnostic tab)."""
+        """Every command of the room goes through here (logged for the Diagnostic tab).
+
+        Direct commands to one lamp are paced (Zigbee): within ``MIN_GAP_S`` of
+        the previous one, only the latest is kept and sent when the gap is over.
+        """
+        entity = data.get("entity_id")
+        # Timed steps (bedtime, wake-up, natural light) are already paced by their tick.
+        if domain == "light" and isinstance(entity, str) and "transition" not in data:
+            now = self.hass.loop.time()
+            wait = MIN_GAP_S - (now - self._last_sent.get(entity, float("-inf")))
+            if wait > 0:
+                if entity in self._queued:
+                    self.commands_coalesced += 1
+                self._queued[entity] = (service, data)
+                if entity not in self._flush:
+
+                    @callback
+                    def _later(_now: datetime, e: str = entity) -> None:
+                        self._flush_lamp(e)
+
+                    self._flush[entity] = async_call_later(self.hass, wait, _later)
+                return
+            self._last_sent[entity] = now
+        await self._send(domain, service, data)
+
+    @callback
+    def _flush_lamp(self, entity_id: str) -> None:
+        self._flush.pop(entity_id, None)
+        queued = self._queued.pop(entity_id, None)
+        if queued is not None:
+            self._last_sent[entity_id] = self.hass.loop.time()
+            self.hass.async_create_task(self._send("light", *queued))
+
+    async def _send(self, domain: str, service: str, data: dict[str, Any]) -> None:
         self.commands_total += 1
         entry = {"at": dt_util.now().isoformat(), "service": service if domain == "light" else f"{domain}.{service}",
                  **{k: v for k, v in data.items() if k != "entity_id"}}
@@ -857,6 +954,7 @@ class RoomEngine:
             "lamps": lamps,
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
             "commands_total": self.commands_total,
+            "commands_coalesced": self.commands_coalesced,
             "commands_failed": self.commands_failed,
             "commands": list(self.commands),
             "journal": list(self.journal),

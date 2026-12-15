@@ -164,7 +164,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
         ${this._fact("mdi:timer-sand", "Minuterie", e.pending === "on" ? "Allumage prévu" : e.pending === "off" ? "Extinction prévue" : "Aucune", `Délais : allumage ${dur(e.presence_delay_s)} · extinction ${dur(e.absence_delay_s)}`, e.pending ? "warn" : "")}
         ${room.bedroom ? this._fact("mdi:alarm", "Réveil", e.next_wakeup ? hm(e.next_wakeup) : "Désactivé", st.asleep ? "La pièce dort" : "La pièce est éveillée", st.asleep ? "info" : "") : ""}
         ${e.covers ? this._fact("mdi:window-shutter-auto", "Volets", !e.covers.auto ? "Automatisme désactivé" : e.covers.override_until ? `En pause jusqu'à ${hm(e.covers.override_until)}` : "Automatique", `${e.covers.position != null ? `Position ${e.covers.position} % · ` : `État ${e.covers.status} · `}${e.covers.next_event ? `${e.covers.next_event.kind === "open" ? "ouverture" : "fermeture"} vers ${hm(e.covers.next_event.at)}` : ""}`, e.covers.override_until ? "warn" : e.covers.auto ? "ok" : "") : ""}
-        ${this._fact("mdi:send-outline", "Commandes", `${e.commands_total} envoyée${e.commands_total > 1 ? "s" : ""}`, e.commands_failed ? `${e.commands_failed} refusée(s) par HA` : "Aucune refusée", e.commands_failed ? "bad" : "")}
+        ${this._fact("mdi:send-outline", "Commandes", `${e.commands_total} envoyée${e.commands_total > 1 ? "s" : ""}`, `${e.commands_failed ? `${e.commands_failed} refusée(s) par HA` : "Aucune refusée"}${e.commands_coalesced ? ` · ${e.commands_coalesced} regroupée(s)` : ""}`, e.commands_failed ? "bad" : "")}
       </div>
 
       <h3 class="section">Lampes : état réel et cible</h3>

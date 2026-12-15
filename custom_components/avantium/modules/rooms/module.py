@@ -237,7 +237,8 @@ class RoomsModule(AvantiumModule):
         self._save()
 
     def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
-        self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done") if k in state}
+        self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done",
+                                                     "covers_override", "t_kind", "t_end", "wake_exit_at") if k in state}
         self._save()
 
     def notify(self) -> None:
@@ -259,7 +260,9 @@ class RoomsModule(AvantiumModule):
         self._listeners.clear()
 
     @callback
-    def _async_registry_changed(self, _event: Event) -> None:
+    def _async_registry_changed(self, event: Event) -> None:
+        if event.event_type == ar.EVENT_AREA_REGISTRY_UPDATED and event.data.get("action") == "remove":
+            self._purge(event.data.get("area_id"))
         self._rooms = None
         self._sync_engines()
         self._notify()
@@ -540,6 +543,14 @@ class RoomsModule(AvantiumModule):
                 "kelvin": lamp_k,
             })
         return targets
+
+    def _purge(self, area_id: str | None) -> None:
+        """A deleted area leaves nothing behind (its engine stops in _sync_engines)."""
+        if not area_id:
+            return
+        for store in (self._validated, self._prefs, self._presence, self._engine_state, self._schedules, self._recent, self._order):
+            store.pop(area_id, None)
+        self._save()
 
     def _forget(self, area_id: str) -> None:
         if self._validated.pop(area_id, None) is not None:

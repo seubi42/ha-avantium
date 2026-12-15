@@ -1,1 +1,3 @@
-pytest-homeassistant-custom-component
+# Versions used by the test suite (same as the CI). Bump them together.
+pytest-homeassistant-custom-component==0.13.316
+home-assistant-frontend==20260128.6

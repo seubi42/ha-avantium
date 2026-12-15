@@ -291,6 +291,18 @@ Onglet admin, module `modules/diagnostic` (aucun réglage, aucune entité). Il l
 
 Le journal est alimenté par `_journal()`, appelé à chaque notification du moteur : il compare l'état (allumé, mode, ambiance, profil, sommeil, transition, raison) au précédent et note chaque différence. Rien n'est persisté. Action : `clear_journal`.
 
+## Robustesse
+
+- **Redémarrage pendant un coucher ou un réveil** (spec §15.4) : le moteur garde `t_kind` et `t_end` dans son état. Au démarrage, rien n'est rejoué : coucher interrompu → Sommeil (manuel si l'échéance n'était pas passée) ; réveil interrompu → pas de rallumage, sortie du Sommeil à l'heure prévue (`wake_exit_at`), réveil du jour marqué comme fait. Le Diagnostic le note dans le journal.
+- **Lampe indisponible** : ignorée par l'application, les transitions et les animations ; le reste de la pièce fonctionne.
+- **Débit Zigbee** : une commande directe par lampe au plus toutes les 0,4 s ; entre deux, seule la dernière consigne est gardée puis envoyée (variateur glissé, rafales). Les pas des transitions et de la lumière naturelle sont déjà espacés par leur propre minuterie.
+- **Pièce supprimée** dans HA : moteur arrêté, entités retirées, et toutes ses données (préférences, planning, état, ordre, récents) effacées.
+- **Volets** : rien ne bouge au démarrage ; les événements passés ne sont jamais rejoués.
+
+## Intégration continue
+
+`.github/workflows/tests.yml` : pytest avec Home Assistant (versions figées dans `requirements_test.txt`), `ruff --select F,E9` sur l'intégration, `node --check` sur le JavaScript, validité des JSON et même numéro de version dans `const.py`, `manifest.json` et `pyproject.toml`. `hacs.json` permet l'installation comme dépôt personnalisé HACS.
+
 ## Sécurité
 
 - Le panneau est visible par tous : l'onglet Pièces est l'écran d'utilisation.
