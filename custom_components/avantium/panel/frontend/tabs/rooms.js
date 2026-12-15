@@ -105,6 +105,7 @@ class AvantiumTabRooms extends HTMLElement {
     this._brush = "presence"; // schedule painting layer
     this._sched = null; // {area, presence: {day: bool[48]}, sleep: {...}, dirty}
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._paintStart(ev));
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._orderStart(ev));
     this.shadowRoot.addEventListener("pointerover", (ev) => this._paintMove(ev));
     window.addEventListener("pointerup", () => { this._painting = null; });
   }
@@ -256,6 +257,18 @@ class AvantiumTabRooms extends HTMLElement {
           this._act({ action: "room_control", area_id: this._view.area, profile: this._profile }, this._profile === "sommeil" ? "Profil Sommeil" : "Profil Standard");
         } else this._render();
         break;
+      case "reset-order":
+        this._act({ action: "set_ambiance_order", area_id: this._view.area, order: [] }, "Ordre par défaut rétabli");
+        break;
+      case "order-move": {
+        const ids = [...this.shadowRoot.querySelectorAll(".order-list .order-row")].map((x) => x.dataset.id);
+        const i = ids.indexOf(el.dataset.id);
+        const j = i + Number(el.dataset.dir);
+        if (i < 0 || j < 0 || j >= ids.length) break;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        this._act({ action: "set_ambiance_order", area_id: this._view.area, order: ids });
+        break;
+      }
       case "reset-prefs":
         this._act({ action: "reset_prefs", area_id: this._view.area, keys: el.dataset.keys ? el.dataset.keys.split(",") : [], zones: el.dataset.zones === "1" }, "Valeurs par défaut rétablies");
         break;
@@ -474,6 +487,7 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   _render() {
+    if (this._orderDragging) return; // keep the row under the finger while it is dragged
     const view = !this._data ? this._skeleton() : this._view.name === "room" ? this._renderRoom() : this._view.name === "assistant" ? this._renderAssistant() : this._renderList();
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
@@ -937,8 +951,66 @@ class AvantiumTabRooms extends HTMLElement {
           ${this._prefSlider(r, "absence_delay_s", "Délai avant extinction", "Temps sans présence avant d'éteindre.", 0, 3600, 10)}
         </div>
       </div>
+      ${this._orderCard(r)}
       ${this._scheduleCard(r)}
       <p class="hint center">Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer.</p>`;
+  }
+
+  // ----- ambiance order
+  _orderedAmbiances(r) {
+    const catalogue = this._data.ambiances || [];
+    const byId = Object.fromEntries(catalogue.map((a) => [a.id, a]));
+    const custom = (r.ambiance_order || []).filter((id) => byId[id]);
+    return [...custom.map((id) => byId[id]), ...catalogue.filter((a) => !custom.includes(a.id))];
+  }
+
+  _orderCard(r) {
+    const list = this._orderedAmbiances(r);
+    if (!list.length) return "";
+    const custom = (r.ambiance_order || []).length > 0;
+    return `<div class="card">
+      <div class="kind-head"><ha-icon icon="mdi:sort"></ha-icon><h2>Ordre des ambiances</h2><button class="reset-btn" data-do="reset-order" ${custom ? "" : "disabled"} title="${custom ? "Revenir à l'ordre du catalogue et aux ambiances récentes" : "Déjà l'ordre par défaut"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button></div>
+      <p class="subtitle">${custom
+        ? "Glissez pour réordonner. Les 5 premières s'affichent sur la carte de la pièce, les autres sont dans « Autres »."
+        : "Par défaut, la carte montre Naturel, Blanc et vos ambiances récentes. Glissez une ambiance pour fixer votre propre ordre : les 5 premières s'afficheront sur la carte."}</p>
+      <div class="order-list">${list.map((a, i) => `
+        <div class="order-row ${custom && i < 5 ? "fav" : ""}" data-id="${esc(a.id)}" style="--c:${esc(a.color || "#888")}">
+          <span class="grip" title="Glisser pour déplacer"><ha-icon icon="mdi:drag-vertical"></ha-icon></span>
+          <span class="order-icon"><ha-icon icon="${esc(a.icon || "mdi:creation-outline")}"></ha-icon></span>
+          <span class="order-name">${esc(a.name)}</span>
+          ${custom && i < 5 ? `<span class="order-tag">Sur la carte</span>` : ""}
+          <button class="order-btn" data-do="order-move" data-id="${esc(a.id)}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button class="order-btn" data-do="order-move" data-id="${esc(a.id)}" data-dir="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </div>`).join("")}</div>
+    </div>`;
+  }
+
+  _orderStart(ev) {
+    const grip = ev.target.closest?.(".order-row .grip") || (ev.composedPath?.() || []).find((n) => n.classList?.contains("grip"));
+    if (!grip) return;
+    const row = grip.closest(".order-row");
+    const listEl = row.parentElement;
+    ev.preventDefault();
+    row.classList.add("dragging");
+    this._orderDragging = true;
+    const move = (e) => {
+      const rows = [...listEl.querySelectorAll(".order-row")].filter((x) => x !== row);
+      const after = rows.find((x) => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+      if (after) listEl.insertBefore(row, after); else listEl.appendChild(row);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      row.classList.remove("dragging");
+      this._orderDragging = false;
+      const ids = [...listEl.querySelectorAll(".order-row")].map((x) => x.dataset.id);
+      const before = this._orderedAmbiances(this._room(this._view.area)).map((a) => a.id);
+      if (ids.join() !== before.join()) this._act({ action: "set_ambiance_order", area_id: this._view.area, order: ids }, "Ordre enregistré");
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   /** Popup with the card YAML, selected and ready to copy by hand. */
@@ -1258,6 +1330,18 @@ const STYLES = `
   .upresence.on { color: #81c784; } .upresence.on i { background: #66bb6a; box-shadow: 0 0 8px #66bb6a; }
   .usage-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px; text-align: center; }
   .usage-empty ha-icon { --mdc-icon-size: 40px; color: var(--primary-color); }
+  .order-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .order-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 4px; border-radius: 14px; background: var(--secondary-background-color, #262a33); user-select: none; }
+  .order-row.fav { background: color-mix(in srgb, var(--c) 12%, var(--secondary-background-color, #262a33)); }
+  .order-row.dragging { opacity: .85; box-shadow: 0 8px 24px rgba(0,0,0,.45); transform: scale(1.01); }
+  .order-row .grip { cursor: grab; touch-action: none; color: var(--secondary-text-color); display: flex; padding: 4px; }
+  .order-row.dragging .grip { cursor: grabbing; }
+  .order-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); --mdc-icon-size: 18px; }
+  .order-name { flex: 1; font-size: 14px; }
+  .order-tag { font-size: 11px; color: var(--secondary-text-color); padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.06); }
+  .order-btn { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; padding: 2px; display: flex; border-radius: 8px; }
+  .order-btn:hover:not([disabled]) { background: rgba(255,255,255,.08); color: var(--primary-text-color); }
+  .order-btn[disabled] { opacity: .25; cursor: default; }
   dialog.yaml-pop { border: none; border-radius: 20px; padding: 18px; width: min(520px, 92vw); background: var(--card-background-color, #1c1f26); color: var(--primary-text-color); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   dialog.yaml-pop::backdrop { background: rgba(0,0,0,.55); }
   .yaml-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }

@@ -205,3 +205,17 @@ async def test_reset_prefs_block(hass: HomeAssistant, house, entry, hass_ws_clie
     assert room["prefs"]["lux_threshold"] == 200  # other blocks untouched
     msg = await _ws(client, action="reset_prefs", area_id=prime.id, keys=["nope"])
     assert not msg["success"]
+
+
+async def test_ambiance_order(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, _ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    msg = await _ws(client, action="set_ambiance_order", area_id=prime.id, order=["blanc", "naturel", "blanc"])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["ambiance_order"] == ["blanc", "naturel"]  # duplicates dropped
+    msg = await _ws(client, action="set_ambiance_order", area_id=prime.id, order=[])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["ambiance_order"] == []
+    msg = await _ws(client, action="set_ambiance_order", area_id=prime.id, order="blanc")
+    assert not msg["success"]

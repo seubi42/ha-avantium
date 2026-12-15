@@ -100,7 +100,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs"}
+        {"set_prefs", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order"}
     )
 
     def __init__(self, runtime) -> None:
@@ -109,6 +109,7 @@ class RoomsModule(AvantiumModule):
         self._prefs: dict[str, dict[str, Any]] = {}
         self._presence: dict[str, bool | str] = {}  # manual override: True / False / "planning" (none = sensor)
         self._recent: dict[str, list[str]] = {}  # last ambiances chosen per room, newest first
+        self._order: dict[str, list[str]] = {}  # ambiance order chosen per room (dashboard tiles)
         self._schedules: dict[str, schedule.Schedule] = {}
         self._engine_state: dict[str, dict[str, Any]] = {}
         self.engines: dict[str, RoomEngine] = {}
@@ -126,6 +127,7 @@ class RoomsModule(AvantiumModule):
         self._presence = dict(stored.get("presence", {}))
         self._recent = {k: list(v)[:RECENT_MAX] for k, v in (stored.get("recent") or {}).items()}
         self._schedules = {k: schedule.validate(v) for k, v in (stored.get("schedules") or {}).items()}
+        self._order = {k: [str(i) for i in v] for k, v in (stored.get("order") or {}).items() if v}
         self._engine_state = dict(stored.get("state", {}))
         for event_type in _REGISTRY_EVENTS:
             self._unsubs.append(self.hass.bus.async_listen(event_type, self._async_registry_changed))
@@ -430,6 +432,18 @@ class RoomsModule(AvantiumModule):
             if changes.get("zones"):
                 self._prefs.setdefault(area_id, {})["zones"] = {}
             self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys})
+        elif action == "set_ambiance_order":
+            area_id = self._room(changes["area_id"]).area.id
+            order = changes.get("order") or []
+            if not isinstance(order, list) or not all(isinstance(i, str) for i in order):
+                raise ValueError("order doit être une liste d'identifiants d'ambiance")
+            order = list(dict.fromkeys(order))[:64]
+            if order:
+                self._order[area_id] = order
+            else:
+                self._order.pop(area_id, None)
+            self._save()
+            self._notify()
         elif action == "sleep":
             room = self._room(changes["area_id"])
             engine = self._engine(room.area.id)
@@ -529,6 +543,7 @@ class RoomsModule(AvantiumModule):
             "validated": self._validated, "prefs": self._prefs,
             "presence": self._presence, "state": self._engine_state,
             "schedules": self._schedules, "recent": self._recent,
+            "order": self._order,
         })
 
     def note_ambiance(self, area_id: str, ambiance: str) -> None:
@@ -613,6 +628,7 @@ class RoomsModule(AvantiumModule):
             "reference_k": self._reference(),
             "manual_presence": self._presence.get(room.area.id),
             "recent_ambiances": self._recent.get(room.area.id, []),
+            "ambiance_order": self._order.get(room.area.id, []),
             "schedule": self.schedule(room.area.id),
             "schedule_saved": self.has_schedule(room.area.id),
             "schedule_now": schedule.status(self.schedule(room.area.id), dt_util.now()),

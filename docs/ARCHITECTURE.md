@@ -208,6 +208,7 @@ Réservés aux pièces marquées « chambre ». Le calcul pur est dans `core/tra
 - **Réveil** : désactivé par défaut (`switch.<pièce>_reveil_actif`). Démarre `wakeup_duration_min` avant `wakeup_time`, seulement si la pièce dort, chaud sur les chevets, le plafonnier rejoint en fin de montée, jusqu'à `wakeup_power`. À l'heure, la pièce sort du Sommeil en Naturel. Toucher à la lumière arrête le réveil.
 - **Simulation** : l'horloge des transitions est celle de l'onglet Lumière naturelle (`natural.now()`). Déplacer l'heure simulée fait avancer le coucher et le réveil ; revenir avant le début du réveil rendort la pièce pour le rejouer.
 - **Préférences** : chaque bloc a un bouton « Par défaut » (action `reset_prefs` avec les clés du bloc, ou `zones` pour la répartition).
+- **Ordre des ambiances** : par pièce (action `set_ambiance_order`, donnée `ambiance_order`). Vide = Naturel, Blanc et récentes ; sinon les 5 premières de l'ordre sont les tuiles de la carte (l'ambiance active reste visible), le reste est dans « Autres ».
 
 ## Thèmes
 

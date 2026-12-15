@@ -437,16 +437,28 @@ class AvantiumCard extends HTMLElement {
 
   // ----- ambiance: tiles (detailed) or a pill opening every ambiance (compact)
   _tiles(r) {
-    const list = this._store.data.ambiances || [];
-    const byId = Object.fromEntries(list.map((a) => [a.id, a]));
-    // Which tiles: Naturel, Blanc and the most recent themes. In which order:
-    // the catalogue's, fixed, so a tap never moves the tile under the finger.
-    const picked = new Set(["naturel", "blanc"].filter((id) => byId[id]));
-    for (const id of [r.engine.ambiance, ...(r.recent_ambiances || []), ...list.map((a) => a.id)]) {
-      if (picked.size >= 5) break;
-      if (byId[id]) picked.add(id);
+    const catalogue = this._store.data.ambiances || [];
+    const byId = Object.fromEntries(catalogue.map((a) => [a.id, a]));
+    // Order: the room's own (Préférences › Ordre des ambiances), else the catalogue's.
+    // Fixed either way, so a tap never moves the tile under the finger.
+    const custom = (r.ambiance_order || []).filter((id) => byId[id]);
+    const list = [...custom.map((id) => byId[id]), ...catalogue.filter((a) => !custom.includes(a.id))];
+    let picked;
+    if (custom.length) {
+      // Ordered room: the first five are its favourites; the active one stays visible.
+      const first = list.slice(0, 5).map((a) => a.id);
+      const active = r.engine.ambiance;
+      if (byId[active] && !first.includes(active)) first.splice(4, 1, active);
+      picked = new Set(first);
+    } else {
+      // Default: Naturel, Blanc and the most recent themes.
+      picked = new Set(["naturel", "blanc"].filter((id) => byId[id]));
+      for (const id of [r.engine.ambiance, ...(r.recent_ambiances || []), ...list.map((a) => a.id)]) {
+        if (picked.size >= 5) break;
+        if (byId[id]) picked.add(id);
+      }
     }
-    return { shown: list.filter((a) => picked.has(a.id)), rest: list.filter((a) => !picked.has(a.id)) };
+    return { shown: list.filter((a) => picked.has(a.id)), rest: list.filter((a) => !picked.has(a.id)), list };
   }
 
   _tile(a, active) {
@@ -480,9 +492,10 @@ class AvantiumCard extends HTMLElement {
   }
 
   _popAmbiances(r, all) {
-    const { rest } = this._tiles(r);
-    const list = all ? this._store.data.ambiances || [] : rest;
-    return [`<ha-icon icon="mdi:creation-outline"></ha-icon>`, all ? "Ambiances" : "Autres ambiances", "Un thème choisi rejoint les récents de la pièce",
+    const t = this._tiles(r);
+    const list = all ? t.list : t.rest;
+    const custom = (r.ambiance_order || []).length;
+    return [`<ha-icon icon="mdi:creation-outline"></ha-icon>`, all ? "Ambiances" : "Autres ambiances", custom ? "Dans l'ordre choisi pour la pièce" : "Un thème choisi rejoint les récents de la pièce",
       `<div class="tiles">${list.map((a) => this._tile(a, a.id === r.engine.ambiance)).join("")}</div>${all ? this._ambianceExtras(r) : ""}`];
   }
 
