@@ -198,3 +198,11 @@ def plan(theme: dict[str, Any], lamp: Lamp, index: int, step: int = 0,
     if "color_temp" in lamp.color_modes:
         return {"color_temp_kelvin": theme["white"]["kelvin"]}
     return {}
+
+
+def waiting_color(theme: dict[str, Any], lamp: Lamp, index: int) -> dict[str, Any] | None:
+    """Colour shown on a scene lamp while its effect starts (None: not a colour lamp)."""
+    if not lamp.color_modes & COLOR_MODES:
+        return None
+    colors = theme["rgb"]["colors"]
+    return {"rgb_color": hex_to_rgb(colors[index % len(colors)])} if colors else None

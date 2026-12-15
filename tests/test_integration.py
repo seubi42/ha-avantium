@@ -288,3 +288,22 @@ async def test_simulation_plays(hass, entry, hass_ws_client, freezer) -> None:  
     await update({"simulation_speed": 60})
     msg = await update({"simulated_minute": None})
     assert msg["result"]["simulation"]["speed"] == 0
+
+
+async def test_websocket_subscribe_signals_changes(hass: HomeAssistant, entry, hass_ws_client, freezer) -> None:
+    """The panel and the cards are told when the rooms data changed, to reload it."""
+    from datetime import timedelta
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/module/subscribe", "module": "rooms"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    sub_id = msg["id"]
+    entry.runtime_data.modules["rooms"].notify()
+    freezer.tick(timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    event = await client.receive_json()
+    assert event["id"] == sub_id and event["type"] == "event" and event["event"] == {"changed": True}

@@ -93,14 +93,29 @@ class LampOutput:
             self._last_sent[entity_id] = self.hass.loop.time()
             self.hass.async_create_task(self._send("light", *queued))
 
-    async def _send(self, domain: str, service: str, data: dict[str, Any]) -> None:
+    def _color_then_effect(self, color: dict[str, Any], effect: dict[str, Any]) -> None:
+        """A scene lamp (Govee cloud…) takes seconds to start its effect: the theme's
+        colour is shown first, and the effect is sent once that colour was accepted,
+        so the two can never arrive in the wrong order."""
+        entity_id = effect["entity_id"]
+
+        async def _run() -> None:
+            self._queued.pop(entity_id, None)
+            self._last_sent[entity_id] = self.hass.loop.time()
+            await self._send("light", "turn_on", color, blocking=True)
+            if self.state["on"] and self._effects.get(entity_id) == effect.get("effect"):
+                await self._call("turn_on", effect)
+
+        self.hass.async_create_task(_run())
+
+    async def _send(self, domain: str, service: str, data: dict[str, Any], blocking: bool = False) -> None:
         self.commands_total += 1
         entry = {"at": dt_util.now().isoformat(), "service": service if domain == "light" else f"{domain}.{service}",
                  **{k: v for k, v in data.items() if k != "entity_id"}}
         ids = data.get("entity_id")
         entry["entity_id"] = ids if isinstance(ids, str) else ", ".join(ids or [])
         try:
-            await self.hass.services.async_call(domain, service, data, blocking=False)
+            await self.hass.services.async_call(domain, service, data, blocking=blocking)
         except Exception as err:  # noqa: BLE001 — one device must never block the room
             self.commands_failed += 1
             entry["error"] = str(err)

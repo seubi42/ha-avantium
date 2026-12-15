@@ -166,6 +166,8 @@ class RoomsModule(AvantiumModule):
         for engine in self.engines.values():
             self.hass.async_create_task(engine.async_follow_natural_light())
             self.hass.async_create_task(engine.async_clock())
+        # The reference changed: shown kelvins and levels move with it.
+        self._notify()
 
     def clock(self) -> datetime:
         """Avantium's clock: the natural light's simulated time when there is one."""

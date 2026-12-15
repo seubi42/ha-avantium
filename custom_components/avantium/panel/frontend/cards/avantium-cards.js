@@ -41,6 +41,7 @@ class RoomStore {
 
   attach(hass) {
     this.hass = hass;
+    this.listen();
     if (!this.data && !this.loading) {
       this.load();
       return;
@@ -53,6 +54,20 @@ class RoomStore {
       this.timer = setTimeout(() => { this.timer = null; this.load(); }, sig !== this.sig ? 400 : 0);
     }
     this.sig = sig;
+  }
+
+  /** Server push: Avantium says when its data changed, the store reloads it. */
+  listen() {
+    if (this.listening || !this.hass?.connection) return;
+    this.listening = true;
+    this.hass.connection
+      .subscribeMessage(() => this.reloadSoon(), { type: "avantium/module/subscribe", module: "rooms" })
+      .catch(() => {}); // older server: the 30 s polling below still applies
+  }
+
+  reloadSoon() {
+    if (this.timer) return;
+    this.timer = setTimeout(() => { this.timer = null; this.load(); }, 150);
   }
 
   async load() {
@@ -380,7 +395,7 @@ class AvantiumCard extends HTMLElement {
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r) : "", coversHere ? this._coversChips(r) : ""].join("");
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", coversHere ? this._coversChips(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -413,9 +428,10 @@ class AvantiumCard extends HTMLElement {
   }
 
   // ----- power: chips (detailed) or an Auto pill with its toggle (compact)
-  _powerBits(r) {
+  /** With the dimmer shown, its own power button already turns the room on and off. */
+  _powerBits(r, dimmerShown = false) {
     const en = r.engine;
-    return `<button class="chip ${en.on ? "lit" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="mdi:power"></ha-icon>${en.on ? "Allumé" : "Éteint"}</button>
+    return `${dimmerShown ? "" : `<button class="chip ${en.on ? "lit" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="mdi:power"></ha-icon>${en.on ? "Allumé" : "Éteint"}</button>`}
       <button class="chip ${en.control === "auto" ? "green" : ""}" data-act="toggle-control" title="${en.control === "auto" ? "Passer en manuel" : "Revenir en automatique"}"><ha-icon icon="mdi:lightbulb-auto-outline"></ha-icon>Auto éclairage</button>
       ${r.bedroom ? this._sleepChip(r) : en.profile === "sommeil" ? `<button class="chip blue" data-act="toggle-profile" title="Revenir au profil Standard"><ha-icon icon="mdi:weather-night"></ha-icon>Profil Sommeil</button>` : ""}`;
   }

@@ -27,6 +27,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     hass.data[_REGISTERED] = True
     websocket_api.async_register_command(hass, ws_info)
     websocket_api.async_register_command(hass, ws_module_get)
+    websocket_api.async_register_command(hass, ws_module_subscribe)
     websocket_api.async_register_command(hass, ws_module_update)
     websocket_api.async_register_command(hass, ws_module_preview)
 
@@ -71,6 +72,51 @@ def ws_module_get(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             _unauthorized(connection, msg)
             return
         connection.send_result(msg["id"], module.snapshot())
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "avantium/module/subscribe", vol.Required("module"): str}
+)
+@callback
+def ws_module_subscribe(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Tell the panel and the cards when a module's data changed, so they reload it.
+
+    Only a bare "changed" event is sent, at most twice a second: the client then
+    asks for the snapshot it is allowed to read.
+    """
+    module = _module(hass, connection, msg)
+    if module is None:
+        return
+    if not module.allowed(connection.user.is_admin):
+        _unauthorized(connection, msg)
+        return
+    add_listener = getattr(module, "add_listener", None)
+    if add_listener is None:
+        connection.send_error(msg["id"], "not_supported", "Ce module ne signale pas ses changements")
+        return
+    pending: list[Any] = []
+
+    @callback
+    def _send() -> None:
+        pending.clear()
+        connection.send_message(websocket_api.event_message(msg["id"], {"changed": True}))
+
+    @callback
+    def _changed() -> None:
+        if not pending:
+            pending.append(hass.loop.call_later(0.5, _send))
+
+    remove = add_listener(_changed)
+
+    @callback
+    def _unsubscribe() -> None:
+        remove()
+        for handle in pending:
+            handle.cancel()
+        pending.clear()
+
+    connection.subscriptions[msg["id"]] = _unsubscribe
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(

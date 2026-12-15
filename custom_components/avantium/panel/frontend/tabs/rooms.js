@@ -76,6 +76,7 @@ class AvantiumTabRooms extends HTMLElement {
     this._hass = hass;
     if (first) {
       this._store = roomStore(hass);
+      this._store.listen();
       // Cards act through the shared store: follow their results here.
       this._store.subscribe(() => {
         if (this._store.data === this._data) return;

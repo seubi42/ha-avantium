@@ -132,6 +132,12 @@ async def test_theme_effects_and_palette(hass: HomeAssistant, house, entry, hass
     msg = await _ws(client, action="power", area_id=prime.id, on=True)
     assert msg["success"], msg
     await hass.async_block_till_done()
+    # The scene lamp first shows the theme colour, then (once accepted) its effect
+    freezer.tick(timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    table_calls = [c.data for c in on if c.data["entity_id"] == table.entity_id]
+    assert "rgb_color" in table_calls[0] and "effect" not in table_calls[0]
     sent = {c.data["entity_id"]: c.data for c in on}
     assert sent[table.entity_id]["effect"] in ("Venus", "Milky\xa0Way")
     assert sent[ids["lamp"]]["rgb_color"] in ([0x5B, 0x2C, 0xFF], [0x9C, 0x4D, 0xFF])

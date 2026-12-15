@@ -33,7 +33,7 @@ from homeassistant.util import dt as dt_util
 
 from ...core.discovery import Kind, Room, active_equipment
 from ...core.room_light import Profile, auto_power
-from ...core.themes import family, model_rule, plan
+from ...core.themes import family, model_rule, plan, waiting_color
 from ...core.transitions import LampPoint
 
 from .commands import RoomCommands
@@ -368,9 +368,15 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                     await self._call("turn_off", {"entity_id": entity_id})
                     continue
                 if attrs.get("effect"):
+                    state = self.hass.states.get(entity_id)
+                    running = state is not None and state.state == "on" and state.attributes.get("effect") == attrs["effect"]
                     self._effects[entity_id] = attrs["effect"]
                     rule = model_rule(theme, lamp)
                     self._next_effect[entity_id] = dt_util.utcnow() + timedelta(minutes=rule["rotate_min"])
+                    color = None if running else waiting_color(theme, lamp, index)
+                    if color is not None:
+                        self._color_then_effect({**data, **color}, {**data, **attrs})
+                        continue
                 data.update(attrs)
             elif target["kelvin"]:
                 data["color_temp_kelvin"] = target["kelvin"]
