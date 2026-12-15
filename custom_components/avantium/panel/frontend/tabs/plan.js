@@ -79,7 +79,8 @@ class AvantiumTabPlan extends HTMLElement {
 
   _take(d) {
     this._areas = d.areas;
-    this._plan = clone(d.plan);
+    this._doc = clone(d.plan);
+    this._fi = 0;
     this._saved = JSON.stringify(d.plan);
     this._undo = [];
     this._redo = [];
@@ -89,13 +90,18 @@ class AvantiumTabPlan extends HTMLElement {
     this._renderAll();
   }
 
+  /** The floor being drawn (the plan holds one or more floors). */
+  get _plan() {
+    return this._doc?.floors[this._fi] || null;
+  }
+
   get _dirty() {
-    return this._plan && JSON.stringify(this._plan) !== this._saved;
+    return this._doc && JSON.stringify(this._doc) !== this._saved;
   }
 
   // ------------------------------------------------------------- history
   _commit(fn) {
-    this._undo.push(JSON.stringify(this._plan));
+    this._undo.push(JSON.stringify(this._doc));
     if (this._undo.length > 100) this._undo.shift();
     this._redo = [];
     fn();
@@ -106,8 +112,9 @@ class AvantiumTabPlan extends HTMLElement {
     const from = back ? this._undo : this._redo;
     const to = back ? this._redo : this._undo;
     if (!from.length) return;
-    to.push(JSON.stringify(this._plan));
-    this._plan = JSON.parse(from.pop());
+    to.push(JSON.stringify(this._doc));
+    this._doc = JSON.parse(from.pop());
+    this._fi = Math.min(this._fi, this._doc.floors.length - 1);
     this._sel = null;
     this._renderAll();
   }
@@ -141,7 +148,9 @@ class AvantiumTabPlan extends HTMLElement {
   }
 
   _renderToolbar() {
+    const floors = this._doc.floors;
     this.shadowRoot.querySelector(".toolbar").innerHTML = `
+      <div class="seg floors">${floors.map((f, i) => `<button data-do="floor" data-index="${i}" class="${i === this._fi ? "active" : ""}">${esc(f.name)}</button>`).join("")}<button data-do="add-floor" title="Ajouter un étage ou un autre plan"><ha-icon icon="mdi:plus"></ha-icon></button></div>
       <div class="seg">${TOOLS.map(([k, icon, label]) => `<button data-do="tool" data-tool="${k}" class="${this._tool === k ? "active" : ""}" title="${label}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`).join("")}</div>
       <span class="grow"></span>
       <button class="icon-btn" data-do="undo" ${this._undo.length ? "" : "disabled"} title="Annuler (Ctrl+Z)"><ha-icon icon="mdi:undo"></ha-icon></button>
@@ -223,7 +232,9 @@ class AvantiumTabPlan extends HTMLElement {
         <button class="pill-btn danger" data-do="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer le mur</button>`;
     } else {
       const linked = p.rooms.filter((r) => r.area_id).length;
-      html += `<h3>Plan</h3>
+      html += `<h3>Étage</h3>
+        <label>Nom<input data-floor-name value="${esc(p.name)}"></label>
+        ${this._doc.floors.length > 1 ? `<button class="pill-btn danger" data-do="delete-floor"><ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer cet étage</button>` : ""}
         <div class="row2"><label>Largeur<input type="number" data-plan="width" value="${p.width}" min="100" step="100"></label><label>Hauteur<input type="number" data-plan="height" value="${p.height}" min="100" step="100"></label></div>
         <label>Grille<input type="number" data-plan="grid" value="${p.grid}" min="5" step="5"></label>
         <p class="muted">${p.walls.length} murs · ${p.rooms.length} pièces (${linked} reliées) · ${p.openings.length} ouvertures</p>
@@ -306,13 +317,13 @@ class AvantiumTabPlan extends HTMLElement {
     const t = ev.target;
     const handle = t.closest?.("[data-handle]")?.dataset.handle;
     if (handle && this._sel) {
-      this._drag = { mode: "handle", handle, start: pos, before: JSON.stringify(this._plan) };
+      this._drag = { mode: "handle", handle, start: pos, before: JSON.stringify(this._doc) };
     } else {
       const op = t.closest?.("[data-opening]")?.dataset.opening;
       const wall = t.closest?.("[data-wall]")?.dataset.wall;
       const room = t.closest?.("[data-room]")?.dataset.room;
       this._sel = op ? { kind: "opening", id: op } : wall ? { kind: "wall", id: wall } : room ? { kind: "room", id: room } : null;
-      this._drag = this._sel ? { mode: "move", start: pos, last: pos, before: JSON.stringify(this._plan) } : null;
+      this._drag = this._sel ? { mode: "move", start: pos, last: pos, before: JSON.stringify(this._doc) } : null;
       this._renderToolbar();
       this._renderSide();
       this._renderCanvas();
@@ -476,6 +487,27 @@ class AvantiumTabPlan extends HTMLElement {
         if (this._tool !== "select") this._sel = null;
         this._renderAll();
         break;
+      case "floor":
+        this._fi = Number(el.dataset.index);
+        this._sel = null;
+        this._draft = null;
+        this._renderAll();
+        break;
+      case "add-floor": {
+        const n = this._doc.floors.length;
+        const base = this._plan;
+        this._commit(() => this._doc.floors.push({ id: uid("floor"), name: n === 1 ? "Étage" : `Étage ${n}`, width: base.width, height: base.height, grid: base.grid, walls: [], rooms: [], openings: [] }));
+        this._fi = n;
+        this._sel = null;
+        this._renderAll();
+        break;
+      }
+      case "delete-floor":
+        if (this._doc.floors.length < 2 || !confirm(`Supprimer l'étage « ${this._plan.name} » et tout son dessin ?`)) break;
+        this._commit(() => this._doc.floors.splice(this._fi, 1));
+        this._fi = 0;
+        this._renderAll();
+        break;
       case "undo": this._history(true); break;
       case "redo": this._history(false); break;
       case "fs": this._fs = !this._fs; this._renderAll(); break;
@@ -508,10 +540,10 @@ class AvantiumTabPlan extends HTMLElement {
 
   _openIo(kind) {
     const dlg = this.shadowRoot.querySelector("dialog.io");
-    const text = kind === "export" ? JSON.stringify(this._plan, null, 1) : "";
+    const text = kind === "export" ? JSON.stringify(this._doc, null, 1) : "";
     dlg.innerHTML = `<div class="io-box">
       <h3>${kind === "export" ? "Exporter le plan" : "Importer un plan"}</h3>
-      <p class="muted">${kind === "export" ? "Le plan en JSON : gardez-le comme sauvegarde, ou recollez-le avec Importer." : "Collez un plan Avantium (YAML ou JSON). Il remplace le plan actuel et il est enregistré aussitôt."}</p>
+      <p class="muted">${kind === "export" ? "Le plan en JSON (tous les étages) : gardez-le comme sauvegarde, ou recollez-le avec Importer." : "Collez un plan Avantium (YAML ou JSON, un ou plusieurs étages). Il remplace tout le plan actuel et il est enregistré aussitôt."}</p>
       <textarea spellcheck="false" ${kind === "export" ? "readonly" : ""}>${esc(text)}</textarea>
       <p class="err"></p>
       <div class="io-actions"><button class="pill-btn" data-do="io-close">Fermer</button>
@@ -521,9 +553,10 @@ class AvantiumTabPlan extends HTMLElement {
 
   async _save() {
     try {
-      const d = await this._hass.callWS({ type: "avantium/module/update", module: "plan", changes: { action: "set_plan", plan: this._plan } });
+      const d = await this._hass.callWS({ type: "avantium/module/update", module: "plan", changes: { action: "set_plan", plan: this._doc } });
       this._saved = JSON.stringify(d.plan);
-      this._plan = clone(d.plan);
+      this._doc = clone(d.plan);
+      this._fi = Math.min(this._fi, this._doc.floors.length - 1);
       setPlanData(d);
       this._renderAll();
       this._toast("Plan enregistré.");
@@ -535,6 +568,11 @@ class AvantiumTabPlan extends HTMLElement {
   _onChange(ev) {
     const el = ev.target;
     const p = this._plan;
+    if (el.dataset.floorName !== undefined) {
+      const name = el.value.trim();
+      if (name) this._commit(() => { p.name = name; });
+      return;
+    }
     if (el.dataset.plan) {
       const v = Number(el.value);
       if (!Number.isFinite(v) || v <= 0) return;

@@ -22,13 +22,18 @@ async def _plan(client, **changes):
 
 def test_validate_plan() -> None:
     plan = validate_plan({
+        "name": "Bas",
         "walls": [{"x1": 0, "y1": 0, "x2": 100, "y2": 0}, {"x1": 5, "y1": 5, "x2": 5, "y2": 5}],
         "rooms": [{"area": "salon", "points": [{"x": 0, "y": 0}, [100, 0], [100, 100]]}],
         "openings": [{"type": "window", "x": 50, "y": 0, "length": 40, "entity": "cover.salon"}],
     })
-    assert len(plan["walls"]) == 1  # a zero-length wall is dropped
-    assert plan["rooms"][0]["area_id"] == "salon" and plan["rooms"][0]["points"][0] == [0, 0]
-    assert plan["openings"][0]["entity"] == "cover.salon" and plan["openings"][0]["id"]
+    floor = plan["floors"][0]  # a single floor (first format) becomes one floor
+    assert floor["name"] == "Bas" and floor["id"]
+    assert len(floor["walls"]) == 1  # a zero-length wall is dropped
+    assert floor["rooms"][0]["area_id"] == "salon" and floor["rooms"][0]["points"][0] == [0, 0]
+    assert floor["openings"][0]["entity"] == "cover.salon" and floor["openings"][0]["id"]
+    two = validate_plan({"floors": [{"id": "a"}, {"id": "a", "name": "Étage"}]})
+    assert [f["id"] for f in two["floors"]] == ["a", "a_2"]
     with pytest.raises(ValueError):
         validate_plan({"rooms": [{"points": [[0, 0], [1, 1]]}]})
     with pytest.raises(ValueError):
@@ -38,17 +43,20 @@ def test_validate_plan() -> None:
 async def test_plan_set_import_and_rights(hass: HomeAssistant, entry, hass_ws_client, hass_admin_user) -> None:  # noqa: F811
     client = await hass_ws_client(hass)
     msg = await _plan(client)
-    assert msg["result"]["plan"]["walls"] == [] and "areas" in msg["result"]
+    assert msg["result"]["plan"]["floors"][0]["walls"] == [] and "areas" in msg["result"]
 
     text = (Path(__file__).parent / "plan_maison.yaml").read_text(encoding="utf-8")
     msg = await _plan(client, action="import_plan", text=text)
     plan = msg["result"]["plan"]
-    assert (len(plan["walls"]), len(plan["rooms"]), len(plan["openings"])) == (30, 15, 26)
+    floor = plan["floors"][0]
+    assert (len(floor["walls"]), len(floor["rooms"]), len(floor["openings"])) == (30, 15, 26)
     assert entry.runtime_data.modules["plan"].plan == plan
 
-    plan["walls"] = plan["walls"][:2]
+    plan["floors"][0]["walls"] = floor["walls"][:2]
+    plan["floors"].append({"name": "Étage", "walls": [{"x1": 0, "y1": 0, "x2": 10, "y2": 0}]})
     msg = await _plan(client, action="set_plan", plan=plan)
-    assert len(msg["result"]["plan"]["walls"]) == 2
+    floors = msg["result"]["plan"]["floors"]
+    assert len(floors[0]["walls"]) == 2 and floors[1]["name"] == "Étage"
 
     msg = await _plan(client, action="import_plan", text="walls: [oops")
     assert not msg["success"]

@@ -7,8 +7,9 @@
  *                               doors their contact. Indicators only: a tap on
  *                               a room opens its Avantium card in a popup.
  *
- * Config: { title, names (true), levels (true) }. The plan itself is kept by
- * Avantium (plan module), never in the card's YAML.
+ * Config: { title, floor (id; default: tabs when several floors), names (true),
+ * levels (true) }. The plan itself is kept by Avantium (plan module), never in
+ * the card's YAML.
  *
  * `planSvg()` is shared with the panel's editor.
  */
@@ -204,12 +205,19 @@ class AvantiumPlanCard extends HTMLElement {
 
   /** Re-draw only when something shown changed (hass updates are frequent). */
   _signature() {
-    const plan = planState.data?.plan;
+    const plan = this._floorPlan();
     if (!plan) return `none|${this._error || ""}`;
     const states = this._hass?.states || {};
     const ents = plan.openings.map((o) => (o.entity ? `${states[o.entity]?.state}:${states[o.entity]?.attributes?.current_position ?? ""}` : "")).join(",");
     const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}`).join(",");
-    return `${planState.at}|${ents}|${rooms}|${JSON.stringify(this._config)}`;
+    return `${planState.at}|${this._floor}|${ents}|${rooms}|${JSON.stringify(this._config)}`;
+  }
+
+  /** The floor shown: the card's own, the tab picked, or the first. */
+  _floorPlan() {
+    const floors = planState.data?.plan?.floors || [];
+    const want = this._config?.floor || this._floor;
+    return floors.find((f) => f.id === want) || floors.find((f) => f.name === want) || floors[0] || null;
   }
 
   _render() {
@@ -218,7 +226,10 @@ class AvantiumPlanCard extends HTMLElement {
     if (sig === this._sig && this.shadowRoot.querySelector("ha-card")) return;
     this._sig = sig;
     const d = planState.data;
-    const plan = d?.plan;
+    const plan = this._floorPlan();
+    const floors = d?.plan?.floors || [];
+    const tabs = !this._config.floor && floors.length > 1
+      ? `<div class="floors">${floors.map((f) => `<button data-act="floor" data-floor="${esc(f.id)}" class="${f.id === plan?.id ? "active" : ""}">${esc(f.name)}</button>`).join("")}</div>` : "";
     const rooms = Object.fromEntries((this._store?.data?.rooms || []).filter((r) => r.managed).map((r) => [r.area_id, r]));
     const areaNames = Object.fromEntries((d?.areas || []).map((a) => [a.area_id, a.name]));
     let body;
@@ -232,7 +243,7 @@ class AvantiumPlanCard extends HTMLElement {
     const dialog = this.shadowRoot.querySelector("dialog");
     const keep = dialog?.open ? dialog : null;
     this.shadowRoot.innerHTML = `<style>${STYLES}</style>
-      <ha-card>${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}<div class="wrap">${body}</div></ha-card>`;
+      <ha-card>${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}<div class="wrap">${body}</div></ha-card>`;
     if (keep) this.shadowRoot.appendChild(keep);
   }
 
@@ -241,8 +252,12 @@ class AvantiumPlanCard extends HTMLElement {
     if (act) {
       const dlg = this.shadowRoot.querySelector("dialog");
       if (act.dataset.act === "close") dlg?.close();
+      if (act.dataset.act === "floor") { this._floor = act.dataset.floor; this._render(); }
       if (act.dataset.act === "open-room") {
         dlg?.close();
+        // Inside the Avantium panel, the panel opens the room itself.
+        const ev2 = new CustomEvent("avantium-open-room", { detail: { area: act.dataset.area }, bubbles: true, composed: true, cancelable: true });
+        if (!this.dispatchEvent(ev2)) return;
         history.pushState(null, "", `/avantium?room=${encodeURIComponent(act.dataset.area)}`);
         window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
       }
@@ -279,9 +294,13 @@ class AvantiumPlanCard extends HTMLElement {
 const STYLES = `
   :host { display: block; }
   ha-card { border: none; border-radius: 22px; overflow: hidden; background: var(--ha-card-background, var(--card-background-color)); }
-  .title { padding: 16px 20px 0; font-size: 18px; font-weight: 500; }
+  .head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px 0; }
+  .title { font-size: 18px; font-weight: 500; padding-left: 4px; }
+  .floors { display: inline-flex; gap: 4px; background: rgba(255,255,255,.04); border-radius: 999px; padding: 4px; margin-left: auto; }
+  .floors button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--secondary-text-color); }
+  .floors button.active { background: rgba(144,202,249,.16); color: #90caf9; }
   .wrap { padding: 12px; }
-  svg.plan { width: 100%; height: auto; display: block; font-family: var(--paper-font-body1_-_font-family, inherit); }
+  svg.plan { width: 100%; height: auto; max-height: var(--avantium-plan-max-height, none); display: block; font-family: var(--paper-font-body1_-_font-family, inherit); }
   .room.managed { cursor: pointer; }
   .room.managed:hover polygon:first-child { fill: #252a34; }
   .msg { padding: 24px; text-align: center; color: var(--secondary-text-color); }

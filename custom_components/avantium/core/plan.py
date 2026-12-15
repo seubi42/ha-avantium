@@ -15,7 +15,10 @@ MAX_SIZE = 10000
 MAX_ITEMS = 1000
 OPENING_TYPES = ("window", "door")
 
-EMPTY_PLAN: dict[str, Any] = {"width": 1000, "height": 1000, "grid": 20, "walls": [], "rooms": [], "openings": []}
+MAX_FLOORS = 20
+
+EMPTY_FLOOR: dict[str, Any] = {"id": "floor_1", "name": "Rez-de-chaussée", "width": 1000, "height": 1000, "grid": 20, "walls": [], "rooms": [], "openings": []}
+EMPTY_PLAN: dict[str, Any] = {"floors": [EMPTY_FLOOR]}
 
 
 def _num(value: Any, low: float, high: float, name: str) -> float:
@@ -47,9 +50,34 @@ def _items(plan: dict[str, Any], key: str) -> list[Any]:
 
 
 def validate_plan(plan: Any) -> dict[str, Any]:
-    """Clean a plan sent by the editor (or pasted). Raises ValueError."""
+    """Clean a plan (one or more floors) sent by the editor or pasted.
+
+    A single floor without ``floors`` (first format) is accepted as one floor.
+    Raises ValueError.
+    """
     if not isinstance(plan, dict):
         raise ValueError("Plan : objet attendu")
+    floors = plan.get("floors")
+    if floors is None:
+        floors = [plan]
+    if not isinstance(floors, list) or not floors:
+        raise ValueError("Plan : au moins un étage")
+    if len(floors) > MAX_FLOORS:
+        raise ValueError(f"Plan : {MAX_FLOORS} étages au plus")
+    out, seen = [], set()
+    for i, floor in enumerate(floors):
+        clean = validate_floor(floor, i)
+        while clean["id"] in seen:
+            clean["id"] += "_2"
+        seen.add(clean["id"])
+        out.append(clean)
+    return {"floors": out}
+
+
+def validate_floor(plan: Any, index: int = 0) -> dict[str, Any]:
+    """Clean one floor: size, grid, walls, rooms, openings."""
+    if not isinstance(plan, dict):
+        raise ValueError("Étage : objet attendu")
     width = _num(plan.get("width", 1000), 100, MAX_SIZE, "Largeur")
     height = _num(plan.get("height", 1000), 100, MAX_SIZE, "Hauteur")
     grid = _num(plan.get("grid", 20), 1, 200, "Grille")
@@ -110,4 +138,8 @@ def validate_plan(plan: Any) -> dict[str, Any]:
             opening["flip"] = True
         openings.append(opening)
 
-    return {"width": width, "height": height, "grid": grid, "walls": walls, "rooms": rooms, "openings": openings}
+    return {
+        "id": _id(plan.get("id"), "floor", index + 1),
+        "name": _text(plan.get("name"), 40) or ("Rez-de-chaussée" if index == 0 else f"Étage {index}"),
+        "width": width, "height": height, "grid": grid, "walls": walls, "rooms": rooms, "openings": openings,
+    }

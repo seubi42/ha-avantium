@@ -32,6 +32,7 @@ async function copyText(text) {
 const V = new URL(import.meta.url).search;
 const { cardStyles, kelvinToHex, kelvinGradient } = await import(`../components/theme.js${V}`);
 const { roomStore, cardYaml } = await import(`../cards/avantium-cards.js${V}`);
+const { loadPlan, planState, roomGlow } = await import(`../cards/avantium-plan.js${V}`);
 
 const MODULE = "rooms";
 const REFRESH_MS = 15_000;
@@ -111,6 +112,15 @@ class AvantiumTabRooms extends HTMLElement {
     this._profile = "standard"; // pilotage and distribution: standard | sommeil
     this._config = localStorage.getItem("avantium.config") === "1"; // admin configuration mode
     this._cardMode = localStorage.getItem("avantium.cardMode") || "detaille"; // pilot cards preview
+    this._usageView = localStorage.getItem("avantium.usageView") || "cards"; // Pièces: cards | plan
+    // The plan card opens a room here instead of navigating.
+    this.shadowRoot.addEventListener("avantium-open-room", (ev) => {
+      ev.preventDefault();
+      const area = ev.detail.area;
+      this._roomTab = "pilotage";
+      this._profile = this._room(area)?.engine?.profile || "standard";
+      this._go({ name: "room", area });
+    });
     this._openKinds = new Set(); // room view: sections whose suggestions are shown
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
@@ -196,6 +206,11 @@ class AvantiumTabRooms extends HTMLElement {
         this._openKinds = new Set();
         this._profile = this._room(area)?.engine?.profile || "standard";
         this._go({ name: "room", area });
+        break;
+      case "usage-view":
+        this._usageView = el.dataset.value;
+        localStorage.setItem("avantium.usageView", this._usageView);
+        this._render();
         break;
       case "room-tab":
         this._roomTab = el.dataset.tab;
@@ -547,9 +562,21 @@ class AvantiumTabRooms extends HTMLElement {
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
     const hadSearchFocus = this.shadowRoot.activeElement?.dataset?.do === "eq-search";
     const view = !this._data ? this._skeleton() : this._view.name === "room" ? this._renderRoom() : this._view.name === "assistant" ? this._renderAssistant() : this._renderList();
+    const planCard = this.shadowRoot.querySelector("avantium-plan-card");
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
       <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+    const slot = this.shadowRoot.querySelector(".plan-slot");
+    if (slot) {
+      // Kept across refreshes: an open room popup stays open.
+      let card = planCard;
+      if (!card) {
+        card = document.createElement("avantium-plan-card");
+        card.setConfig({});
+      }
+      slot.appendChild(card);
+      card.hass = this._hass;
+    }
     if (hadSearchFocus) {
       const input = this.shadowRoot.querySelector('[data-do="eq-search"]');
       if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
@@ -617,25 +644,36 @@ class AvantiumTabRooms extends HTMLElement {
     if (!rooms.length) {
       return `<div class="empty usage-empty"><ha-icon icon="mdi:home-lightbulb-outline"></ha-icon><b>Aucune pièce pour l'instant</b><span>${this._isAdmin() ? "Activez « Configuration » en haut à droite pour ajouter des pièces avec l'assistant." : "Un administrateur doit d'abord configurer les pièces."}</span></div>`;
     }
-    return `<div class="usage">${rooms.map((r) => {
-      const lights = r.equipment.filter((e) => e.source === "etiquette" && !e.excluded && e.kind === "light");
-      const on = lights.filter((e) => this._hass.states[e.entity_id]?.state === "on");
-      const presence = this._presenceOf(r);
-      const glow = on.map((e) => this._hass.states[e.entity_id].attributes.color_temp_kelvin).filter(Boolean);
-      const color = glow.length ? kelvinToHex(glow[0]) : "#ffd54f";
-      return `<div class="ucard ${on.length ? "lit" : ""}" style="--glow:${color}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
-        <div class="ucard-top"><div class="uicon"><ha-icon icon="${r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"}"></ha-icon></div>
-          <span class="upresence ${presence ? "on" : presence === false ? "off" : ""}" title="Présence"><i></i>${presence ? "Occupée" : presence === false ? "Vide" : "Présence inconnue"}</span></div>
-        <h4>${esc(r.name)}</h4>
-        <div class="ustate">${lights.length ? (on.length ? `<b>${on.length}</b> lampe${on.length > 1 ? "s" : ""} allumée${on.length > 1 ? "s" : ""} sur ${lights.length}` : "Tout est éteint") : "Aucune lampe configurée"}</div>
-        ${r.engine ? (() => {
-          const amb = (this._data.ambiances || []).find((a) => a.id === r.engine.ambiance);
-          return `<div class="ufoot">${amb ? `<span class="amb-pill" style="--c:${esc(amb.color)}"><ha-icon icon="${esc(amb.icon)}"></ha-icon>${esc(amb.name)}</span>` : ""}<span class="umode">${r.engine.control === "auto" ? "Auto" : "Manuel"}</span>
-            ${this._coverBtn(r)}
-            <button class="upower ${r.engine.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${r.engine.on ? "off" : "on"}" title="${r.engine.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="mdi:power"></ha-icon></button></div>`;
-        })() : ""}
-      </div>`;
-    }).join("")}</div>`;
+    const floors = planState.data?.plan?.floors || [];
+    const hasPlan = floors.some((f) => f.rooms.length);
+    if (!planState.data && !this._planAsked) {
+      this._planAsked = true;
+      loadPlan(this._hass).then(() => this._render()).catch(() => {});
+    }
+    const view = hasPlan ? this._usageView : "cards";
+    const switcher = hasPlan ? `<div class="view-switch"><div class="seg">
+        <button data-do="usage-view" data-value="cards" class="${view === "cards" ? "active" : ""}"><ha-icon icon="mdi:view-grid-outline"></ha-icon>Cartes</button>
+        <button data-do="usage-view" data-value="plan" class="${view === "plan" ? "active" : ""}"><ha-icon icon="mdi:floor-plan"></ha-icon>Plan</button></div></div>` : "";
+    if (view === "plan") return `${switcher}<div class="plan-slot"></div>`;
+    return `${switcher}<div class="usage">${rooms.map((r) => this._usageCard(r)).join("")}</div>`;
+  }
+
+  /** Room card of the usage screen: occupied, shutters, light (see and act). */
+  _usageCard(r) {
+    const lights = r.equipment.filter((e) => e.source === "etiquette" && !e.excluded && e.kind === "light");
+    const presence = this._presenceOf(r);
+    const en = r.engine;
+    const glow = roomGlow(r, this._data);
+    const lvl = glow ? Math.round(glow.level) : 0;
+    const status = [
+      `<i class="pdot ${presence ? "on" : presence === false ? "off" : ""}"></i>${presence ? "Occupée" : presence === false ? "Vide" : "Présence ?"}`,
+      glow ? `<b>${lvl} %</b>` : en?.phase === "sommeil" ? "Sommeil" : "Éteint",
+    ].join(" · ");
+    return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "#ffd54f"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
+      ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="${r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"></ha-icon></button>` : ""}
+      <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
+      ${en ? this._coverBtn(r) : ""}
+    </div>`;
   }
 
   _renderConfigList() {
@@ -1494,20 +1532,22 @@ const STYLES = `
   .hidden { display: none !important; }
   .config-bar { display: flex; justify-content: flex-end; margin: 0 0 12px; }
   .manual-presence { margin: 6px 0 0; align-self: flex-start; }
-  .usage { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-  .ucard { position: relative; overflow: hidden; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 18px; padding: 18px 20px 20px; cursor: pointer; transition: transform .15s, border-color .3s, box-shadow .3s; }
-  .ucard:hover { transform: translateY(-2px); border-color: var(--primary-color); }
-  .ucard.lit { border-color: color-mix(in srgb, var(--glow) 45%, var(--divider-color)); box-shadow: 0 10px 40px -20px var(--glow); }
-  .ucard.lit::before { content: ""; position: absolute; inset: -40% -40% auto auto; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--glow) 35%, transparent), transparent 70%); pointer-events: none; }
-  .ucard-top { display: flex; justify-content: space-between; align-items: center; }
-  .uicon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--secondary-background-color); color: var(--secondary-text-color); }
-  .ucard.lit .uicon { color: var(--glow); background: color-mix(in srgb, var(--glow) 16%, transparent); }
-  .ucard h4 { margin: 18px 0 4px; font-size: 20px; font-weight: 400; }
-  .ustate { font-size: 13px; color: var(--secondary-text-color); }
-  .ustate b { color: var(--primary-text-color); font-weight: 500; }
-  .upresence { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
-  .upresence i { width: 8px; height: 8px; border-radius: 50%; background: var(--disabled-color, #777); }
-  .upresence.on { color: #81c784; } .upresence.on i { background: #66bb6a; box-shadow: 0 0 8px #66bb6a; }
+  .usage { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+  .ucard { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 12px; border-radius: 22px; cursor: pointer; background: var(--card-background-color); transition: background .3s; }
+  .ucard.lit { background: linear-gradient(90deg, color-mix(in srgb, var(--glow) 16%, transparent) calc(var(--lvl) * 1%), transparent calc(var(--lvl) * 1%)), var(--card-background-color); }
+  .ucard:hover { background-color: color-mix(in srgb, var(--card-background-color) 92%, white); }
+  .uinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .uinfo b { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .uinfo span { font-size: 12px; color: var(--secondary-text-color); display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .uinfo span b { font-size: 12px; color: var(--glow); }
+  .pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--disabled-color, #666); display: inline-block; }
+  .pdot.on { background: #66bb6a; box-shadow: 0 0 6px #66bb6a; }
+  .plan-slot avantium-plan-card { --avantium-plan-max-height: 72vh; }
+  .view-switch { display: flex; justify-content: flex-end; margin: 0 0 12px; }
+  .view-switch .seg { display: inline-flex; gap: 4px; background: rgba(255,255,255,.04); border-radius: 999px; padding: 4px; }
+  .view-switch button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--secondary-text-color); }
+  .view-switch button.active { background: rgba(144,202,249,.16); color: #90caf9; }
+  .view-switch ha-icon { --mdc-icon-size: 16px; }
   .usage-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px; text-align: center; }
   .usage-empty ha-icon { --mdc-icon-size: 40px; color: var(--primary-color); }
   .order-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
@@ -1579,13 +1619,12 @@ const STYLES = `
   .effect ha-icon { --mdc-icon-size: 14px; }
   .ufoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
   .umode { font-size: 12px; color: var(--secondary-text-color); }
-  .upower { all: unset; cursor: pointer; margin-left: auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--secondary-background-color); color: var(--secondary-text-color); border: 1px solid var(--divider-color); transition: all .2s; }
+  .upower { all: unset; cursor: pointer; flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.06); color: var(--secondary-text-color); transition: all .2s; }
   .upower ha-icon { --mdc-icon-size: 20px; }
-  .ucover { all: unset; cursor: pointer; margin-left: auto; height: 38px; padding: 0 12px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); background: linear-gradient(90deg, color-mix(in srgb, #90caf9 18%, transparent) calc(var(--pos) * 1%), transparent calc(var(--pos) * 1%)), var(--secondary-background-color); transition: all .2s; }
+  .ucover { all: unset; cursor: pointer; flex: none; height: 36px; padding: 0 12px 0 10px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); background: linear-gradient(90deg, color-mix(in srgb, #90caf9 18%, transparent) calc(var(--pos) * 1%), transparent calc(var(--pos) * 1%)), var(--secondary-background-color); transition: all .2s; }
   .ucover ha-icon { --mdc-icon-size: 18px; }
   .ucover.open { color: #90caf9; }
-  .ucover + .upower { margin-left: 8px; }
-  .upower.on { background: var(--glow); color: #1a1a1a; border-color: transparent; box-shadow: 0 0 16px -4px var(--glow); }
+  .upower.on { background: var(--glow); color: #1a1a1a; box-shadow: 0 0 16px -4px var(--glow); }
   .sched-card { --pc: #4fc3f7; --sc: #9575cd; }
   .sched-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .sched-tools .segmented { margin-left: 0; }
