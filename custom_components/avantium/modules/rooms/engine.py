@@ -44,6 +44,8 @@ from .engine_const import (
     ANIMATION_TICK,
     SCHEDULE_TICK,
     CIRCADIAN_TRANSITION_S,
+    FOLLOW_GAP_S,
+    SIMULATION_TRANSITION_S,
     JOURNAL_MAX,
     COMMANDS_MAX,
     PRELIGHT_FADE_S,
@@ -387,14 +389,22 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         room = self.room()
         if room is None:
             return
+        # A simulated hour moves fast: short transitions, so a Zigbee bulb is not
+        # stuck restarting a 30 s fade on every update; one command per lamp per
+        # second at most, and none when its (clamped) temperature did not change.
+        transition = SIMULATION_TRANSITION_S if self.module.simulating() else CIRCADIAN_TRANSITION_S
         for target in self.module.room_targets(room, self.level(), Profile.STANDARD):
-            state = self.hass.states.get(target["entity_id"])
-            if target["kelvin"] and target["brightness"] and state and state.state == "on":
-                await self._call("turn_on", {
-                    "entity_id": target["entity_id"],
-                    "color_temp_kelvin": target["kelvin"],
-                    "transition": CIRCADIAN_TRANSITION_S,
-                })
+            eid = target["entity_id"]
+            state = self.hass.states.get(eid)
+            if not (target["kelvin"] and target["brightness"] and state and state.state == "on"):
+                continue
+            if self._last_kelvin.get(eid) == int(target["kelvin"]):
+                continue
+            await self.call_service("light", "turn_on", {
+                "entity_id": eid,
+                "color_temp_kelvin": target["kelvin"],
+                "transition": transition,
+            }, gap=FOLLOW_GAP_S)
 
     # ------------------------------------------------------------ animation
     def _start_animation(self) -> None:

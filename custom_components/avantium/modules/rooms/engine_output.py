@@ -52,7 +52,9 @@ class LampOutput:
 
         async_call_later(self.hass, PRELIGHT_S, _raise)
 
-    async def call_service(self, domain: str, service: str, data: dict[str, Any]) -> None:
+    async def call_service(
+        self, domain: str, service: str, data: dict[str, Any], gap: float | None = None
+    ) -> None:
         """Every command of the room goes through here (logged for the Diagnostic tab).
 
         Direct commands to one lamp are paced (Zigbee): within ``MIN_GAP_S`` of
@@ -65,9 +67,9 @@ class LampOutput:
             elif service == "turn_on" and (data.get("effect") or data.get("rgb_color") or data.get("hs_color")):
                 self._last_kelvin.pop(entity, None)
         # Timed steps (bedtime, wake-up, natural light) are already paced by their tick.
-        if domain == "light" and isinstance(entity, str) and "transition" not in data:
+        if domain == "light" and isinstance(entity, str) and ("transition" not in data or gap):
             now = self.hass.loop.time()
-            wait = MIN_GAP_S - (now - self._last_sent.get(entity, float("-inf")))
+            wait = (gap or MIN_GAP_S) - (now - self._last_sent.get(entity, float("-inf")))
             if wait > 0:
                 if entity in self._queued:
                     self.commands_coalesced += 1

@@ -13,6 +13,8 @@ BLANC = "blanc"
 ANIMATION_TICK = timedelta(seconds=30)
 SCHEDULE_TICK = timedelta(minutes=1)
 CIRCADIAN_TRANSITION_S = 30
+SIMULATION_TRANSITION_S = 1  # while the hour is simulated, follow it quickly
+FOLLOW_GAP_S = 1.0  # natural-light updates: at most one per lamp per second (Zigbee)
 TRANSITION_TICK = timedelta(seconds=20)  # one command per lamp per tick during bedtime / wake-up
 JOURNAL_MAX = 60  # decisions kept per room for the Diagnostic tab
 COMMANDS_MAX = 15  # last light commands kept per room

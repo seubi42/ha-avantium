@@ -173,7 +173,7 @@ avec elle. Son état (`rooms.state`) survit aux redémarrages.
 - **Ambiances** : Naturel (variateur + lumière naturelle, spec §6), Blanc
   (température fixe `white_kelvin`), puis les thèmes.
 - **Lumière naturelle** : à chaque nouvelle référence, seules les températures
-  des lampes allumées changent (transition 30 s), jamais leur état.
+  des lampes allumées changent (transition 30 s, 1 s quand l'heure est simulée), jamais leur état. Au plus une commande par lampe et par seconde, et aucune si sa température (bornée à sa plage) ne change pas.
 - **Entités par pièce** (un appareil « Pièce » par pièce) :
   `light.<pièce>_eclairage` (luminaire virtuel, luminosité = niveau du
   variateur), `select.<pièce>_eclairage_ambiance`, `switch.<pièce>_eclairage_auto`.

@@ -177,7 +177,7 @@ async def test_themes_module(hass: HomeAssistant, entry, hass_ws_client, hass_ad
     assert (await user.receive_json())["error"]["code"] == "unauthorized"
 
 
-async def test_natural_light_moves_temperature_only(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+async def test_natural_light_moves_temperature_only(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
     on = async_mock_service(hass, "light", "turn_on")
     client = await hass_ws_client(hass)
     prime, ids = await _setup(hass, house, client)
@@ -185,8 +185,11 @@ async def test_natural_light_moves_temperature_only(hass: HomeAssistant, house, 
     hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"],
                                                  "min_color_temp_kelvin": 2000, "max_color_temp_kelvin": 6500})
     before = len(on)
-    await _ws_nl(client, {"manual_kelvin": 2500})
     await _ws_nl(client, {"mode": "manuel"})
+    await _ws_nl(client, {"manual_kelvin": 3500})
+    await hass.async_block_till_done()
+    freezer.tick(2)  # natural-light follow is paced (one per lamp per second)
+    async_fire_time_changed(hass)
     await hass.async_block_till_done()
     follow = [c.data for c in on[before:]]
     assert follow and all(set(d) == {"entity_id", "color_temp_kelvin", "transition"} for d in follow)
@@ -445,3 +448,38 @@ async def test_presence_switch_on_uses_auto_power(hass: HomeAssistant, house, en
     await _ws(client, action="dimmer", area_id=prime.id, level=50)
     await hass.async_block_till_done()
     assert hass.states.get("light.prime_eclairage").attributes["brightness"] == round(50 * 255 / 100)
+
+
+async def test_simulated_hour_is_followed_quickly_and_paced(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    """Dragging the simulated hour must not flood a Zigbee bulb with 30 s fades."""
+    on = async_mock_service(hass, "light", "turn_on")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"],
+                                                 "min_color_temp_kelvin": 1851, "max_color_temp_kelvin": 6500})
+    await hass.async_block_till_done()
+    freezer.tick(5)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    before = len(on)
+    for minute in range(9 * 60, 13 * 60, 20):
+        await _ws_nl(client, {"simulated_minute": minute})
+    await hass.async_block_till_done()
+    sent = [c.data for c in on[before:] if c.data.get("entity_id") == ids["bedside"]]
+    assert sent and len(sent) <= 2  # the rest is coalesced
+    assert all(d["transition"] == 1 for d in sent)
+    freezer.tick(2)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    sent = [c.data for c in on[before:] if c.data.get("entity_id") == ids["bedside"]]
+    last = sent[-1]["color_temp_kelvin"]
+    # Same hour again: the lamp already has this temperature, nothing is sent.
+    count = len(on)
+    await _ws_nl(client, {"simulated_minute": 13 * 60 - 20})
+    freezer.tick(2)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    again = [c.data for c in on[count:] if c.data.get("entity_id") == ids["bedside"]
+             and c.data.get("color_temp_kelvin") != last]
+    assert not again
