@@ -13,7 +13,7 @@
  * action is clearing the journal.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, kelvinToHex } = await import(`../components/theme.js${V}`);
+const { cardStyles, kelvinToHex, emptyState } = await import(`../components/theme.js${V}`);
 
 const MODULE = "diagnostic";
 const POLL_MS = 2000;
@@ -116,16 +116,16 @@ class AvantiumTabDiagnostic extends HTMLElement {
     const scroll = [...this.shadowRoot.querySelectorAll("[data-scroll]")].map((x) => [x.dataset.scroll, x.scrollTop]);
     const d = this._data;
     let body;
-    if (!d) body = `<div class="empty">${this._error ? esc(this._error) : "Chargement…"}</div>`;
-    else if (!d.rooms.length) body = `<div class="empty">Aucune pièce gérée par Avantium pour l'instant.</div>`;
+    if (!d) body = this._error ? emptyState("mdi:alert-circle-outline", "Diagnostic indisponible", this._error) : `<div class="sk" style="height:120px;border-radius:20px;margin-bottom:12px"></div><div class="sk" style="height:220px;border-radius:20px"></div>`;
+    else if (!d.rooms.length) body = emptyState("mdi:home-lightbulb-outline", "Aucune pièce gérée", "Ajoutez une pièce à Avantium pour voir ici ce que décide son moteur.");
     else {
       const room = d.rooms.find((r) => r.area_id === this._area) || (this._fixed ? null : d.rooms[0]);
       if (!room) {
-        this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap"><div class="empty">Le moteur de cette pièce n'est pas démarré.</div></div>`;
+        this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}</div>`;
         return;
       }
       this._area = room.area_id;
-      body = `${this._toolbar(d, room)}${room.engine ? this._room(d, room) : `<div class="empty">Le moteur de cette pièce n'est pas démarré.</div>`}`;
+      body = `${this._toolbar(d, room)}${room.engine ? this._room(d, room) : emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}`;
     }
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}</div>`;
     for (const [key, top] of scroll) {
@@ -250,7 +250,7 @@ const STYLES = `
   :host { display: block; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
   :host([area]) .wrap { max-width: none; padding: 0; }
-  .card { border: none; border-radius: 18px; }
+  .card { border: none; border-radius: 20px; }
   .card.flat { padding: 8px 12px; }
   .empty { padding: 40px; text-align: center; color: var(--secondary-text-color); }
   .empty.small { padding: 14px; font-size: 13px; }
@@ -258,7 +258,7 @@ const STYLES = `
   .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   .chips, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: inherit; font-size: 13px; cursor: pointer; }
-  .chip.active { background: var(--primary-color); color: #fff; }
+  .chip.active { background: color-mix(in srgb, var(--av-accent) 20%, transparent); color: var(--av-accent); }
   .chip ha-icon, .sim ha-icon { --mdc-icon-size: 16px; }
   .sim { display: inline-flex; align-items: center; gap: 6px; color: var(--avantium-accent, #ffb74d); font-size: 13px; }
   .hero { display: flex; gap: 16px; align-items: flex-start; background: color-mix(in srgb, var(--c) 10%, var(--card-background-color)); }
@@ -272,7 +272,7 @@ const STYLES = `
   .pill.warn { background: color-mix(in srgb, var(--avantium-warning, #ff9800) 18%, transparent); color: var(--avantium-warning, #ffb74d); }
   .section { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--secondary-text-color); margin: 22px 0 10px; }
   .section::after { content: ""; flex: 1; height: 1px; background: var(--divider-color); }
-  .section .link { order: 2; border: none; background: none; color: var(--primary-color); font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; cursor: pointer; }
+  .section .link { order: 2; border: none; background: none; color: var(--av-accent); font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; cursor: pointer; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
   .fact { display: flex; gap: 12px; padding: 14px; border-radius: 16px; background: var(--card-background-color); }
   .fact > ha-icon { color: var(--secondary-text-color); margin-top: 2px; }

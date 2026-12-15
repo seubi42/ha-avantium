@@ -88,7 +88,7 @@ class AvantiumPanel extends HTMLElement {
   set panel(panel) {
     this._panel = panel;
     const version = this.shadowRoot.querySelector(".version");
-    if (version) version.textContent = `v${panel?.config?.version ?? ""}`;
+    if (version) version.title = `Avantium v${panel?.config?.version ?? ""}`;
   }
 
   get panel() {
@@ -108,27 +108,28 @@ class AvantiumPanel extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
-        header { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); }
-        header h1 { font-size: 20px; font-weight: 400; margin: 0; letter-spacing: 0.04em; }
-        header .version { margin-left: auto; opacity: 0.7; font-size: 12px; }
-        header .cfg { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.08); margin-right: 8px; user-select: none; }
-        header .cfg.on { background: color-mix(in srgb, var(--primary-color) 30%, transparent); }
-        header .cfg input { accent-color: var(--primary-color); margin: 0; }
-        header .cfg ha-icon { --mdc-icon-size: 18px; }
-        nav { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--divider-color); background: var(--card-background-color); }
-        nav a { all: unset; cursor: pointer; padding: 14px 18px; font-size: 14px; border-bottom: 2px solid transparent; color: var(--secondary-text-color); }
-        nav a.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
-        nav button { all: unset; cursor: pointer; padding: 14px 18px; font-size: 14px; border-bottom: 2px solid transparent; color: var(--secondary-text-color); }
-        nav button.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
-        nav button[disabled] { cursor: default; opacity: 0.45; }
-        nav small { font-size: 10px; margin-left: 4px; text-transform: uppercase; }
-        .page { max-width: 1100px; margin: 0 auto; padding: 16px; }
+        :host { --av-accent: var(--avantium-accent-strong, #ffb547); --av-soft: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
+        header { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 12px; max-width: 1100px; margin: 0 auto; box-sizing: border-box; color: var(--primary-text-color); }
+        header ha-menu-button { color: var(--secondary-text-color); }
+        .logo { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-accent) 16%, transparent); color: var(--av-accent); --mdc-icon-size: 20px; }
+        header h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: 0; }
+        header .grow { flex: 1; }
+        header .cfg { all: unset; cursor: pointer; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); color: var(--secondary-text-color); transition: background .2s, color .2s; --mdc-icon-size: 20px; }
+        header .cfg:hover { color: var(--primary-text-color); }
+        header .cfg.on { background: color-mix(in srgb, var(--av-accent) 18%, transparent); color: var(--av-accent); }
+        header .cfg:focus-visible, nav a:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 2px; }
+        nav { display: flex; gap: 6px; padding: 4px 16px 8px; max-width: 1100px; margin: 0 auto; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+        nav a { all: unset; cursor: pointer; flex: none; height: 36px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 18px; font-size: 14px; color: var(--secondary-text-color); background: var(--av-soft); transition: background .2s, color .2s; }
+        nav a:hover { color: var(--primary-text-color); }
+        nav a.active { color: var(--av-accent); background: color-mix(in srgb, var(--av-accent) 18%, transparent); font-weight: 500; }
+        .page { max-width: 1100px; margin: 0 auto; padding: 12px 16px 16px; }
       </style>
       <header>
         <ha-menu-button></ha-menu-button>
+        <span class="logo version" title="Avantium v${version}"><ha-icon icon="mdi:home-lightbulb-outline"></ha-icon></span>
         <h1>Avantium</h1>
-        <span class="version">v${version}</span>
-        ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<label class="cfg ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" title="Pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="mdi:cog-outline"></ha-icon>Configuration<input type="checkbox" ${localStorage.getItem("avantium.config") === "1" ? "checked" : ""}></label>` : ""}
+        <span class="grow"></span>
+        ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<button class="cfg ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" role="switch" aria-checked="${localStorage.getItem("avantium.config") === "1"}" aria-label="Configuration" title="Configuration : pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="${localStorage.getItem("avantium.config") === "1" ? "mdi:cog" : "mdi:cog-outline"}"></ha-icon></button>` : ""}
       </header>
       <nav>
         ${this._tabs().map((t) => `<a href="${routeUrl(t.path)}" data-tab="${t.key}" class="${t.key === this._tab ? "active" : ""}">${t.label}</a>`).join("")}
@@ -146,10 +147,14 @@ class AvantiumPanel extends HTMLElement {
     );
     const tab = this._tabs().find((t) => t.key === this._tab) || this._tabs()[0];
     const page = document.createElement(tab.element);
-    this.shadowRoot.querySelector(".cfg input")?.addEventListener("change", (ev) => {
-      localStorage.setItem("avantium.config", ev.target.checked ? "1" : "0");
-      ev.target.closest(".cfg").classList.toggle("on", ev.target.checked);
-      page.setConfigMode?.(ev.target.checked);
+    this.shadowRoot.querySelector("button.cfg")?.addEventListener("click", (ev) => {
+      const btn = ev.currentTarget;
+      const on = localStorage.getItem("avantium.config") !== "1";
+      localStorage.setItem("avantium.config", on ? "1" : "0");
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-checked", String(on));
+      btn.querySelector("ha-icon").setAttribute("icon", on ? "mdi:cog" : "mdi:cog-outline");
+      page.setConfigMode?.(on);
     });
     page.route = this._rest || [];
     this._rest = null;

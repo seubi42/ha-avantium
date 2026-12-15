@@ -1,5 +1,6 @@
 /** Préférences of a room (and house defaults): blocks, automatic switch-on, shutters, ambiance order, schedule, lamp distribution. Methods mixed into AvantiumTabRooms. */
 const V = new URL(import.meta.url).search;
+const { helpText, emptyState } = await import(`../components/theme.js${V}`);
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
 export class PrefsMethods {
@@ -13,8 +14,8 @@ export class PrefsMethods {
     const value = r.prefs[key];
     return `<div class="pref" data-out>
       <div class="pref-head"><label>${label}</label><output>${formatPref(key, value)}</output></div>
-      <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-do="pref" data-key="${key}">
-      <div class="hint">${hint}</div>
+      <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-do="pref" data-key="${key}" aria-label="${esc(label)}">
+      <div class="hint">${helpText(hint)}</div>
     </div>`;
   }
 
@@ -66,7 +67,7 @@ export class PrefsMethods {
         : `<div class="hint">« Dernière valeur » est en premier : aucune courbe n'est utilisée.</div>`}
       <div class="reeval-row">
         <button class="reeval-btn" data-do="reevaluate"><ha-icon icon="mdi:refresh-auto"></ha-icon>${r.house ? "Réévaluer toute la maison" : "Réévaluer la pièce"}</button>
-        <span class="hint">Décide à nouveau, comme si quelqu'un venait d'entrer : allume ou éteint, avec la puissance calculée. Oublie un réglage au variateur ou une extinction à la main.${r.house ? " Pièces en Auto seulement." : ""}</span>
+        <span class="hint">${helpText(`Décide à nouveau, comme si quelqu'un venait d'entrer : allume ou éteint, avec la puissance calculée. Oublie un réglage au variateur ou une extinction à la main.${r.house ? " Pièces en Auto seulement." : ""}`)}</span>
       </div>
     </div>`;
   }
@@ -79,7 +80,9 @@ export class PrefsMethods {
   }
 
   _prefToggle(r, key, label, hint) {
-    return `<label class="toggle pref-toggle"><input type="checkbox" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}><span>${label}<small>${hint}</small></span></label>`;
+    const id = `pt-${key}`;
+    return `<div class="pref-toggle toggle-row"><div class="tr-text"><label class="tr-title" for="${id}">${label}</label><small>${helpText(hint)}</small></div>
+      <label class="toggle"><input type="checkbox" id="${id}" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}></label></div>`;
   }
 
   /** A block that follows the house defaults (not "sur mesure") in this room. */
@@ -88,7 +91,7 @@ export class PrefsMethods {
   }
 
   _houseNote() {
-    return `<div class="notice"><ha-icon icon="mdi:home-outline"></ha-icon><span>Les blocs marqués « Maison » suivent les réglages par défaut (onglet Général). Activez <b>Sur mesure</b> pour régler un bloc pour cette pièce seulement ; changer un réglage le fait aussi.</span></div>`;
+    return `<div class="notice"><ha-icon icon="mdi:home-outline"></ha-icon><span>Un bloc sur <b>Maison</b> suit les réglages par défaut (onglet Général), ses valeurs s'affichent en gris. Choisissez <b>Sur mesure</b> pour le régler pour cette pièce seulement ; toucher un réglage le fait aussi.</span></div>`;
   }
 
   /** Header of a preferences block: house defaults (reset) or room (Maison / Sur mesure). */
@@ -96,7 +99,9 @@ export class PrefsMethods {
     if (r.house) return `<div class="kind-head" data-block="${group}"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>${this._resetBtn(r, keys)}</div>`;
     const custom = !this._inherited(r, group);
     return `<div class="kind-head"><ha-icon icon="${icon}"></ha-icon><h2>${title}</h2>
-      <label class="toggle small-toggle custom-toggle" title="${custom ? "Réglé pour cette pièce. Décocher pour revenir aux réglages de la maison." : "Suit les réglages de la maison. Cocher pour régler cette pièce à part."}"><input type="checkbox" data-do="custom" data-group="${group}" ${custom ? "checked" : ""}><span>${custom ? "Sur mesure" : "Maison"}</span></label></div>`;
+      <div class="segmented custom-seg" role="radiogroup" aria-label="Réglages de ${esc(title)}">
+        <button role="radio" aria-checked="${!custom}" data-do="custom-set" data-group="${group}" data-value="0" class="${custom ? "" : "active"}" title="Suit les réglages par défaut de la maison (onglet Général)"><ha-icon icon="mdi:home-outline"></ha-icon>Maison</button>
+        <button role="radio" aria-checked="${custom}" data-do="custom-set" data-group="${group}" data-value="1" class="${custom ? "active custom" : ""}" title="Réglé pour cette pièce seulement"><ha-icon icon="mdi:pencil-outline"></ha-icon>Sur mesure</button></div></div>`;
   }
 
   /** "Par défaut" button of a preferences block: active only when something differs. */
@@ -108,7 +113,7 @@ export class PrefsMethods {
   }
 
   _renderPrefs(r) {
-    if (!r.managed) return `<div class="empty">Ajoutez la pièce à AVANTIUM pour régler ses préférences.</div>`;
+    if (!r.managed) return emptyState("mdi:tune-variant", "Pas encore de préférences", "Ajoutez la pièce à Avantium pour régler ses préférences.");
     const p = r.prefs;
     const G = r.reference_k;
     const warmEnd = G - p.warm_offset_k;

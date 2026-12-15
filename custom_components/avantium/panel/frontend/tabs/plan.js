@@ -653,7 +653,7 @@ const STYLES = `
   .seg button.active { background: color-mix(in srgb, var(--avantium-selection, #90caf9) 16%, transparent); color: var(--avantium-selection, #90caf9); }
   .seg ha-icon, .pill-btn ha-icon, .icon-btn ha-icon { --mdc-icon-size: 18px; }
   .pill-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.06); font-size: 13px; }
-  .pill-btn.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .pill-btn.primary { background: var(--av-accent, #ffb547); color: var(--av-on-accent, #1b1407); font-weight: 600; }
   .pill-btn.danger { color: var(--avantium-danger-text, #ef9a9a); margin-top: 8px; }
   .pill-btn[disabled], .icon-btn[disabled] { opacity: .4; cursor: default; }
   .icon-btn { all: unset; cursor: pointer; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.06); }

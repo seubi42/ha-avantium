@@ -1,5 +1,6 @@
 /** Usage view of the "Pièces" tab: room cards, plan, Pilotage (live cards), YAML popup. Methods mixed into AvantiumTabRooms. */
 const V = new URL(import.meta.url).search;
+const { emptyState } = await import(`../components/theme.js${V}`);
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
 export class UsageMethods {
@@ -23,7 +24,64 @@ export class UsageMethods {
     const open = pos == null ? c.entities.some((id) => ["open", "opening"].includes(this._hass.states[id]?.state)) : pos > 0;
     const label = pos == null ? (open ? "Ouverts" : "Fermés") : pos === 0 ? "Fermés" : pos === 100 ? "Ouverts" : `${pos} %`;
     const p = pos ?? (open ? 100 : 0);
-    return `<button class="ucover ${p >= 100 ? "open" : p <= 0 ? "" : "open partial"}" style="--pos:${p}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
+    return `<button class="ucover ${p >= 100 ? "open" : p <= 0 ? "" : "open partial"}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
+  }
+
+  /** Open shutters of a room (entities), from their live states. */
+  _openCovers(r) {
+    const ids = r.engine?.covers?.entities || [];
+    return ids.filter((id) => {
+      const st = this._hass.states[id];
+      if (!st) return false;
+      const pos = st.attributes.current_position;
+      return pos != null ? pos > 0 : ["open", "opening"].includes(st.state);
+    });
+  }
+
+  /** Top of the usage screen: what is on or open in the house, and a way to switch it all off. */
+  _houseSummary(rooms) {
+    const lit = rooms.filter((r) => r.engine?.on);
+    const occupied = rooms.filter((r) => this._presenceOf(r)).length;
+    const covers = rooms.reduce((n, r) => n + this._openCovers(r).length, 0);
+    const secured = rooms.filter((r) => this._active(r, "security").length);
+    const openings = secured.reduce((n, r) => n + (this._lockBadge(r).includes("ulock open") ? 1 : 0), 0);
+    const title = lit.length ? `${lit.length} pièce${lit.length > 1 ? "s" : ""} allumée${lit.length > 1 ? "s" : ""}` : "Tout est éteint";
+    const facts = [
+      occupied ? `${occupied} occupée${occupied > 1 ? "s" : ""}` : "personne détecté",
+      covers ? `${covers} volet${covers > 1 ? "s" : ""} ouvert${covers > 1 ? "s" : ""}` : rooms.some((r) => r.engine?.covers?.entities?.length) ? "volets fermés" : "",
+      secured.length ? (openings ? `${openings} pièce${openings > 1 ? "s" : ""} pas fermée${openings > 1 ? "s" : ""} à clé` : "tout est fermé à clé") : "",
+    ].filter(Boolean).join(" · ");
+    const armed = this._allOffArmed;
+    return `<div class="house-sum ${lit.length ? "lit" : ""}">
+      <div class="hs-text"><b>${title}</b><span>${esc(facts)}</span></div>
+      ${lit.length ? `<button class="btn ${armed ? "primary" : ""}" data-do="all-off" title="Éteindre toutes les pièces allumées"><ha-icon icon="mdi:power"></ha-icon>${armed ? "Toucher pour confirmer" : "Tout éteindre"}</button>` : ""}
+    </div>`;
+  }
+
+  /** "Tout éteindre": first tap arms the button, the second switches every lit room off. */
+  async _allOff() {
+    if (!this._allOffArmed) {
+      this._allOffArmed = true;
+      clearTimeout(this._allOffTimer);
+      this._allOffTimer = setTimeout(() => { this._allOffArmed = false; this._render(); }, 4000);
+      this._render();
+      return;
+    }
+    clearTimeout(this._allOffTimer);
+    this._allOffArmed = false;
+    const lit = this._data.rooms.filter((r) => r.managed && r.engine?.on);
+    this._busy = true;
+    this._render();
+    try {
+      for (const r of lit) this._data = await this._hass.callWS({ type: "avantium/module/update", module: MODULE, changes: { action: "power", area_id: r.area_id, on: false } });
+      this._store?.set(this._data);
+      this._error = null;
+      this._flash = lit.length > 1 ? `${lit.length} pièces éteintes` : "Pièce éteinte";
+    } catch (err) {
+      this._error = err.message || String(err);
+    }
+    this._busy = false;
+    this._render();
   }
 
   /** Padlock of a room: closed when every opening is shut and every lock locked. */
@@ -46,7 +104,7 @@ export class UsageMethods {
   _renderUsage() {
     const rooms = this._data.rooms.filter((r) => r.managed);
     if (!rooms.length) {
-      return `<div class="empty usage-empty"><ha-icon icon="mdi:home-lightbulb-outline"></ha-icon><b>Aucune pièce pour l'instant</b><span>${this._isAdmin() ? "Activez « Configuration » en haut à droite pour ajouter des pièces avec l'assistant." : "Un administrateur doit d'abord configurer les pièces."}</span></div>`;
+      return emptyState("mdi:home-lightbulb-outline", "Aucune pièce pour l'instant", this._isAdmin() ? "Touchez l'engrenage en haut à droite (Configuration) pour ajouter des pièces avec l'assistant." : "Un administrateur doit d'abord configurer les pièces.");
     }
     const floors = planState.data?.plan?.floors || [];
     const hasPlan = floors.some((f) => f.rooms.length);
@@ -56,10 +114,11 @@ export class UsageMethods {
     }
     const view = hasPlan ? this._usageView : "cards";
     const switcher = hasPlan ? `<div class="view-switch"><div class="seg">
-        <button data-do="usage-view" data-value="cards" class="${view === "cards" ? "active" : ""}"><ha-icon icon="mdi:view-grid-outline"></ha-icon>Cartes</button>
-        <button data-do="usage-view" data-value="plan" class="${view === "plan" ? "active" : ""}"><ha-icon icon="mdi:floor-plan"></ha-icon>Plan</button></div></div>` : "";
-    if (view === "plan") return `${switcher}<div class="plan-slot"></div>`;
-    return `${switcher}<div class="usage">${rooms.map((r) => this._usageCard(r)).join("")}</div>`;
+        <button data-do="usage-view" data-value="cards" class="${view === "cards" ? "active" : ""}" title="Cartes" aria-label="Cartes"><ha-icon icon="mdi:view-grid-outline"></ha-icon></button>
+        <button data-do="usage-view" data-value="plan" class="${view === "plan" ? "active" : ""}" title="Plan" aria-label="Plan"><ha-icon icon="mdi:floor-plan"></ha-icon></button></div></div>` : "";
+    const top = `<div class="usage-top">${this._houseSummary(rooms)}${switcher}</div>`;
+    if (view === "plan") return `${top}<div class="plan-slot"></div>`;
+    return `${top}<div class="usage">${rooms.map((r) => this._usageCard(r)).join("")}</div>`;
   }
 
   /** Room card of the usage screen: occupied, shutters, light (see and act). */
@@ -69,12 +128,11 @@ export class UsageMethods {
     const en = r.engine;
     const glow = roomGlow(r, this._data);
     const lvl = glow ? Math.round(glow.level) : 0;
-    const status = [
-      `<i class="pdot ${presence ? "on" : presence === false ? "off" : ""}"></i>${presence ? "Occupée" : presence === false ? "Vide" : "Présence ?"}`,
-      glow ? `<b>${lvl} %</b>` : en?.phase === "sommeil" ? "Sommeil" : "Éteint",
-    ].join(" · ");
+    const amb = en?.on ? this._data.ambiances?.find((a) => a.id === en.ambiance)?.name : "";
+    const status = glow ? `${amb ? `${esc(amb)} · ` : ""}<b>${lvl} %</b>` : en?.phase === "sommeil" ? "Sommeil" : "Éteint";
+    const who = presence ? "Occupée" : presence === false ? "Vide" : "Présence inconnue";
     return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
-      ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon></button>` : ""}
+      ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"} · ${who}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon>${presence != null ? `<i class="pbadge ${presence ? "on" : ""}" title="${who}"></i>` : ""}</button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
       ${this._lockBadge(r)}
       ${en ? this._coverBtn(r) : ""}
@@ -82,7 +140,7 @@ export class UsageMethods {
   }
 
   _renderPilot(r) {
-    if (!r.managed) return `<div class="empty">Ajoutez la pièce à AVANTIUM et confirmez ses équipements pour la piloter ici.</div>`;
+    if (!r.managed) return emptyState("mdi:home-plus-outline", "Pièce pas encore gérée", "Ajoutez la pièce à Avantium et confirmez ses équipements pour la piloter ici.", this._isConfig() ? `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}"><ha-icon icon="mdi:plus"></ha-icon>Ajouter à Avantium</button>` : "");
     return `<div class="pilot-main"><avantium-room-card data-card='${esc(JSON.stringify({ area: r.area_id, mode: "detaille" }))}'></avantium-room-card></div>`;
   }
 
@@ -111,11 +169,21 @@ export class UsageMethods {
   /** Refresh live values in place, without touching a slider being dragged. */
   _updateLive() {
     const root = this.shadowRoot;
+    const cur = this._view.name === "room" && this._room(this._view.area);
+    const line = cur && root.querySelector(".rh-line");
+    if (line) {
+      const html = this._roomLine(cur);
+      if (line.innerHTML !== html) line.innerHTML = html;
+      const glow = roomGlow(cur, this._data);
+      const icon = root.querySelector(".rh-icon");
+      icon?.classList.toggle("lit", !!glow);
+      if (glow) icon?.style.setProperty("--glow", glow.color);
+    }
     if (!root.querySelector(".pilot-main")) return;
     const states = this._hass.states;
     const focused = root.activeElement;
     const setRange = (input, value) => {
-      if (input && input !== focused && value != null && !Number.isNaN(value)) input.value = value;
+      if (input && input !== focused && value != null && !Number.isNaN(value)) { input.value = value; input.dispatchEvent(new Event("input")); }
     };
     const fmtState = (st) => (!st ? "introuvable" : st.state === "unavailable" ? "indisponible" : null);
     let anyPresence = null;

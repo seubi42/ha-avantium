@@ -12,7 +12,7 @@
  * has. The server validates and stores; this file only edits a draft.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, kelvinToHex, kelvinGradient } = await import(`../components/theme.js${V}`);
+const { cardStyles, kelvinToHex, kelvinGradient, paintRanges, emptyState } = await import(`../components/theme.js${V}`);
 
 const MODULE = "themes";
 
@@ -37,6 +37,65 @@ class AvantiumTabThemes extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._dragStart(ev));
+    this.shadowRoot.addEventListener("keydown", (ev) => {
+      const grip = ev.target.closest?.(".grip");
+      if (!grip || this._busy || !["ArrowUp", "ArrowDown"].includes(ev.key)) return;
+      ev.preventDefault();
+      const ids = this._data.themes.map((t) => t.id);
+      const from = ids.indexOf(grip.dataset.id);
+      const to = from + (ev.key === "ArrowDown" ? 1 : -1);
+      if (to >= 0 && to < ids.length) this._moveSteps(grip.dataset.id, from, to, true);
+    });
+  }
+
+  /** Drag a theme by its grip; dropped, it moves step by step on the server. */
+  _dragStart(ev) {
+    const grip = ev.target.closest?.(".grip");
+    if (!grip || this._busy) return;
+    const row = grip.closest(".trow");
+    const list = row.parentElement;
+    ev.preventDefault();
+    row.classList.add("dragging");
+    this._dragging = true;
+    const move = (e) => {
+      const rows = [...list.querySelectorAll(".trow[data-id]")].filter((x) => x !== row);
+      const after = rows.find((x) => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+      if (after) list.insertBefore(row, after); else list.insertBefore(row, list.querySelector(".trow.new"));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      row.classList.remove("dragging");
+      this._dragging = false;
+      const from = this._data.themes.findIndex((t) => t.id === row.dataset.id);
+      const to = [...list.querySelectorAll(".trow[data-id]")].indexOf(row);
+      if (from !== to) this._moveSteps(row.dataset.id, from, to);
+      else this._render();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  async _moveSteps(id, from, to, keepFocus = false) {
+    this._busy = true;
+    this._render();
+    try {
+      for (let i = 0; i < Math.abs(to - from); i++) {
+        this._data = await this._hass.callWS({ type: "avantium/module/update", module: MODULE, changes: { action: "move_theme", id, down: to > from } });
+      }
+      this._error = null;
+      this._flash = "Ordre enregistré";
+    } catch (err) {
+      this._error = err.message || String(err);
+      this._flash = "";
+      await this._load();
+    }
+    this._busy = false;
+    this._render();
+    if (keepFocus) this.shadowRoot.querySelector(`.grip[data-id="${CSS.escape(id)}"]`)?.focus();
   }
 
   set hass(hass) {
@@ -194,12 +253,17 @@ class AvantiumTabThemes extends HTMLElement {
 
   // ---------------------------------------------------------------- render
   _render() {
-    const body = !this._data ? `<div class="card muted">${this._error ? esc(this._error) : "Chargement…"}</div>` : this._draft ? this._renderEditor() : this._renderList();
+    if (this._dragging) return;
+    const body = !this._data ? (this._error ? emptyState("mdi:alert-circle-outline", "Impossible de charger les thèmes", this._error) : `<div class="theme-list">${[1, 2, 3].map(() => `<div class="trow sk-row"><span class="sk" style="width:40px;height:40px;border-radius:50%"></span><span class="sk" style="height:12px;flex:1;max-width:240px"></span></div>`).join("")}</div>`) : this._draft ? this._renderEditor() : this._renderList();
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
-      ${this._error && this._data ? `<div class="banner error-banner"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(this._error)}</div>` : ""}
-      ${this._flash ? `<div class="banner ok-banner"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${esc(this._flash)}</div>` : ""}
-      <div class="${this._busy ? "busy" : ""}">${body}</div>`;
+      <div class="${this._busy ? "busy" : ""}">${body}</div>
+      <div class="toast ${this._error && this._data ? "error-toast" : ""} ${(this._error && this._data) || this._flash ? "show" : ""}">${esc((this._data && this._error) || this._flash || "")}</div>`;
     if (this._draft) this._paintPreview();
+    paintRanges(this.shadowRoot);
+    if ((this._flash || this._error) && !this._busy) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => { this._flash = ""; if (this._data) this._error = null; this.shadowRoot.querySelector(".toast")?.classList.remove("show"); }, this._error ? 5000 : 2500);
+    }
   }
 
   _summary(t) {
@@ -207,6 +271,15 @@ class AvantiumTabThemes extends HTMLElement {
     parts.push(`${t.rgb.colors.length} couleur${t.rgb.colors.length > 1 ? "s" : ""}${t.rgb.animate ? `, fondu toutes les ${fmtPeriod(t.rgb.period_s)}` : ", fixes"}`);
     parts.push(t.white.off ? "blancs éteints" : `blancs à ${t.white.kelvin} K`);
     if (t.models.length) parts.push(`${t.models.length} modèle${t.models.length > 1 ? "s" : ""} à effets`);
+    return parts.join(" · ");
+  }
+
+  /** Plain words for the list: colours, pace, whites. */
+  _plain(t) {
+    const n = t.rgb.colors.length;
+    const pace = !t.rgb.animate ? "couleurs fixes" : t.rgb.period_s <= 45 ? "fondu rapide" : t.rgb.period_s <= 150 ? "fondu doux" : "fondu lent";
+    const parts = [`${n} couleur${n > 1 ? "s" : ""} · ${pace}`, t.white.off ? "blancs éteints" : t.white.kelvin <= 3000 ? "blancs chauds" : "blancs neutres"];
+    if (t.models.length) parts.push(`scènes sur ${t.models.length} modèle${t.models.length > 1 ? "s" : ""}`);
     return parts.join(" · ");
   }
 
@@ -220,17 +293,18 @@ class AvantiumTabThemes extends HTMLElement {
           ? `Lampes à effets dans Home Assistant : ${families.map((f) => `<b>${esc(f.model)}</b> (${f.lamps.length}${f.managed ? "" : ", hors pièce gérée"})`).join(", ")}`
           : "Aucune lampe à effets dans Home Assistant : les thèmes utiliseront les palettes de couleur."}</div>
       </div>
-      <div class="themes">
-        ${themes.map((t, i) => `<div class="theme" style="--c:${esc(t.color)}">
-          <div class="theme-glow"></div>
-          <div class="theme-head"><span class="theme-icon"><ha-icon icon="${esc(t.icon)}"></ha-icon></span><h3>${esc(t.name)}</h3>
-            <div class="order"><button class="icon-btn" title="Monter" data-do="move" data-id="${esc(t.id)}" data-down="0" ${i === 0 ? "disabled" : ""}><ha-icon icon="mdi:chevron-up"></ha-icon></button><button class="icon-btn" title="Descendre" data-do="move" data-id="${esc(t.id)}" data-down="1" ${i === themes.length - 1 ? "disabled" : ""}><ha-icon icon="mdi:chevron-down"></ha-icon></button></div></div>
-          <div class="palette-mini">${t.rgb.colors.map((c) => `<i style="background:${esc(c)}"></i>`).join("")}</div>
-          <p class="small muted">${esc(this._summary(t))}</p>
-          ${t.models.length ? `<div class="fx-mini">${t.models.map((m) => `<span><b>${esc(m.model)}</b> ${m.effects.slice(0, 4).map(esc).join(", ")}${m.effects.length > 4 ? "…" : ""}</span>`).join("")}</div>` : ""}
-          <button class="btn wide" data-do="edit" data-id="${esc(t.id)}"><ha-icon icon="mdi:pencil-outline"></ha-icon>Modifier</button>
+      <div class="list-head"><span class="small muted">Glissez la poignée pour changer l'ordre (ou flèches haut et bas du clavier) : c'est l'ordre proposé dans les pièces.</span></div>
+      <div class="theme-list">
+        ${themes.map((t) => `<div class="trow" data-id="${esc(t.id)}" style="--c:${esc(t.color)};--grad:linear-gradient(90deg, ${t.rgb.colors.map(esc).join(", ")}${t.rgb.colors.length === 1 ? `, ${esc(t.rgb.colors[0])}` : ""})">
+          <button class="grip" data-id="${esc(t.id)}" title="Glisser pour changer l'ordre" aria-label="Déplacer ${esc(t.name)} (flèches haut et bas)"><ha-icon icon="mdi:drag-vertical"></ha-icon></button>
+          <button class="trow-main" data-do="edit" data-id="${esc(t.id)}" title="${esc(this._summary(t))}">
+            <span class="theme-icon"><ha-icon icon="${esc(t.icon)}"></ha-icon></span>
+            <span class="trow-text"><b>${esc(t.name)}</b><small>${esc(this._plain(t))}</small></span>
+            <span class="trow-pal"></span>
+            <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
+          </button>
         </div>`).join("")}
-        <button class="theme new" data-do="new"><ha-icon icon="mdi:plus"></ha-icon><b>Nouveau thème</b><span class="small muted">Nom, couleur, palette et scènes</span></button>
+        <button class="trow new" data-do="new"><span class="theme-icon"><ha-icon icon="mdi:plus"></ha-icon></span><span class="trow-text"><b>Nouveau thème</b><small>Nom, couleur, palette et scènes</small></span></button>
       </div>
       <div class="foot"><button class="btn ghost" data-do="restore"><ha-icon icon="mdi:restore"></ha-icon>Restaurer les thèmes par défaut</button><span class="small muted">Rajoute les thèmes fournis (Spatial, Cheminée, Miami, Océan) qui manquent, sans toucher aux vôtres.</span></div>`;
   }
@@ -320,73 +394,67 @@ class AvantiumTabThemes extends HTMLElement {
 const STYLES = `
   :host { display: block; }
   .busy { opacity: .6; pointer-events: none; transition: opacity .2s; }
-  .banner { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 13px; }
-  .banner ha-icon { --mdc-icon-size: 18px; }
-  .ok-banner { background: color-mix(in srgb, var(--avantium-ok, #66bb6a) 12%, transparent); color: var(--avantium-ok-text, #81c784); }
-  .error-banner { background: color-mix(in srgb, var(--avantium-danger, #ef5350) 12%, transparent); color: var(--avantium-danger, #ef5350); }
   .small { font-size: 12px; }
   .intro-head { display: flex; gap: 16px; align-items: flex-start; }
   .intro-head > ha-icon { --mdc-icon-size: 32px; color: var(--avantium-simulation, #ce93d8); margin-top: 2px; }
-  .detected { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary-text-color); padding: 10px 14px; border-radius: 10px; background: var(--secondary-background-color); }
+  .detected { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary-text-color); padding: 10px 14px; border-radius: 14px; background: var(--av-soft); }
   .detected ha-icon { --mdc-icon-size: 18px; color: var(--avantium-simulation, #ce93d8); }
   .detected b { color: var(--primary-text-color); font-weight: 500; }
-  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-  .theme { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: var(--card-background-color); border: 1px solid color-mix(in srgb, var(--c) 35%, var(--divider-color)); }
-  .theme-glow { position: absolute; inset: -60px -60px auto auto; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 35%, transparent), transparent 70%); pointer-events: none; }
-  .theme-head { position: relative; display: flex; align-items: center; gap: 12px; }
-  .theme-head h3 { margin: 0; font-size: 17px; font-weight: 500; flex: 1; }
-  .theme-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); }
-  .theme-icon.big { width: 84px; height: 84px; border-radius: 24px; box-shadow: 0 0 40px -10px var(--c); }
+  .list-head { margin: 4px 4px 8px; }
+  .theme-list { display: flex; flex-direction: column; gap: 8px; }
+  .trow { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 6px 8px 6px 4px; border-radius: 22px; user-select: none;
+    background: linear-gradient(120deg, color-mix(in srgb, var(--c) 16%, transparent), transparent 55%), var(--card-background-color); transition: background .2s; }
+  .trow.dragging { opacity: .9; box-shadow: 0 10px 28px rgba(0,0,0,.5); transform: scale(1.01); }
+  .grip { all: unset; cursor: grab; touch-action: none; display: grid; place-items: center; width: 32px; height: 44px; border-radius: 10px; color: var(--secondary-text-color); }
+  .grip:focus-visible, .trow-main:focus-visible, .trow.new:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 2px; }
+  .trow.dragging .grip { cursor: grabbing; }
+  .trow-main { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px 6px; border-radius: 16px; }
+  .trow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .trow-text b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow-text small { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow-pal { flex: none; width: 64px; height: 10px; border-radius: 5px; background: var(--grad); }
+  .trow .chev { color: var(--secondary-text-color); flex: none; }
+  @media (max-width: 480px) { .trow-pal { width: 36px; } }
+  .trow.new { all: unset; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 14px 6px 44px; border-radius: 22px; background: color-mix(in srgb, var(--card-background-color) 55%, transparent); color: var(--secondary-text-color); }
+  .trow.new:hover { background: var(--card-background-color); color: var(--primary-text-color); }
+  .trow.new .theme-icon { --c: var(--av-accent); }
+  .sk-row { gap: 14px; padding-left: 14px; }
+  .theme-icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); }
+  .theme-icon.big { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 0 40px -10px var(--c); }
   .theme-icon.big ha-icon { --mdc-icon-size: 44px; }
   .order { display: flex; gap: 2px; }
   .icon-btn { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--secondary-text-color); }
-  .icon-btn:hover { background: var(--secondary-background-color); color: var(--primary-text-color); }
+  .icon-btn:hover { background: var(--av-soft); color: var(--primary-text-color); }
   .icon-btn[disabled] { opacity: .3; cursor: default; background: none; }
   .icon-btn ha-icon { --mdc-icon-size: 20px; }
-  .palette-mini { position: relative; display: flex; height: 10px; border-radius: 999px; overflow: hidden; }
-  .palette-mini i { flex: 1; }
-  .theme p { position: relative; margin: 0; }
-  .fx-mini { position: relative; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary-text-color); }
-  .fx-mini b { color: var(--primary-text-color); font-weight: 500; margin-right: 4px; }
-  .theme .btn { margin-top: auto; position: relative; }
-  .theme.new { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 180px; border-radius: 16px; border: 1px dashed var(--divider-color); color: var(--secondary-text-color); transition: border-color .2s, color .2s; }
-  .theme.new:hover { border-color: var(--primary-color); color: var(--primary-text-color); }
-  .theme.new ha-icon { --mdc-icon-size: 32px; }
   .foot { display: flex; align-items: center; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
-  .btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 500; background: var(--secondary-background-color); color: var(--primary-text-color); white-space: nowrap; transition: filter .15s; box-sizing: border-box; }
-  .btn:hover { filter: brightness(1.15); }
-  .btn.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .btn.ghost { background: transparent; border: 1px solid var(--divider-color); color: var(--secondary-text-color); }
-  .btn.danger { background: color-mix(in srgb, var(--avantium-danger, #ef5350) 14%, transparent); color: var(--avantium-danger, #ef5350); }
-  .btn[disabled] { opacity: .4; cursor: default; filter: none; }
   .btn.wide { width: 100%; }
-  .btn ha-icon { --mdc-icon-size: 18px; }
   .small-btn { height: 30px; padding: 0 12px; font-size: 12px; }
   .editor-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
   .editor-bar h2 { margin: 0; font-size: 20px; font-weight: 400; }
   .kind-head { display: flex; align-items: center; gap: 10px; }
-  .kind-head ha-icon { --mdc-icon-size: 22px; color: var(--c); }
+  .kind-head > ha-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, transparent); --mdc-icon-size: 18px; color: var(--c); }
   .kind-head h2 { margin: 0; }
   .identity { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
   .id-fields { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 14px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--secondary-text-color); }
   .field small { opacity: .8; }
-  input[type=text], input[type=search] { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color); border: 1px solid var(--divider-color); border-radius: 10px; padding: 10px 12px; outline: none; }
-  input[type=text]:focus, input[type=search]:focus { border-color: var(--c, var(--primary-color)); }
+  input[type=text], input[type=search] { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--av-soft); border: none; border-radius: 12px; padding: 10px 12px; outline: none; }
+  input[type=text]:focus, input[type=search]:focus { box-shadow: inset 0 0 0 2px var(--c, var(--av-accent)); }
   .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .preset.active { background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); }
   .color-preset { all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); transition: transform .15s; }
   .color-preset:hover { transform: scale(1.1); }
   .color-preset.active { box-shadow: 0 0 0 2px var(--card-background-color), 0 0 0 4px currentColor; color: var(--primary-text-color); }
-  .color-pick { position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1px dashed var(--divider-color); cursor: pointer; color: var(--secondary-text-color); }
+  .color-pick { position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); cursor: pointer; color: var(--secondary-text-color); }
   .color-pick ha-icon { --mdc-icon-size: 16px; }
   .color-pick input, .swatch-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
   .palette { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
   .swatch { all: unset; position: relative; width: 52px; height: 52px; border-radius: 14px; background: var(--s); box-shadow: 0 6px 18px -8px var(--s); cursor: pointer; }
-  .swatch-x { all: unset; cursor: pointer; position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--card-background-color); border: 1px solid var(--divider-color); color: var(--secondary-text-color); opacity: 0; transition: opacity .15s; }
+  .swatch-x { all: unset; cursor: pointer; position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft2); color: var(--primary-text-color); opacity: 0; transition: opacity .15s; }
   .swatch:hover .swatch-x { opacity: 1; }
   .swatch-x ha-icon { --mdc-icon-size: 12px; }
-  .swatch.add { display: grid; place-items: center; background: transparent; border: 1px dashed var(--divider-color); color: var(--secondary-text-color); box-shadow: none; box-sizing: border-box; }
+  .swatch.add { display: grid; place-items: center; background: var(--av-soft); color: var(--secondary-text-color); box-shadow: none; box-sizing: border-box; }
   .palette-preview { height: 46px; border-radius: 12px; background: var(--grad); background-size: 200% 100%; margin-bottom: 14px; }
   .palette-preview.animated { animation: slide var(--dur, 15s) linear infinite; }
   @keyframes slide { from { background-position: 0% 0; } to { background-position: -200% 0; } }
@@ -396,24 +464,22 @@ const STYLES = `
   .pref { margin-top: 10px; }
   .pref-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
   .pref-head output { font-variant-numeric: tabular-nums; color: var(--c, var(--primary-color)); font-weight: 500; }
-  .pref input[type=range] { width: 100%; accent-color: var(--c, var(--primary-color)); }
-  .pref input[type=range][style*="--track"] { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: var(--track); }
-  .pref input[type=range][style*="--track"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+  .pref input[type=range] { --av-fill: color-mix(in srgb, var(--c, var(--av-accent)) 55%, transparent); }
   .hint { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
-  .family { border: 1px solid var(--divider-color); border-radius: 14px; padding: 14px 16px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .family { background: var(--av-soft); border-radius: 18px; padding: 14px 16px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
   .family-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
   .family-head b { font-size: 15px; font-weight: 500; }
-  .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+  .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--av-soft); color: var(--secondary-text-color); }
   .chip.on { background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
   .fx-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 210px; overflow-y: auto; padding: 2px; }
-  .fx { all: unset; cursor: pointer; font-size: 12px; padding: 5px 11px; border-radius: 999px; background: var(--secondary-background-color); color: var(--secondary-text-color); border: 1px solid transparent; transition: all .15s; }
+  .fx { all: unset; cursor: pointer; font-size: 12px; padding: 5px 11px; border-radius: 999px; background: var(--card-background-color); color: var(--secondary-text-color); transition: all .15s; }
   .fx:hover { color: var(--primary-text-color); }
-  .fx.on { background: color-mix(in srgb, var(--c) 20%, transparent); border-color: var(--c); color: var(--primary-text-color); }
+  .fx.on { background: color-mix(in srgb, var(--c) 24%, transparent); box-shadow: inset 0 0 0 1.5px var(--c); color: var(--primary-text-color); }
   .fx[hidden] { display: none; }
   .fx.static { cursor: default; }
   .warn { color: var(--avantium-warning, #ffb74d); margin-top: 4px; }
-  .orphan { opacity: .75; border-style: dashed; }
-  .empty { padding: 16px; text-align: center; color: var(--secondary-text-color); border: 1px dashed var(--divider-color); border-radius: 12px; }
+  .orphan { opacity: .7; }
+  .empty { padding: 16px; text-align: center; color: var(--secondary-text-color); background: var(--av-soft); border-radius: 16px; }
   .actions { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--primary-background-color) 30%); }
   .spacer { flex: 1; }
 `;

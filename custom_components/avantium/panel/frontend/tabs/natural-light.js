@@ -20,7 +20,7 @@ const SUBTABS = [
 ];
 const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
-const { cardStyles, formatMinute, minuteOfDay, kelvinGradient } = await import(`../components/theme.js${V}`);
+const { cardStyles, formatMinute, minuteOfDay, kelvinGradient, paintRanges, helpText } = await import(`../components/theme.js${V}`);
 await import(`../components/curve-chart.js${V}`);
 
 const MODULE = "natural_light";
@@ -29,6 +29,7 @@ const PREVIEW_DELAY_MS = 100;
 
 const PHASES = { nuit: "Nuit", aube: "Aube", jour: "Jour", crepuscule: "Crépuscule" };
 const STATUS = { auto: "Automatique", manuel: "Manuel", simulation: "Simulation", degrade: "Dégradé" };
+const LIGHT_OF = { nuit: "Lumière de nuit", aube: "Lumière de l'aube", jour: "Lumière du jour", crepuscule: "Lumière du crépuscule" };
 const SHAPES = [
   ["douce", "Douce", "Reste chaude plus longtemps le matin"],
   ["equilibree", "Équilibrée", "Suit le soleil proportionnellement"],
@@ -151,7 +152,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
       <div class="setting" data-key="${key}">
         <div class="setting-head"><label for="${key}">${label}</label><output></output></div>
         <input id="${key}" type="range">
-        <div class="hint">${hint}</div>
+        <div class="hint">${helpText(hint)}</div>
       </div>`;
 
     this.shadowRoot.innerHTML = `
@@ -160,19 +161,26 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .house-title { font-size: 20px; font-weight: 500; margin: 36px 0 4px; }
         .house-sub { margin: 0 0 14px; }
         .house-title.first { margin-top: 0; margin-bottom: 14px; }
-        .hero { display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: center; }
-        @media (max-width: 720px) { .hero { grid-template-columns: auto 1fr; } .hero .modes { grid-column: 1 / -1; } }
-        .swatch { width: 96px; height: 96px; border-radius: 50%; background: var(--c, #888); box-shadow: 0 0 40px 6px color-mix(in srgb, var(--c, #888) 55%, transparent), inset 0 0 0 1px rgba(0,0,0,.25); transition: background .5s, box-shadow .5s; }
-        .reading { font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
-        .reading small { font-size: 14px; color: var(--secondary-text-color); margin-left: 8px; font-weight: 400; }
-        .facts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--secondary-text-color); align-items: center; }
+        .hero { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 24px; align-items: center; }
+        @media (max-width: 720px) { .hero { grid-template-columns: auto 1fr; } .hero .modes { grid-column: 1 / -1; justify-self: start; } }
+        .swatch { width: 80px; height: 80px; border-radius: 50%; background: var(--c, #888); box-shadow: 0 0 36px 6px color-mix(in srgb, var(--c, #888) 50%, transparent), inset 0 0 0 1px rgba(0,0,0,.25); transition: background .5s, box-shadow .5s; animation: twinkle 4.5s ease-in-out infinite; }
+        @keyframes twinkle { 0%, 100% { box-shadow: 0 0 32px 5px color-mix(in srgb, var(--c, #888) 45%, transparent), inset 0 0 0 1px rgba(0,0,0,.25); transform: scale(1); } 50% { box-shadow: 0 0 46px 10px color-mix(in srgb, var(--c, #888) 60%, transparent), inset 0 0 0 1px rgba(0,0,0,.25); transform: scale(1.03); } }
+        @media (prefers-reduced-motion: reduce) { .swatch { animation: none; } }
+        .reading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 34px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .reading .status { font-size: 12px; font-weight: 600; }
+        .badge.auto { display: none; }
+        .story { margin-top: 6px; font-size: 14px; color: var(--secondary-text-color); }
+        .day-band { grid-column: 1 / -1; margin-top: 14px; }
+        .band { position: relative; height: 16px; border-radius: 8px; }
+        .band i { position: absolute; top: -5px; bottom: -5px; width: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgba(0,0,0,.6); transform: translateX(-50%); transition: left .5s; }
+        .band-scale { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--secondary-text-color); }
         .badge.auto { background: color-mix(in srgb, var(--avantium-ok, #4caf50) 18%, transparent); color: var(--avantium-ok, #66bb6a); }
         .badge.manuel { background: color-mix(in srgb, var(--avantium-manual, #2196f3) 18%, transparent); color: var(--avantium-manual, #64b5f6); }
         .badge.simulation { background: color-mix(in srgb, var(--avantium-simulation, #9c27b0) 22%, transparent); color: var(--avantium-simulation, #ce93d8); }
 
-        .segmented { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--secondary-background-color); gap: 4px; }
-        .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px; font-size: 14px; color: var(--secondary-text-color); transition: background .2s, color .2s; }
-        .segmented button.active { background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+        .segmented { display: inline-flex; padding: 3px; border-radius: 14px; background: var(--av-soft); gap: 3px; }
+        .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 11px; font-size: 14px; color: var(--secondary-text-color); transition: background .2s, color .2s; }
+        .segmented button.active { background: var(--av-soft2); color: var(--primary-text-color); }
         .segmented ha-icon { --mdc-icon-size: 18px; }
 
         .pane { display: none; }
@@ -181,19 +189,19 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; user-select: none; }
         .toggle input { appearance: none; width: 42px; height: 24px; border-radius: 12px; background: var(--disabled-color, #666); position: relative; cursor: pointer; transition: background .2s; margin: 0; }
         .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .2s; }
-        .toggle input:checked { background: var(--primary-color); }
+        .toggle input:checked { background: var(--av-accent); }
         .toggle input:checked::after { left: 21px; }
 
         .big { font-size: 34px; font-weight: 300; font-variant-numeric: tabular-nums; }
         .track { position: relative; margin: 14px 0 6px; }
-        .track input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 7px; background: var(--track, var(--secondary-background-color)); outline: none; margin: 0; }
-        .track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid var(--card-background-color); box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: grab; }
-        .track input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--card-background-color); box-shadow: 0 1px 6px rgba(0,0,0,.5); cursor: grab; }
+        .track input[type=range] { height: 28px; border-radius: 14px; margin: 0; }
+        .track input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; }
+        .track input[type=range]::-moz-range-thumb { width: 22px; height: 22px; }
         .scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--secondary-text-color); }
         .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-        .chips button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 12px; background: var(--secondary-background-color); }
-        .chips button:hover { outline: 1px solid var(--primary-color); }
-        .chips button.on { background: color-mix(in srgb, var(--primary-color) 30%, var(--secondary-background-color)); font-weight: 600; }
+        .chips button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; font-size: 12px; background: var(--av-soft); }
+        .chips button:hover { background: var(--av-soft2); }
+        .chips button.on { background: color-mix(in srgb, var(--av-accent) 20%, transparent); color: var(--av-accent); font-weight: 600; }
         .play-label { align-self: center; font-size: 12px; color: var(--secondary-text-color); }
         .chips i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
         .chips b { font-weight: 500; }
@@ -201,23 +209,22 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .sim { display: none; }
         :host([simulating]) .sim { display: block; }
         :host([simulating]) .sim-off { display: none; }
-        .banner { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--avantium-simulation, #9c27b0) 14%, transparent); color: var(--avantium-simulation, #ce93d8); }
+        .banner { margin-top: 14px; padding: 12px 16px; border-radius: 16px; font-size: 13px; background: color-mix(in srgb, var(--avantium-simulation, #9c27b0) 14%, transparent); color: var(--avantium-simulation, #ce93d8); }
 
         .events { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-        .events span { font-size: 12px; padding: 4px 10px; border-radius: 8px; background: var(--secondary-background-color); }
+        .events span { font-size: 12px; padding: 5px 11px; border-radius: 13px; background: var(--av-soft); }
         .events b { font-weight: 500; margin-left: 4px; color: var(--primary-text-color); }
 
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 32px; }
         .setting-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
         .setting output { font-variant-numeric: tabular-nums; font-weight: 500; }
         .hint { font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
-        .setting input[type=range] { width: 100%; margin: 8px 0 2px; accent-color: var(--primary-color); }
-        .setting[data-key=min_kelvin] input { accent-color: #ff9a3c; }
-        .setting[data-key=max_kelvin] input { accent-color: #a8c8ff; }
+        .setting[data-key=min_kelvin] input { --av-fill: color-mix(in srgb, #ff9a3c 55%, transparent); }
+        .setting[data-key=max_kelvin] input { --av-fill: color-mix(in srgb, #a8c8ff 55%, transparent); }
         .shapes { display: flex; gap: 8px; flex-wrap: wrap; }
-        .shapes button { all: unset; cursor: pointer; flex: 1; min-width: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--divider-color); font-size: 13px; }
+        .shapes button { all: unset; cursor: pointer; flex: 1; min-width: 120px; padding: 12px 14px; border-radius: 16px; background: var(--av-soft); font-size: 13px; }
         .shapes button small { display: block; color: var(--secondary-text-color); font-size: 11px; margin-top: 2px; }
-        .shapes button.active { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+        .shapes button.active { background: color-mix(in srgb, var(--av-accent) 18%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--av-accent) 70%, transparent); }
         details summary { cursor: pointer; color: var(--secondary-text-color); font-size: 13px; margin: 4px 0 14px; }
         .curve-settings { transition: opacity .3s; }
         :host([mode=manuel]) .curve-settings { opacity: .45; }
@@ -225,11 +232,11 @@ class AvantiumTabNaturalLight extends HTMLElement {
         :host([mode=manuel]) .manual-note { display: block; }
         .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; }
         .flash { font-size: 12px; color: var(--secondary-text-color); }
-        .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 20px; }
-        .subtabs button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-size: 14px; color: var(--secondary-text-color); background: var(--secondary-background-color); transition: background .2s, color .2s; }
-        .subtabs button ha-icon { --mdc-icon-size: 18px; }
-        .subtabs button.active { background: color-mix(in srgb, var(--primary-color) 22%, var(--secondary-background-color)); color: var(--primary-text-color); }
-        .subtabs .sep { width: 1px; background: var(--divider-color); margin: 4px 6px; }
+        .subtabs { display: inline-flex; gap: 3px; padding: 3px; margin: 0 0 20px; border-radius: 14px; background: var(--av-soft); max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+        .subtabs button { all: unset; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 11px; font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; transition: background .2s, color .2s; }
+        .subtabs button ha-icon { --mdc-icon-size: 17px; }
+        .subtabs button.active { background: var(--av-soft2); color: var(--primary-text-color); }
+        .subtabs .sep { flex: none; width: 1px; background: var(--av-soft2); margin: 6px 3px; }
         .sub { display: none; }
         .sub.active { display: block; }
         
@@ -250,17 +257,16 @@ class AvantiumTabNaturalLight extends HTMLElement {
       <div class="card hero">
         <div class="swatch"></div>
         <div>
-          <div class="reading"><span class="kelvin">—</span><small>référence publiée</small></div>
-          <div class="facts">
-            <span class="status badge"></span>
-            <span class="phase"></span>
-            <span class="elevation"></span>
-            <span class="hex"></span>
-          </div>
+          <div class="reading"><span class="kelvin" title="Référence publiée">—</span><span class="status badge"></span></div>
+          <div class="story"></div>
         </div>
         <div class="modes segmented" role="radiogroup" aria-label="Mode">
           <button data-mode="auto"><ha-icon icon="mdi:weather-sunny"></ha-icon>Automatique</button>
           <button data-mode="manuel"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>Manuel</button>
+        </div>
+        <div class="day-band" title="La journée de lumière naturelle, de minuit à minuit">
+          <div class="band"><i></i></div>
+          <div class="band-scale"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
         </div>
       </div>
 
@@ -322,7 +328,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
         </details>
         </div>
       </details>
-      <div class="footer"><span class="error"></span><span class="flash"></span></div>
+      <div class="footer"><span class="error"></span></div>
+      <div class="toast"></div>
       </div>
       <div class="sub house" data-sub="house">
         <p class="subtitle house-lead">Réglages par défaut des pièces : elles les utilisent tant que ce bloc n'est pas réglé « sur mesure » dans leurs Préférences.</p>
@@ -437,9 +444,11 @@ class AvantiumTabNaturalLight extends HTMLElement {
     const status = isPreview ? (s.mode === "manuel" ? "manuel" : data.simulation.active ? "simulation" : "auto") : data.status;
     $(".status").className = `status badge ${status}`;
     $(".status").textContent = isPreview ? "Aperçu" : (STATUS[status] ?? status);
-    $(".phase").textContent = s.mode === "manuel" ? "Valeur fixe" : (PHASES[data.now.phase] ?? data.now.phase);
-    $(".elevation").textContent = `Soleil ${data.now.elevation > 0 ? "+" : ""}${data.now.elevation.toFixed(1)}°`;
-    $(".hex").textContent = hex;
+    $(".kelvin").title = `Référence publiée · ${hex} · soleil ${data.now.elevation > 0 ? "+" : ""}${data.now.elevation.toFixed(1)}°`;
+    $(".story").textContent = this._story(data, ref);
+    const nowMinute = data.now.minute ?? data.simulation.minute ?? data.real_minute;
+    $(".band").style.background = `linear-gradient(90deg, ${data.curve.map((p) => `${p.hex} ${((p.minute / 1440) * 100).toFixed(2)}%`).join(", ")})`;
+    $(".band i").style.left = `${((nowMinute % 1440) / 1440) * 100}%`;
     this.shadowRoot.querySelectorAll(".modes button").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === s.mode);
       btn.setAttribute("aria-checked", btn.dataset.mode === s.mode);
@@ -498,7 +507,21 @@ class AvantiumTabNaturalLight extends HTMLElement {
     );
 
     this._chart.data = data;
+    paintRanges(this.shadowRoot);
     if (data.error) this._setError(data.error);
+  }
+
+  /** One sentence on where the light is and where it goes next. */
+  _story(data, ref) {
+    if (data.settings.mode === "manuel") return "Valeur fixe : la lumière ne suit plus le soleil.";
+    const now = (data.now.minute ?? data.simulation.minute ?? data.real_minute) % 1440;
+    const light = LIGHT_OF[data.now.phase] || "Lumière naturelle";
+    const next = EVENTS.map(([key, label]) => [label, minuteOfDay(data.events[key])]).find(([, m]) => m !== null && m > now + 10);
+    if (!next) return `${light}. Stable jusqu'à demain matin.`;
+    const at = data.curve.reduce((best, p) => (Math.abs(p.minute - next[1]) < Math.abs(best.minute - next[1]) ? p : best), data.curve[0]);
+    const k = Math.round((at?.kelvin ?? ref) / 50) * 50;
+    if (!at || Math.abs(k - ref) < 150) return `${light}. Stable jusqu'à ${next[0].toLowerCase()} (${formatMinute(next[1])}).`;
+    return `${light}. ${k < ref ? "Se réchauffe" : "Se refroidit"} vers ${k.toLocaleString("fr-FR")} K d'ici ${formatMinute(next[1])}.`;
   }
 
   _setError(err) {
@@ -506,11 +529,14 @@ class AvantiumTabNaturalLight extends HTMLElement {
     if (el) el.textContent = err ? (err.message ?? String(err)) : "";
   }
 
+  /** Shared toast: shown once a change is saved (the "Enregistrement…" step stays silent). */
   _flash(text) {
-    const el = this.shadowRoot.querySelector(".flash");
-    el.textContent = text;
+    const el = this.shadowRoot.querySelector(".toast");
+    if (!el || !text || text === "Enregistrement…") return;
+    el.textContent = text === "Enregistré" ? "Réglage enregistré" : text;
+    el.classList.add("show");
     clearTimeout(this._flashTimer);
-    if (text === "Enregistré") this._flashTimer = setTimeout(() => (el.textContent = ""), 2000);
+    this._flashTimer = setTimeout(() => el.classList.remove("show"), 2500);
   }
 }
 

@@ -360,14 +360,35 @@ class AvantiumCard extends HTMLElement {
     const store = this._store;
     const r = this._room();
     let body;
-    if (!store?.data) body = `<div class="msg">${store?.error ? `Avantium : ${esc(store.error)}` : "Chargement…"}</div>`;
-    else if (!r) body = `<div class="msg">Pièce « ${esc(this._config.area)} » introuvable dans Avantium.</div>`;
-    else if (!r.managed || !r.engine) body = `<div class="msg">« ${esc(r.name)} » n'est pas encore gérée par Avantium.</div>`;
+    const msg = (icon, text) => `<div class="msg"><span class="msg-icon"><ha-icon icon="${icon}"></ha-icon></span><span>${text}</span></div>`;
+    if (!store?.data) body = store?.error ? msg("mdi:alert-circle-outline", `Avantium : ${esc(store.error)}`) : `<div class="msg skel"><span class="sk sk-dot"></span><span class="sk-lines"><span class="sk" style="width:45%"></span><span class="sk" style="width:65%;height:10px"></span></span></div>`;
+    else if (!r) body = msg("mdi:home-search-outline", `Pièce « ${esc(this._config.area)} » introuvable dans Avantium.`);
+    else if (!r.managed || !r.engine) body = msg("mdi:home-plus-outline", `« ${esc(r.name)} » n'est pas encore gérée par Avantium.`);
     else body = this._config.mode === "compact" ? this._compact(r) : this._detailed(r);
     const glow = r && store?.data ? glowOf(r, store.data) : "";
     if (!this.shadowRoot.querySelector("dialog")) {
       this.shadowRoot.innerHTML = `<style>${STYLES}</style><ha-card></ha-card><dialog></dialog>`;
-      this.shadowRoot.querySelector("dialog").addEventListener("close", () => { this._pop = null; });
+      const dlg = this.shadowRoot.querySelector("dialog");
+      dlg.addEventListener("close", () => { this._pop = null; });
+      // Phone: the popup is a bottom sheet, pulled down by its head to close.
+      dlg.addEventListener("pointerdown", (e) => {
+        if (!window.matchMedia("(max-width: 600px)").matches || e.target.closest("button, input, select")) return;
+        if (!e.target.closest(".grabber, .sheet-head")) return;
+        const sheet = dlg.querySelector(".sheet");
+        const y0 = e.clientY;
+        let dy = 0;
+        const move = (ev) => { dy = Math.max(0, ev.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
+          sheet.style.transform = "";
+          if (dy > 80) this._close();
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+      });
     }
     const card = this.shadowRoot.querySelector("ha-card");
     card.className = `${this._config.mode === "compact" ? "compact" : ""} ${glow ? "lit" : ""}`;
@@ -390,7 +411,8 @@ class AvantiumCard extends HTMLElement {
       "ambiances-all": () => this._popAmbiances(r, true),
     }[this._pop]?.() || ["", "", "", ""];
     dlg.innerHTML = `<div class="sheet" tabindex="-1" autofocus>
-      <div class="sheet-head"><span class="sheet-icon">${icon}</span><div class="sheet-title"><b>${esc(title)} · ${esc(r.name)}</b><span>${sub}</span></div>
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sheet-head"><span class="sheet-icon">${icon}</span><div class="sheet-title"><b>${esc(title)}</b><span>${esc(r.name)}${sub ? ` · ${sub}` : ""}</span></div>
         <button class="round" data-act="close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
       ${body}</div>`;
   }
@@ -746,7 +768,7 @@ class AvantiumCard extends HTMLElement {
 
   _coversC(r) {
     const c = r.engine.covers;
-    if (!c) return `<div class="msg">Aucun volet dans cette pièce.</div>`;
+    if (!c) return `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:window-shutter-alert"></ha-icon></span><span>Aucun volet dans cette pièce.</span></div>`;
     const [tone, text] = this._coversState(r);
     const pos = c.position;
     return `<div class="pill soft-fill cover-fill ${pos == null ? "" : pos >= 100 ? "is-open" : pos <= 0 ? "is-closed" : "is-partial"}" style="--fill:${pos ?? 0}">
@@ -777,7 +799,7 @@ class AvantiumCard extends HTMLElement {
     }).join("");
     return [`<ha-icon icon="mdi:tune-variant"></ha-icon>`, "Lampes", "Régler une lampe passe la pièce en Manuel",
       `<div class="seg">${[["standard", "Standard", "mdi:white-balance-sunny"], ["sommeil", "Sommeil", "mdi:weather-night"]].map(([k, l, i]) => `<button data-act="profile" data-value="${k}" class="${en.profile === k ? "active" : ""}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</div>
-      <div class="lamps">${lamps || `<div class="msg">Aucune lampe confirmée.</div>`}</div>
+      <div class="lamps">${lamps || `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:lightbulb-question-outline"></ha-icon></span><span>Pas encore de lampe : un administrateur les confirme dans la Configuration de la pièce.</span></div>`}</div>
       ${en.control === "manuel" ? `<button class="wide-btn" data-act="control" data-value="auto"><ha-icon icon="mdi:robot-outline"></ha-icon>Revenir en Auto</button>` : ""}`];
   }
 }
@@ -873,7 +895,15 @@ const STYLES = `
   ha-card { display: flex; flex-direction: column; gap: 10px; background: none; border: none; box-shadow: none; padding: 0; color: var(--primary-text-color); }
   ha-icon { --mdc-icon-size: 20px; flex: none; }
   ha-icon.amber { color: var(--av-amber); }
-  .msg { padding: 14px; border-radius: 22px; background: var(--av-panel); color: var(--secondary-text-color); font-size: 13px; }
+  .msg { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 22px; background: var(--av-panel); color: var(--secondary-text-color); font-size: 13px; }
+  .msg-icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-amber) 14%, transparent); color: var(--av-amber); }
+  .sheet .msg { background: var(--av-soft); }
+  .msg.skel .sk-dot { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+  .msg.skel .sk-lines { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .msg.skel .sk-lines .sk { height: 12px; }
+  .sk { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--av-soft) 0, var(--av-soft2) 40%, var(--av-soft) 80%); background-size: 300% 100%; animation: av-sk 1.6s infinite linear; }
+  @keyframes av-sk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
   .err { font-size: 12px; color: var(--avantium-danger, var(--error-color, #ef5350)); padding: 0 6px; }
   button { all: unset; cursor: pointer; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   button:focus-visible { outline: 2px solid var(--av-violet); outline-offset: 2px; }
@@ -1023,6 +1053,15 @@ const STYLES = `
   .sheet:focus { outline: none; }
   .sheet { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 28px; background: var(--card-background-color, #1c1d20); box-sizing: border-box; }
   .sheet-head { display: flex; align-items: center; gap: 12px; }
+  .grabber { display: none; width: 40px; height: 5px; border-radius: 3px; margin: -6px auto 0; background: var(--av-soft2); }
+  @media (max-width: 600px) {
+    dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 90vh; }
+    .sheet { border-radius: 28px 28px 0 0; max-height: 90vh; overflow-y: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); animation: av-up .25s ease-out; transition: transform .15s; touch-action: pan-y; }
+    .grabber { display: block; }
+    .sheet-head { touch-action: none; }
+  }
+  @keyframes av-up { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
   .sheet-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); }
   .sheet-icon ha-icon { --mdc-icon-size: 24px; }
   .sheet-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }

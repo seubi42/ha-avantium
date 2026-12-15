@@ -12,6 +12,7 @@ const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
+const { paintRanges, skeletonCards, emptyState } = await import(`../components/theme.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
 const { PrefsMethods } = await import(`./rooms-prefs.js${V}`);
@@ -152,6 +153,18 @@ class AvantiumTabRooms extends HTMLElement {
         this._openKinds = new Set();
         this._profile = this._room(area)?.engine?.profile || "standard";
         this._go({ name: "room", area });
+        break;
+      case "custom-set": {
+        if (el.classList.contains("active")) break;
+        const custom = el.dataset.value === "1";
+        this._act({ action: "set_custom", area_id: this._view.area, group: el.dataset.group, custom }, custom ? "Bloc réglé sur mesure pour la pièce" : "Le bloc suit les réglages de la maison");
+        break;
+      }
+      case "goto-room":
+        if (area) this._gotoRoom(area);
+        break;
+      case "all-off":
+        this._allOff();
         break;
       case "usage-view":
         this._usageView = el.dataset.value;
@@ -411,6 +424,8 @@ class AvantiumTabRooms extends HTMLElement {
         this._flash = `Modèle « ${t.name} » appliqué : vérifiez puis enregistrez`;
         this._render();
       }
+    } else if (action === "pick-room") {
+      this._gotoRoom(el.value);
     } else if (action === "config-mode") {
       this._config = el.checked;
       localStorage.setItem("avantium.config", el.checked ? "1" : "0");
@@ -534,6 +549,7 @@ class AvantiumTabRooms extends HTMLElement {
       const input = this.shadowRoot.querySelector('[data-do="eq-search"]');
       if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
     }
+    paintRanges(this.shadowRoot);
     if (this._showsCards()) {
       this._hydrateCards();
       this._updateLive();
@@ -550,7 +566,7 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   _skeleton() {
-    return this._error ? `<div class="card"><h2>Pièces</h2><p class="error">${esc(this._error)}</p></div>` : `<div class="card"><p class="muted">Chargement des pièces…</p></div>`;
+    return this._error ? emptyState("mdi:alert-circle-outline", "Impossible de charger les pièces", this._error) : skeletonCards(6);
   }
 
   _notice() {
@@ -571,28 +587,65 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   // ----- room
+  /** Live line under the room name: presence, level, ambiance. */
+  _roomLine(r) {
+    const en = r.engine;
+    const presence = this._presenceOf(r);
+    const parts = [];
+    if (presence != null) parts.push(`<i class="pdot ${presence ? "on" : ""}"></i>${presence ? "Occupée" : "Vide"}`);
+    if (!r.managed) parts.push("Pas encore gérée par Avantium");
+    else if (en?.on) {
+      const amb = this._data.ambiances?.find((a) => a.id === en.ambiance);
+      parts.push(`<b>${Math.round(en.level || 0)} %</b>`);
+      if (amb) parts.push(esc(amb.name) + (en.ambiance === "naturel" && en.kelvin ? ` ${Math.round(en.kelvin)} K` : ""));
+    } else parts.push(en?.phase === "sommeil" ? "Sommeil" : "Éteinte");
+    return parts.join(" · ");
+  }
+
+  /** Another room, on the same sub-tab when it exists there. */
+  _gotoRoom(area) {
+    const r = this._room(area);
+    if (!r) return;
+    if (!r.managed && ["pilotage", "preferences", "cartes", "diagnostic"].includes(this._roomTab)) this._roomTab = this._isConfig() ? "configuration" : "pilotage";
+    this._profile = r.engine?.profile || "standard";
+    this._showAll = false;
+    this._openKinds = new Set();
+    this._go({ name: "room", area });
+  }
+
   _renderRoom() {
     const r = this._room(this._view.area);
-    if (!r) return `<a class="back" data-do="back">‹ Toutes les pièces</a><div class="card"><p>Cette pièce n'existe plus dans Home Assistant.</p></div>`;
+    if (!r) return `<a class="back" data-do="back"><ha-icon icon="mdi:arrow-left"></ha-icon>Toutes les pièces</a>${emptyState("mdi:home-remove-outline", "Pièce introuvable", "Cette pièce n'existe plus dans Home Assistant.")}`;
     const byKind = Object.fromEntries(KIND_ORDER.map((k) => [k, []]));
     const unknown = [];
     for (const eq of r.equipment) (eq.kind ? byKind[eq.kind] : unknown).push(eq);
     const blocking = r.checks.some((c) => c.level === "bloquant");
     const cfg = this._isConfig();
     if (!cfg && ["configuration", "cartes", "diagnostic"].includes(this._roomTab)) this._roomTab = "pilotage";
+    const list = this._data.rooms.filter((x) => x.managed || cfg);
+    const idx = list.findIndex((x) => x.area_id === r.area_id);
+    const prev = idx > 0 ? list[idx - 1] : null;
+    const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
+    const glow = roomGlow(r, this._data);
     return `
-      <a class="back" data-do="back">‹ Toutes les pièces</a>
-      <div class="card hero">
-        <div class="hero-icon"><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"))}"></ha-icon></div>
-        <div class="hero-text">
-          <div class="title-row"><h2>${esc(r.name)}</h2>${cfg ? (r.managed ? this._chip(["Gérée", "ok"]) : this._chip(["Non gérée", "muted"])) : ""}${r.bedroom ? this._chip(["Chambre", "info"]) : ""}${cfg && r.managed ? this._chip(VALIDATION[r.validation]) : ""}</div>
-          <p class="subtitle">${cfg ? `Pièce Home Assistant. ${r.validated_at ? `Validée le ${new Date(r.validated_at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}.` : ""}` : r.bedroom ? "Chambre : sommeil et réveil naturel." : "Pièce gérée par Avantium."}</p>
+      <div class="room-head">
+        <button class="rh-btn" data-do="back" title="Toutes les pièces" aria-label="Toutes les pièces"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+        <span class="rh-icon ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"}"><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"))}"></ha-icon></span>
+        <div class="rh-text">
+          <label class="room-pick" title="Changer de pièce"><h2>${esc(r.name)}</h2><ha-icon icon="mdi:chevron-down"></ha-icon>
+            <select data-do="pick-room" aria-label="Changer de pièce">${list.map((x) => `<option value="${esc(x.area_id)}" ${x.area_id === r.area_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+          <span class="rh-line">${this._roomLine(r)}</span>
         </div>
-        <div class="hero-side ${cfg ? "" : "hidden"}">
-          ${r.managed ? `<label class="toggle"><input type="checkbox" data-do="bedroom" data-area="${esc(r.area_id)}" ${r.bedroom ? "checked" : ""}><span>Profil chambre<small>Sommeil et réveil naturel</small></span></label>` : ""}
-          ${r.managed ? `<button class="btn ghost" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'AVANTIUM</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à AVANTIUM</button>`}
-        </div>
+        <button class="rh-btn small" data-do="goto-room" data-area="${esc(prev?.area_id || "")}" ${prev ? `title="${esc(prev.name)}"` : "disabled"} aria-label="Pièce précédente"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+        <button class="rh-btn small" data-do="goto-room" data-area="${esc(next?.area_id || "")}" ${next ? `title="${esc(next.name)}"` : "disabled"} aria-label="Pièce suivante"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </div>
+      ${cfg ? `<div class="room-admin">
+        <div class="title-row">${r.managed ? this._chip(["Gérée", "ok"]) : this._chip(["Non gérée", "muted"])}${r.bedroom ? this._chip(["Chambre", "info"]) : ""}${r.managed ? this._chip(VALIDATION[r.validation]) : ""}<span class="muted small">${r.validated_at ? `Validée le ${new Date(r.validated_at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}` : ""}</span></div>
+        <div class="hero-side">
+          ${r.managed ? `<label class="toggle"><input type="checkbox" data-do="bedroom" data-area="${esc(r.area_id)}" ${r.bedroom ? "checked" : ""}><span>Profil chambre<small>Sommeil et réveil naturel</small></span></label>` : ""}
+          ${r.managed ? `<button class="btn danger" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'Avantium</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button>`}
+        </div>
+      </div>` : ""}
       <nav class="subtabs">
         <button data-do="room-tab" data-tab="pilotage" class="${this._roomTab === "pilotage" ? "active" : ""}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Pilotage</button>
         ${cfg ? `<button data-do="room-tab" data-tab="configuration" class="${this._roomTab === "configuration" ? "active" : ""}"><ha-icon icon="mdi:devices"></ha-icon>Configuration matérielle</button>` : ""}
@@ -633,6 +686,7 @@ class AvantiumHousePrefs extends AvantiumTabRooms {
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
       <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+    paintRanges(this.shadowRoot);
     // One sub-tab of Général shows only its blocks.
     const keep = HOUSE_SECTIONS[this.getAttribute("section")];
     if (keep) {
