@@ -261,7 +261,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                 self.reason += " · profil Sommeil (heures de sommeil)"
             elif level is None:
                 self._clear_auto()
-                power = self._auto_power(first=True)
+                power = None if self.state.get("power_manual") else self._auto_power(first=True)
                 if power is not None:
                     self.reason += f" · {power} % ({self._auto_how()})"
         await self.async_apply()
@@ -317,13 +317,36 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         order = normal_order(self.prefs().get("auto_power_order"))
         if order[0] == "last":
             return None
+        if self.state.get("power_manual"):
+            return False
         if not self.state["on"]:
             return True
         return self.state.get("auto_source") is not None
 
+    def auto_preview(self) -> int | None:
+        """Power the automatic rules would give now (shown on the dimmer when set by hand)."""
+        if self.auto_power_state() is None:
+            return None
+        now = self.module.clock()
+        minute = now.hour * 60 + now.minute + now.second / 60
+        lux = self.lux()
+        prefs = self.prefs()
+        for source in normal_order(prefs.get("auto_power_order")):
+            if source == "last":
+                return None
+            power, _part = source_power(prefs, source, minute, lux, None)
+            if power is not None:
+                return power
+        return None
+
     async def async_set_auto_power(self, on: bool) -> None:
-        """Pill « Auto variateur »: on = compute the power now; off = keep the current level by hand."""
+        """Pill « Auto »: on = compute the power now (and at every automatic switch-on);
+        off = the level stays set by hand, also for the next switch-ons, until turned on again.
+        (A hand on the dimmer only sets it by hand until the room goes off.)"""
+        self.state["power_manual"] = not on
         if not self.state["on"]:
+            self.module.save_engine_state(self.area_id, self.state)
+            self._changed()
             return
         if on:
             self._clear_auto()
@@ -336,6 +359,16 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self.module.remember_level(self.area_id, self.profile(), self.state["auto_level"])
             self._clear_auto()
             self.reason = "Puissance réglée à la main"
+        self._changed()
+
+    async def async_set_automations(self, on: bool) -> None:
+        """Every automation of the room at once: switching on/off, power, shutters."""
+        await self.async_set(control="auto" if on else "manuel")
+        await self.async_set_auto_power(on)
+        if self.covers.entity_ids():
+            self.module.set_prefs(self.area_id, {"covers_auto": on})
+            if on:
+                await self.covers.async_resume()
         self._changed()
 
     async def async_reevaluate(self) -> None:

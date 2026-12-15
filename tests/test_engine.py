@@ -496,6 +496,20 @@ async def test_power_follows_while_lit(hass: HomeAssistant, house, entry, hass_w
     await _ws(client, action="auto_power", area_id=prime.id, on=False)
     await hass.async_block_till_done()
     assert bright() == 255 and hass.states.get("switch.prime_auto_variateur").state == "off"
+    # Turned off by hand (the pill): it stays by hand for the next switch-ons.
+    await _ws(client, action="dimmer", area_id=prime.id, level=40)
+    await _ws(client, action="auto_power", area_id=prime.id, on=False)
+    await _ws(client, action="power", area_id=prime.id, on=False)
+    hass.states.async_set("binary_sensor.prime_radar", "off")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    assert bright() == round(40 * 255 / 100)
+    assert hass.states.get("switch.prime_auto_variateur").state == "off"
+    # Every automation back on at once: the power is computed again.
+    await _ws(client, action="automations", area_id=prime.id, on=True)
+    await hass.async_block_till_done()
+    assert bright() == 255 and hass.states.get("switch.prime_auto_variateur").state == "on"
     # Re-evaluate: the dimmer value is forgotten, the automatic power comes back.
     client = await hass_ws_client(hass)
     await _ws(client, action="dimmer", area_id=prime.id, level=30)

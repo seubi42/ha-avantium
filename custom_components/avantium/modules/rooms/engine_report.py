@@ -148,6 +148,8 @@ class RoomReport:
             "next_wakeup": (nw.isoformat() if (nw := self.next_wakeup()) else None),
             "level": self.level(),
             "auto_power": self.auto_power_state(),
+            "auto_preview": self.auto_preview(),
+            "auto_power_how": self._auto_how() if self.state.get("auto_source") else None,
             "kelvin": self.applied_kelvin(),
             "reason": self.reason,
             "presence": self.presence(),

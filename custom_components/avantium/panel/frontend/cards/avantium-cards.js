@@ -248,6 +248,13 @@ class AvantiumCard extends HTMLElement {
     switch (act) {
       case "power": this._act({ action: "power", on: !r.engine.on }); break;
       case "control": this._act({ action: "room_control", control: value }); break;
+      case "auto-item":
+        if (value === "lighting") this._act({ action: "room_control", control: r.engine.control === "auto" ? "manuel" : "auto" });
+        else if (value === "power") this._act({ action: "auto_power", on: !r.engine.auto_power });
+        else if (r.engine.covers?.auto && r.engine.covers.override_until) this._act({ action: "resume_covers" });
+        else this._act({ action: "set_prefs", changes: { covers_auto: !r.engine.covers?.auto } });
+        break;
+      case "automations": this._act({ action: "automations", on: value === "on" }); break;
       case "toggle-auto-power": this._act({ action: "auto_power", on: !r.engine.auto_power }); break;
       case "toggle-control": this._act({ action: "room_control", control: r.engine.control === "auto" ? "manuel" : "auto" }); break;
       case "ambiance": this._close(); this._act({ action: "room_control", ambiance: value }); break;
@@ -377,6 +384,7 @@ class AvantiumCard extends HTMLElement {
     dlg.style.setProperty("--glow", glow || "transparent");
     const [icon, title, sub, body] = {
       presence: () => this._popPresence(r),
+      automations: () => this._popAutomations(r),
       lamps: () => this._popLamps(r),
       ambiances: () => this._popAmbiances(r, false),
       "ambiances-all": () => this._popAmbiances(r, true),
@@ -396,7 +404,7 @@ class AvantiumCard extends HTMLElement {
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", coversHere ? this._coversChips(r) : ""].join("");
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -433,9 +441,58 @@ class AvantiumCard extends HTMLElement {
   _powerBits(r, dimmerShown = false) {
     const en = r.engine;
     return `${dimmerShown ? "" : `<button class="chip ${en.on ? "lit" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="mdi:power"></ha-icon>${en.on ? "Allumé" : "Éteint"}</button>`}
-      <button class="chip ${en.control === "auto" ? "green" : ""}" data-act="toggle-control" title="${en.control === "auto" ? "Éclairage automatique (présence). Appuyer pour passer en manuel" : "Éclairage manuel. Appuyer pour revenir en automatique"}"><ha-icon icon="mdi:lightbulb-auto-outline"></ha-icon>Éclairage</button>
-      ${en.auto_power == null ? "" : `<button class="chip ${en.auto_power ? "green" : ""}" data-act="toggle-auto-power" ${en.on ? "" : "disabled"} title="${!en.on ? "La puissance sera calculée au prochain allumage automatique" : en.auto_power ? "Puissance automatique (heure, luminosité). Appuyer pour la garder telle quelle" : "Réglée à la main. Appuyer pour recalculer la puissance tout de suite"}"><ha-icon icon="mdi:brightness-auto"></ha-icon>Puissance</button>`}
+      ${this._autoBadge(r)}
       ${r.bedroom ? this._sleepChip(r) : en.profile === "sommeil" ? `<button class="chip blue" data-act="toggle-profile" title="Revenir au profil Standard"><ha-icon icon="mdi:weather-night"></ha-icon>Profil Sommeil</button>` : ""}`;
+  }
+
+  /** The room's automations: switching on/off, power, shutters (those that exist). */
+  _autoItems(r) {
+    const en = r.engine, p = r.prefs || {};
+    const mins = (s) => (s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
+    const items = [{ key: "lighting", icon: "mdi:lightbulb-auto-outline", label: "Allumage / extinction des éclairages", on: en.control === "auto",
+      text: en.control === "auto" ? `Allume quand quelqu'un entre${p.lux_threshold != null ? ` (sous ${p.lux_threshold} lx)` : ""}, éteint ${p.absence_delay_s ? `après ${mins(p.absence_delay_s)} sans personne` : "dès que la pièce est vide"}` : "À la main : Avantium n'allume ni n'éteint seul" }];
+    if (en.auto_power != null) {
+      items.push({ key: "power", icon: "mdi:brightness-auto", label: "Puissance des éclairages", on: en.auto_power,
+        text: en.auto_power ? (en.on ? `${en.level} %${en.auto_power_how ? ` · ${esc(en.auto_power_how)}` : ""}` : "Calculée au prochain allumage automatique")
+          : `À la main${en.on ? ` : ${en.level} %` : ""}${en.auto_preview != null ? ` · l'auto donnerait ${en.auto_preview} %` : ""}` });
+    }
+    const c = en.covers;
+    if (c?.entities?.length) {
+      const next = c.next_event ? `${c.next_event.kind === "open" ? "ouverture" : "fermeture"} ${hhmm(c.next_event.at)}` : "";
+      const paused = c.auto && !!c.override_until;
+      items.push({ key: "covers", icon: "mdi:window-shutter-auto", label: "Ouverture / fermeture des volets", on: c.auto && !paused, paused,
+        text: paused ? `En pause jusqu'à ${hhmm(c.override_until)}${next ? ` · puis ${next}` : ""}` : c.auto ? (next ? next.charAt(0).toUpperCase() + next.slice(1) : "Automatique") : "À la main" });
+    }
+    return items;
+  }
+
+  /** One badge for every automation: their icons stacked, lit when active (amber when paused). */
+  _autoBadge(r) {
+    const items = this._autoItems(r);
+    const on = items.filter((i) => i.on).length;
+    const cls = on === items.length ? "green" : on || items.some((i) => i.paused) ? "part" : "";
+    const stack = items.map((i) => `<i class="${i.on ? "on" : i.paused ? "paused" : "off"}"><ha-icon icon="${i.icon}"></ha-icon></i>`).join("");
+    const title = items.map((i) => `${i.label} : ${i.on ? "auto" : i.paused ? "en pause" : "à la main"}`).join("\n");
+    return `<button class="chip auto-badge ${cls}" data-act="pop" data-value="automations" title="${esc(title)}"><span class="stack">${stack}</span>${on || items.some((i) => i.paused) ? "Auto" : "Manuel"}</button>`;
+  }
+
+  _popAutomations(r) {
+    const rows = this._autoItems(r).map((i) => `<div class="option auto-opt">
+        <span class="auto-ico ${i.key}"><ha-icon icon="${i.icon}"></ha-icon></span>
+        <span><b>${i.label}</b><small>${i.text}</small></span>
+        ${i.paused ? `<em class="auto-state pause">Pause</em>` : !i.on ? `<em class="auto-state">Main</em>` : ""}
+        <button class="switch ${i.on || i.paused ? "on" : ""}" data-act="auto-item" data-value="${i.key}" role="switch" aria-checked="${i.on}" aria-label="${i.label}"><i></i></button>
+      </div>`).join("");
+    return [`<ha-icon icon="mdi:auto-mode"></ha-icon>`, "Automatismes", "Ce qu'Avantium décide seul dans cette pièce.",
+      `<div class="options">${rows}</div>
+      <div class="auto-all"><button class="pri" data-act="automations" data-value="on"><ha-icon icon="mdi:refresh-auto"></ha-icon>Tout en auto et réappliquer</button>
+        <button data-act="automations" data-value="off"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>Tout à la main</button></div>`];
+  }
+
+  /** « Auto » pill inside a card: green = Avantium drives, grey = by hand, amber ring = pause. */
+  _autoPill(act, on, pause = null) {
+    if (pause) return `<button class="auto-pill pause" data-act="${act}" title="Bougé à la main : reprise à ${hhmm(pause.until)}. Touchez pour reprendre maintenant."><span class="ring" style="--left:${pause.left}"></span>Reprise ${hhmm(pause.until)}</button>`;
+    return `<button class="auto-pill ${on ? "on" : ""}" data-act="${act}" title="${on ? "Automatique. Touchez pour passer à la main" : "À la main. Touchez pour revenir en automatique et réappliquer"}"><span class="dot"><ha-icon icon="mdi:alpha-a-circle"></ha-icon></span>Auto</button>`;
   }
 
   /** Bedrooms: Sommeil starts the natural bedtime; pressed again, leaves Sommeil. */
@@ -458,7 +515,7 @@ class AvantiumCard extends HTMLElement {
     const auto = r.engine.control === "auto";
     return `<div class="pill">
       <button class="pill-icon ${r.engine.on ? "on" : ""}" data-act="power" title="${r.engine.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || "mdi:lightbulb-auto-outline")}"></ha-icon></button>
-      <div class="pill-text" data-act="toggle-control"><b>${esc(this._config.name || "Auto")}</b><span>Éclairage${this._config.name ? "" : ` · ${esc(r.name)}`}</span></div>
+      <div class="pill-text" data-act="pop" data-value="automations"><b>${esc(this._config.name || "Auto")}</b><span>Éclairage${this._config.name ? "" : ` · ${esc(r.name)}`}</span></div>
       <button class="switch ${auto ? "on" : ""}" data-act="toggle-control" role="switch" aria-checked="${auto}" aria-label="Éclairage automatique"><i></i></button>
     </div>`;
   }
@@ -533,14 +590,19 @@ class AvantiumCard extends HTMLElement {
     const en = r.engine;
     const lvl = en.on ? en.level : 0;
     const can = active(r, "light").length;
+    const ghost = en.on && en.auto_power === false && en.auto_preview != null;
     return `<div class="panel soft-fill" style="--fill:${lvl}">
       <div class="panel-head">
         <button class="head-icon ${en.on ? "on" : ""}" data-act="power" title="${en.on ? "Éteindre" : "Allumer"}"><ha-icon icon="${esc(this._config.icon || (en.profile === "sommeil" ? "mdi:weather-night" : "mdi:lightbulb-on-outline"))}"></ha-icon></button>
         <div class="head-text" data-act="room-info"><b>${this.block === "room" ? esc(r.name) : this._title(r)}</b><span>${en.on || en.phase === "reveil" ? this._subtitle(r) : en.phase === "sommeil" ? "Sommeil" : "Éteint"}</span></div>
         <span class="big-level" id="lvl">${lvl ? `${lvl} %` : "Off"}</span>
+        ${en.auto_power != null ? this._autoPill("toggle-auto-power", en.auto_power) : ""}
         <button class="round" data-act="pop" data-value="lamps" aria-label="Régler chaque lampe"><ha-icon icon="mdi:tune-variant"></ha-icon></button>
       </div>
-      <div class="bar ${can ? "" : "disabled"}" ${can ? `data-slide="dimmer" data-out="lvl"` : ""}><div class="fill" style="width:${lvl}%"></div><div class="knob"></div></div>
+      <div class="bar ${can ? "" : "disabled"}" ${can ? `data-slide="dimmer" data-out="lvl"` : ""}><div class="fill" style="width:${lvl}%"></div><div class="knob"></div>${ghost ? `<span class="ghost" style="left:${en.auto_preview}%"></span>` : ""}</div>
+      ${en.on && en.auto_power != null ? `<div class="card-hint">${en.auto_power
+        ? `<ha-icon icon="mdi:auto-fix"></ha-icon>${esc(en.auto_power_how || "Puissance automatique")}`
+        : `<ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main${en.auto_preview != null ? ` · <span class="ghost-txt">auto ${en.auto_preview} %</span>` : ""}`}</div>` : ""}
     </div>`;
   }
 
@@ -661,7 +723,14 @@ class AvantiumCard extends HTMLElement {
           <button class="round" data-act="cover" data-value="close_cover" data-entity="${esc(e.entity_id)}" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
         </div></div>`;
     }).join("");
-    return `${inRoom ? "" : `${this._section("mdi:window-shutter", this._config.name || "Volets")}<div class="chipbar">${this._coversChips(r)}</div>`}
+    const paused = c.auto && c.override_until;
+    const total = (r.prefs?.covers_override_min || 120) * 60000;
+    const left = paused ? Math.max(0, Math.min(1, (new Date(c.override_until) - Date.now()) / total)) : 0;
+    const info = paused ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>Bougé à la main · touchez « Reprise » pour reprendre maintenant</span>`
+      : c.auto && c.next_event ? `<span class="mini"><ha-icon icon="${c.next_event.kind === "open" ? "mdi:weather-sunset-up" : "mdi:weather-sunset-down"}"></ha-icon>${c.next_event.kind === "open" ? "Ouverture" : "Fermeture"} ${hhmm(c.next_event.at)}</span>`
+      : !c.auto ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>` : "";
+    return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
+      <div class="covers-head">${info}<span class="grow"></span>${this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null)}</div>
       <div class="covers">${rows}</div>`;
   }
 
@@ -819,6 +888,44 @@ const STYLES = `
   .chip ha-icon { --mdc-icon-size: 17px; }
   .chip.static { cursor: default; padding: 0 12px; }
   .chip.green { background: var(--av-green); color: #fff; }
+  .chip.part { background: color-mix(in srgb, var(--av-green) 22%, var(--av-panel)); color: color-mix(in srgb, var(--av-green) 45%, #fff); }
+  .auto-badge { padding-left: 8px; }
+  .stack { display: flex; }
+  .stack i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; margin-left: -7px; border: 2px solid var(--av-panel); background: var(--av-soft2); color: var(--secondary-text-color); opacity: .75; }
+  .stack i:first-child { margin-left: 0; }
+  .stack i ha-icon { --mdc-icon-size: 14px; }
+  .chip.green .stack i { border-color: var(--av-green); background: color-mix(in srgb, #fff 18%, var(--av-green)); color: #fff; opacity: 1; }
+  .chip.part .stack i { border-color: color-mix(in srgb, var(--av-green) 22%, var(--av-panel)); }
+  .chip.part .stack i.on { background: color-mix(in srgb, var(--av-green) 70%, var(--av-panel)); color: #fff; opacity: 1; }
+  .stack i.paused { background: color-mix(in srgb, var(--av-amber) 35%, var(--av-panel)); color: var(--av-amber); opacity: 1; }
+  .auto-pill { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 5px; border-radius: 15px; font-size: 12px; font-weight: 600; flex: none;
+    background: var(--av-soft); color: var(--secondary-text-color); transition: background .25s; }
+  .auto-pill .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft2); }
+  .auto-pill .dot ha-icon { --mdc-icon-size: 16px; }
+  .auto-pill.on { background: color-mix(in srgb, var(--av-green) 22%, transparent); color: color-mix(in srgb, var(--av-green) 45%, #fff); }
+  .auto-pill.on .dot { background: var(--av-green); color: #fff; }
+  .auto-pill.pause { background: color-mix(in srgb, var(--av-amber) 16%, transparent); color: var(--av-amber); padding-left: 6px; }
+  .auto-pill .ring { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--av-amber) calc(var(--left) * 360deg), var(--av-soft2) 0); display: grid; place-items: center; }
+  .auto-pill .ring::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--av-panel); }
+  .card-hint { display: flex; align-items: center; gap: 6px; margin-top: -4px; font-size: 12px; color: var(--secondary-text-color); }
+  .card-hint ha-icon { --mdc-icon-size: 15px; }
+  .ghost-txt { color: color-mix(in srgb, var(--av-green) 45%, #fff); font-weight: 600; }
+  .bar .ghost { position: absolute; top: 3px; bottom: 3px; width: 0; border-left: 2px dashed color-mix(in srgb, var(--av-green) 60%, #fff); pointer-events: none; }
+  .covers-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .covers-head .grow { flex: 1; }
+  .covers-head .mini { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
+  .covers-head .mini ha-icon { --mdc-icon-size: 15px; }
+  .auto-opt .auto-ico { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-amber) 18%, transparent); color: var(--av-amber); }
+  .auto-opt .auto-ico.covers { background: color-mix(in srgb, var(--avantium-covers-open, #4fc3f7) 18%, transparent); color: var(--avantium-covers-open, #4fc3f7); }
+  .auto-opt small { display: block; color: var(--secondary-text-color); font-size: 12.5px; }
+  .auto-state { font-style: normal; font-size: 12px; font-weight: 600; color: var(--secondary-text-color); }
+  .auto-state.pause { color: var(--av-amber); }
+  .auto-all { display: flex; gap: 8px; margin-top: 12px; }
+  .auto-all button { all: unset; cursor: pointer; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 11px; border-radius: 14px; background: var(--av-soft); font-size: 13px; font-weight: 600; }
+  .auto-all button.pri { background: color-mix(in srgb, var(--av-green) 25%, transparent); color: color-mix(in srgb, var(--av-green) 45%, #fff); }
+  .auto-all ha-icon { --mdc-icon-size: 18px; }
+  .auto-opt .switch.on { background: var(--av-green); }
+  .auto-opt:has(.auto-state.pause) .switch.on { background: var(--av-amber); }
   .chip.blue { background: var(--av-blue); color: #fff; }
   .chip.amber { background: var(--avantium-wake, #b7791f); color: #fff; }
   .chip.lit { background: color-mix(in srgb, var(--glow) 35%, var(--av-panel)); }

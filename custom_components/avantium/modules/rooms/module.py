@@ -110,7 +110,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers", "reevaluate", "auto_power"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers", "reevaluate", "auto_power", "automations"}
     )
 
     # Hardware limits of a room (white range): set in the room's hardware
@@ -337,7 +337,7 @@ class RoomsModule(AvantiumModule):
     def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
         self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done",
                                                      "covers_override", "t_kind", "t_end", "wake_exit_at", "auto_level",
-                                                     "auto_source", "auto_lux_part", "auto_lux") if k in state}
+                                                     "auto_source", "auto_lux_part", "auto_lux", "power_manual") if k in state}
         self._save()
 
     def notify(self) -> None:
@@ -560,6 +560,8 @@ class RoomsModule(AvantiumModule):
                 if group in self._custom.get(area_id, []):
                     self._custom[area_id].remove(group)
             self.set_prefs(area_id, {k: PREF_DEFAULTS[k] for k in keys if k not in GROUP_OF})
+        elif action == "automations":
+            await self._engine(self._room(changes["area_id"]).area.id).async_set_automations(bool(changes.get("on")))
         elif action == "auto_power":
             await self._engine(self._room(changes["area_id"]).area.id).async_set_auto_power(bool(changes.get("on")))
         elif action == "reevaluate":
