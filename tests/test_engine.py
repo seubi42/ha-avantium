@@ -397,24 +397,28 @@ async def test_off_lamp_gets_colour_before_brightness(hass: HomeAssistant, house
 
 
 def test_auto_power_calculation() -> None:
-    from custom_components.avantium.core.room_light import PREF_DEFAULTS, auto_power, validate_prefs
+    from custom_components.avantium.core.room_light import PREF_DEFAULTS, auto_power, curve_value, validate_prefs
 
     prefs = dict(PREF_DEFAULTS)
-    assert auto_power(prefs, 30, 10) is None  # "Dernière valeur"
-    prefs = validate_prefs(prefs, {"auto_power_mode": "time", "auto_power_day": 80, "auto_power_night": 30})
-    assert auto_power(prefs, 30, None) == 80
-    assert auto_power(prefs, -20, None) == 30
-    assert auto_power(prefs, 0, None) == 55  # halfway through twilight
-    prefs = validate_prefs(prefs, {"auto_power_mode": "lux", "auto_power_min": 20, "auto_power_max": 100, "auto_power_lux_bright": 200})
-    assert auto_power(prefs, 30, 0) == 100
-    assert auto_power(prefs, 30, 50) == 80
-    assert auto_power(prefs, 30, 500) == 20
-    assert auto_power(prefs, -20, None) == 30  # no lux reading: follows the hour
-    try:
-        validate_prefs(prefs, {"auto_power_mode": "nope"})
-        raise AssertionError("bad mode accepted")
-    except ValueError:
-        pass
+    assert auto_power(prefs, 600, 10) == (None, "last")  # "Dernière valeur" first
+    prefs = validate_prefs(prefs, {"auto_power_order": ["lux", "time", "last"],
+                                   "auto_power_time_curve": [[1320, 40], [600, 80]],
+                                   "auto_power_lux_curve": [[0, 100], [200, 20]]})
+    assert prefs["auto_power_time_curve"] == [[600, 80], [1320, 40]]  # sorted
+    assert auto_power(prefs, 600, 50) == (80, "lux")
+    assert auto_power(prefs, 960, None) == (60, "time")  # no lux reading: next priority
+    assert auto_power(prefs, 960, 900) == (20, "lux")  # flat beyond the last point
+    # Around midnight: from 22:00 (40 %) back to 10:00 (80 %).
+    assert curve_value([[600, 80], [1320, 40]], 0, wrap=1440) == 40 + 40 * 120 / 720
+    prefs = validate_prefs(prefs, {"auto_power_order": ["time", "last", "lux"]})
+    assert auto_power(prefs, None, 10) == (None, "last")
+    for bad in ({"auto_power_order": ["lux", "time"]}, {"auto_power_lux_curve": [[0, 50]]},
+                {"auto_power_time_curve": [[0, 50], [0, 60]]}, {"auto_power_lux_curve": [[0, 0], [10, 50]]}):
+        try:
+            validate_prefs(prefs, bad)
+            raise AssertionError(f"accepted {bad}")
+        except ValueError:
+            pass
 
 
 async def test_presence_switch_on_uses_auto_power(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
@@ -429,7 +433,7 @@ async def test_presence_switch_on_uses_auto_power(hass: HomeAssistant, house, en
     hass.states.async_set(ent.entity_id, "40", {"device_class": "illuminance"})
     await _ws(client, action="apply_labels", assignments=[{"entity_id": ent.entity_id, "role": "illuminance"}])
     await _ws(client, action="set_prefs", area_id=prime.id, changes={
-        "auto_power_mode": "lux", "auto_power_min": 20, "auto_power_max": 100, "auto_power_lux_bright": 200, "absence_delay_s": 0})
+        "auto_power_order": ["lux", "time", "last"], "auto_power_lux_curve": [[0, 100], [200, 20]], "absence_delay_s": 0})
     await hass.async_block_till_done()
 
     hass.states.async_set("binary_sensor.prime_radar", "on")

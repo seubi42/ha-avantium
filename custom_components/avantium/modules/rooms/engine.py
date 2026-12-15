@@ -413,14 +413,14 @@ class RoomEngine:
             if self.state["profile"] == str(Profile.SLEEP):
                 self.reason += " · profil Sommeil (heures de sommeil)"
             elif level is None:
-                prefs = self.prefs()
-                lux = self.lux() if prefs["auto_power_mode"] == "lux" else None
-                power = auto_power(prefs, self.module.sun_elevation(), lux)
+                now = self.module.clock()
+                lux = self.lux()
+                power, source = auto_power(self.prefs(), now.hour * 60 + now.minute, lux)
                 if power is None:
                     self.state.pop("auto_level", None)
                 else:
                     self.state["auto_level"] = power
-                    how = f"{lux:.0f} lx" if lux is not None else "selon l'heure"
+                    how = f"{lux:.0f} lx" if source == "lux" else f"à {now:%H:%M}"
                     self.reason += f" · {power} % ({how})"
         await self.async_apply()
         self._changed()

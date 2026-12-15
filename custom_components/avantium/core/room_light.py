@@ -91,13 +91,11 @@ PREF_DEFAULTS: dict[str, Any] = {
     "wakeup_power": 60,
     "presence_delay_s": 0,
     "absence_delay_s": 120,
-    # Power when presence turns the room on (Standard profile).
-    "auto_power_mode": "last",
-    "auto_power_day": 80,
-    "auto_power_night": 35,
-    "auto_power_min": 20,
-    "auto_power_max": 100,
-    "auto_power_lux_bright": 200,
+    # Power when presence turns the room on (Standard profile): sources tried
+    # in this order, then two curves of [x, %] points.
+    "auto_power_order": ["last", "time", "lux"],
+    "auto_power_time_curve": [[0, 30], [420, 50], [600, 80], [1080, 80], [1320, 40]],
+    "auto_power_lux_curve": [[0, 100], [50, 70], [200, 25], [500, 10]],
     "lux_threshold": 50,
     "white_kelvin": 3500,
     "schedule_assist": True,
@@ -121,8 +119,8 @@ PREF_GROUPS: dict[str, tuple[str, ...]] = {
     "variateur": ("dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"),
     "sommeil": ("sleep_ceiling", "sleep_kelvin", "sleep_duration_min"),
     "reveil": ("wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"),
-    "presence": ("lux_threshold", "presence_delay_s", "absence_delay_s"),
-    "allumage": ("auto_power_mode", "auto_power_day", "auto_power_night", "auto_power_min", "auto_power_max", "auto_power_lux_bright"),
+    "presence": ("presence_delay_s", "absence_delay_s"),
+    "allumage": ("lux_threshold", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"),
     "volets": (
         "covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min",
         "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min",
@@ -145,11 +143,6 @@ PREF_LIMITS: dict[str, Limit] = {
     "presence_delay_s": Limit(0, 60),
     "absence_delay_s": Limit(0, 3600),
     "lux_threshold": Limit(0, 10000),
-    "auto_power_day": Limit(1, 100),
-    "auto_power_night": Limit(1, 100),
-    "auto_power_min": Limit(1, 100),
-    "auto_power_max": Limit(1, 100),
-    "auto_power_lux_bright": Limit(10, 2000),
     "white_kelvin": Limit(1500, 6500),
     "schedule_absence_factor": Limit(1, 10),
     "covers_open_offset_min": Limit(-120, 120),
@@ -162,30 +155,58 @@ PREF_LIMITS: dict[str, Limit] = {
 }
 
 
-AUTO_POWER_MODES = ("last", "time", "lux")
-# Sun elevation (degrees) over which "Selon l'heure" goes from night to day power.
-TWILIGHT_LOW, TWILIGHT_HIGH = -6.0, 6.0
+AUTO_POWER_SOURCES = ("last", "time", "lux")
+# Curve keys → highest x: minutes of the day, or lux.
+CURVES: dict[str, int] = {"auto_power_time_curve": 1440, "auto_power_lux_curve": 1000}
+CURVE_POINTS = (2, 12)
 
 
-def auto_power(prefs: dict[str, Any], elevation: float | None, lux: float | None) -> int | None:
-    """Power for an automatic switch-on, or None to keep the last dimmer value.
+def validate_curve(value: Any, x_max: int) -> list[list[int]]:
+    """2 to 12 points [x, %], x in 0..x_max (distinct, sorted), % in 1..100."""
+    if not isinstance(value, list) or not CURVE_POINTS[0] <= len(value) <= CURVE_POINTS[1]:
+        raise ValueError(f"Une courbe a de {CURVE_POINTS[0]} à {CURVE_POINTS[1]} points")
+    points = []
+    for point in value:
+        if not isinstance(point, (list, tuple)) or len(point) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in point):
+            raise ValueError("Point de courbe invalide")
+        x, pct = int(round(point[0])), int(round(point[1]))
+        if not 0 <= x <= x_max or not 1 <= pct <= 100:
+            raise ValueError("Point de courbe hors limites")
+        points.append([x, pct])
+    points.sort()
+    if len({x for x, _ in points}) != len(points):
+        raise ValueError("Deux points de la courbe sont au même endroit")
+    return points
 
-    * ``time``: night power below civil twilight, day power above the sun's
-      +6°, a smooth blend in between (follows sunrise and sunset).
-    * ``lux``: the darker the room, the stronger (``min`` at the "bright"
-      lux value and above, ``max`` in the dark); without a reading, ``time``.
+
+def curve_value(points: list[list[int]], x: float, *, wrap: int | None = None) -> float:
+    """Straight lines between the points; flat beyond the ends, or around the
+    clock when ``wrap`` (minutes in a day) is given."""
+    pts = sorted(points)
+    if wrap:
+        pts = [[pts[-1][0] - wrap, pts[-1][1]], *pts, [pts[0][0] + wrap, pts[0][1]]]
+    if x <= pts[0][0]:
+        return pts[0][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 != x0 else y1
+    return pts[-1][1]
+
+
+def auto_power(prefs: dict[str, Any], minute: float | None, lux: float | None) -> tuple[int | None, str]:
+    """Power for an automatic switch-on and the source used.
+
+    Sources are tried in ``auto_power_order``: ``lux`` needs a reading,
+    ``time`` the clock, ``last`` always answers (None = keep the dimmer value).
     """
-    mode = prefs.get("auto_power_mode", "last")
-    if mode == "lux" and lux is not None:
-        bright = max(1.0, float(prefs["auto_power_lux_bright"]))
-        share = min(1.0, max(0.0, lux / bright))
-        low, high = prefs["auto_power_min"], prefs["auto_power_max"]
-        return round(high - (high - low) * share)
-    if mode in ("time", "lux") and elevation is not None:
-        share = min(1.0, max(0.0, (elevation - TWILIGHT_LOW) / (TWILIGHT_HIGH - TWILIGHT_LOW)))
-        night, day = prefs["auto_power_night"], prefs["auto_power_day"]
-        return round(night + (day - night) * share)
-    return None
+    for source in prefs.get("auto_power_order") or AUTO_POWER_SOURCES:
+        if source == "last":
+            return None, "last"
+        if source == "lux" and lux is not None:
+            return round(curve_value(prefs["auto_power_lux_curve"], lux)), "lux"
+        if source == "time" and minute is not None:
+            return round(curve_value(prefs["auto_power_time_curve"], minute % 1440, wrap=1440)), "time"
+    return None, "last"
 
 
 def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
@@ -198,9 +219,12 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
         if isinstance(default, bool):
             if not isinstance(value, bool):
                 raise ValueError(f"{key} doit être vrai ou faux")
-        elif key == "auto_power_mode":
-            if value not in AUTO_POWER_MODES:
-                raise ValueError("Mode d'allumage inconnu")
+        elif key == "auto_power_order":
+            if not isinstance(value, list) or sorted(value) != sorted(AUTO_POWER_SOURCES):
+                raise ValueError("Ordre des priorités invalide")
+            value = list(value)
+        elif key in CURVES:
+            value = validate_curve(value, CURVES[key])
         elif key == "wakeup_time":
             try:
                 hours, minutes = (int(x) for x in str(value).split(":"))

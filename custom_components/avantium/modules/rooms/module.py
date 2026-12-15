@@ -168,12 +168,6 @@ class RoomsModule(AvantiumModule):
         natural = self.runtime.modules.get("natural_light")
         return natural.now() if natural is not None and hasattr(natural, "now") else dt_util.now()
 
-    def sun_elevation(self) -> float | None:
-        """Sun elevation of the natural light curve (real or simulated time)."""
-        natural = self.runtime.modules.get("natural_light")
-        point = getattr(natural, "point", None)
-        return getattr(point, "elevation", None)
-
     def simulating(self) -> bool:
         natural = self.runtime.modules.get("natural_light")
         return getattr(natural, "simulated_minute", None) is not None
@@ -746,6 +740,7 @@ class RoomsModule(AvantiumModule):
             "pref_defaults": self.house_prefs(),
             "factory_defaults": PREF_DEFAULTS,
             "house_prefs": self.house_prefs(),
+            "clock_minute": (lambda now: now.hour * 60 + now.minute)(self.clock()),
             "pref_groups": PREF_GROUPS,
             "rooms": data,
             "stats": {

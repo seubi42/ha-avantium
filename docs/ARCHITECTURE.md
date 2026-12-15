@@ -363,6 +363,6 @@ Les préférences des pièces sont rangées en blocs (`PREF_GROUPS` dans `core/r
 
 Le pourcentage est posé à distance fixe du bord du mur (texte compris). Par fenêtre, l'éditeur propose « Pourcentage de l'autre côté » (`label_flip`) et « Distance du pourcentage » (`label_gap`).
 
-## Puissance à l'allumage automatique (v0.26.0)
+## Allumage automatique (v0.27.0)
 
-Bloc de Préférences « allumage » (Maison ou Sur mesure) : `auto_power_mode` = `last` (dernier niveau du variateur), `time` (jour/nuit, transition entre −6° et +6° d'élévation du soleil, heure simulée comprise) ou `lux` (de `auto_power_max` dans le noir à `auto_power_min` à `auto_power_lux_bright`, repli sur l'heure sans capteur). Calcul pur : `core/room_light.auto_power`. Le moteur le garde dans `state.auto_level` jusqu'à l'extinction ou un réglage du variateur ; profil Standard seulement.
+Bloc de Préférences « allumage » (Maison ou Sur mesure) : `lux_threshold` (déplacé depuis Présence), `auto_power_order` (priorités parmi `last`, `time`, `lux` : la première source disponible décide, `last` répond toujours), `auto_power_time_curve` (points [minute, %], bouclée à minuit, heure simulée comprise) et `auto_power_lux_curve` (points [lx, %], plate au-delà des extrémités). Calcul pur : `core/room_light.auto_power` / `curve_value`. Le moteur garde la valeur dans `state.auto_level` jusqu'à l'extinction ou un réglage du variateur ; profil Standard seulement. Éditeur : `panel/frontend/components/curve-edit.js` (points à glisser, ajouter, retirer ; point bleu = valeur actuelle).

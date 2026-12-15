@@ -33,6 +33,7 @@ const V = new URL(import.meta.url).search;
 const { cardStyles, kelvinToHex, kelvinGradient } = await import(`../components/theme.js${V}`);
 const { roomStore, cardYaml } = await import(`../cards/avantium-cards.js${V}`);
 const { loadPlan, planState, roomGlow } = await import(`../cards/avantium-plan.js${V}`);
+await import(`../components/curve-edit.js${V}`);
 
 const MODULE = "rooms";
 const REFRESH_MS = 15_000;
@@ -143,6 +144,12 @@ class AvantiumTabRooms extends HTMLElement {
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this._brush = "presence"; // schedule painting layer
+    // Power curves: saved when a gesture ends; no redraw while a point is dragged.
+    this.shadowRoot.addEventListener("curve-change", (ev) => this._savePref(ev.target.dataset.key, ev.detail.points));
+    this.shadowRoot.addEventListener("curve-drag", (ev) => {
+      this._curveDrag = ev.detail.active;
+      if (!this._curveDrag && this._curvePending) { this._curvePending = false; setTimeout(() => this._render(), 0); }
+    });
     this._sched = null; // {area, presence: {day: bool[48]}, sleep: {...}, dirty}
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._paintStart(ev));
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._orderStart(ev));
@@ -305,11 +312,20 @@ class AvantiumTabRooms extends HTMLElement {
           this._act({ action: "room_control", area_id: this._view.area, profile: this._profile }, this._profile === "sommeil" ? "Profil Sommeil" : "Profil Standard");
         } else this._render();
         break;
+      case "prio-move": {
+        const r = this._house ? this._houseRoom() : this._room(this._view.area);
+        const order = [...(r?.prefs?.auto_power_order || ["last", "time", "lux"])];
+        const i = order.indexOf(el.dataset.k), j = i + Number(el.dataset.dir);
+        if (i < 0 || j < 0 || j >= order.length) break;
+        [order[i], order[j]] = [order[j], order[i]];
+        this._savePref("auto_power_order", order);
+        break;
+      }
       case "reset-order":
         this._act({ action: "set_ambiance_order", area_id: this._view.area, order: [] }, "Ordre par défaut rétabli");
         break;
       case "order-move": {
-        const ids = [...this.shadowRoot.querySelectorAll(".order-list .order-row")].map((x) => x.dataset.id);
+        const ids = [...this.shadowRoot.querySelectorAll(".order-list:not(.prio) .order-row")].map((x) => x.dataset.id);
         const i = ids.indexOf(el.dataset.id);
         const j = i + Number(el.dataset.dir);
         if (i < 0 || j < 0 || j >= ids.length) break;
@@ -578,7 +594,14 @@ class AvantiumTabRooms extends HTMLElement {
     return this._view.name === "room" && ["pilotage", "cartes", "diagnostic"].includes(this._roomTab);
   }
 
+  /** One preference, for the house defaults or the room being shown. */
+  _savePref(key, value) {
+    if (this._house) this._act({ action: "set_house_prefs", changes: { [key]: value } }, "Réglage par défaut enregistré");
+    else this._act({ action: "set_prefs", area_id: this._view.area, changes: { [key]: value } }, "Préférence enregistrée");
+  }
+
   _render() {
+    if (this._curveDrag) { this._curvePending = true; return; }
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
     if (this._cmd && this.shadowRoot.querySelector("dialog.cmd-pop[open]")) { this._fillCmd(); return; }
     // A room popup is open on the plan: moving the card would close it. Refresh later.
@@ -1092,30 +1115,37 @@ class AvantiumTabRooms extends HTMLElement {
     </div>`;
   }
 
-  /** Power used when presence switches the room on. */
+  /** Automatic switch-on: lux threshold, priorities and the two power curves. */
   _autoPowerCard(r) {
     const p = r.prefs;
-    const mode = p.auto_power_mode || "last";
-    const modes = [["last", "Dernière valeur"], ["time", "Selon l'heure"], ["lux", "Selon la luminosité"]];
-    const help = {
-      last: "Reprend le dernier niveau réglé au variateur de la pièce.",
-      time: "Puissance de jour et de nuit, avec un passage progressif autour du lever et du coucher du soleil.",
-      lux: "Plus il fait sombre dans la pièce, plus c'est fort. Sans capteur de luminosité, suit l'heure.",
-    }[mode];
-    return `<div class="card ${this._inherited(r, "allumage") ? "inherited" : ""}">
-      ${this._blockHead(r, "allumage", "mdi:lightbulb-auto", "Puissance à l'allumage automatique", ["auto_power_mode", "auto_power_day", "auto_power_night", "auto_power_min", "auto_power_max", "auto_power_lux_bright"])}
-      <p class="subtitle">Niveau choisi quand une présence allume la pièce (profil Standard). Toucher au variateur reste prioritaire jusqu'à l'extinction.</p>
-      <div class="pref"><div class="pref-head"><label>Mode</label></div>
-        <select class="pref-select" data-do="pref" data-key="auto_power_mode">${modes.map(([k, l]) => `<option value="${k}" ${k === mode ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <div class="hint">${help}</div></div>
-      ${mode === "lux" ? `
-        ${this._prefSlider(r, "auto_power_max", "Puissance dans le noir", "À 0 lx.", 1, 100)}
-        ${this._prefSlider(r, "auto_power_min", "Puissance s'il fait encore clair", "À partir de la luminosité ci-dessous.", 1, 100)}
-        ${this._prefSlider(r, "auto_power_lux_bright", "Luminosité « encore clair »", "Entre 0 lx et cette valeur, la puissance baisse progressivement.", 10, 2000, 10)}
-        <div class="hint sub-hint">Sans capteur de luminosité dans la pièce :</div>` : ""}
-      ${mode === "last" ? "" : `
-        ${this._prefSlider(r, "auto_power_day", "Puissance de jour", "Soleil levé.", 1, 100)}
-        ${this._prefSlider(r, "auto_power_night", "Puissance de nuit", "Après le crépuscule.", 1, 100)}`}
+    const names = { last: ["mdi:history", "Dernière valeur", "Le dernier niveau réglé au variateur. Toujours disponible : ce qui suit est ignoré."],
+      time: ["mdi:clock-outline", "Selon l'heure", "La courbe heure → puissance ci-dessous."],
+      lux: ["mdi:brightness-6", "Selon la luminosité", "La courbe lx → puissance, si la pièce a un capteur de luminosité."] };
+    const order = p.auto_power_order || ["last", "time", "lux"];
+    const lastAt = order.indexOf("last");
+    const minute = this._data?.clock_minute;
+    const lux = r.house ? null : r.engine?.lux;
+    const curve = (key, kind, marker, label) => `<avantium-curve-edit data-key="${key}" kind="${kind}" points='${JSON.stringify(p[key])}'
+      ${marker != null ? `marker="${marker}" marker-label="${label}"` : ""} ${kind === "lux" ? `threshold="${p.lux_threshold}"` : ""}></avantium-curve-edit>`;
+    return `<div class="card wide ${this._inherited(r, "allumage") ? "inherited" : ""}">
+      ${this._blockHead(r, "allumage", "mdi:lightbulb-auto", "Allumage automatique", ["lux_threshold", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"])}
+      <p class="subtitle">Quand une présence allume la pièce (profil Standard). Toucher au variateur reste prioritaire jusqu'à l'extinction.</p>
+      ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "Au-dessus, il fait assez clair : la présence n'allume pas.", 0, 1000, 5)}
+      <h3 class="pref-title">Puissance : par ordre de priorité</h3>
+      <div class="hint">La première source disponible décide.</div>
+      <div class="order-list prio">${order.map((k, i) => `
+        <div class="order-row ${lastAt >= 0 && i > lastAt ? "unused" : ""}">
+          <span class="prio-n">${i + 1}</span>
+          <span class="order-icon" style="--c:#ffb74d"><ha-icon icon="${names[k][0]}"></ha-icon></span>
+          <span class="order-name">${names[k][1]}<small>${lastAt >= 0 && i > lastAt ? "Jamais utilisé : « Dernière valeur » passe avant." : names[k][2]}</small></span>
+          <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </div>`).join("")}</div>
+      <h3 class="pref-title">Selon l'heure</h3>
+      ${curve("auto_power_time_curve", "time", minute, "Maintenant")}
+      <h3 class="pref-title">Selon la luminosité</h3>
+      ${curve("auto_power_lux_curve", "lux", lux != null ? Math.round(lux) : null, `${lux != null ? Math.round(lux) : ""} lx`)}
+      <div class="hint">Glissez un point pour le déplacer, cliquez sur la courbe pour en ajouter un, double-cliquez sur un point pour le retirer. Le point bleu montre la valeur actuelle${r.house ? " (heure)" : ""}.</div>
     </div>`;
   }
 
@@ -1198,9 +1228,8 @@ class AvantiumTabRooms extends HTMLElement {
           </div>
         </div>
         <div class="card ${this._inherited(r, "presence") ? "inherited" : ""}">
-          ${this._blockHead(r, "presence", "mdi:motion-sensor", "Présence et luminosité", ["lux_threshold", "presence_delay_s", "absence_delay_s"])}
+          ${this._blockHead(r, "presence", "mdi:motion-sensor", "Présence", ["presence_delay_s", "absence_delay_s"])}
           <p class="subtitle">Quand allumer et éteindre automatiquement.</p>
-          ${this._prefSlider(r, "lux_threshold", "Seuil de luminosité", "En dessous, il fait assez sombre pour allumer.", 0, 1000, 5)}
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
           ${this._prefSlider(r, "absence_delay_s", "Délai d'absence", "Temps sans détection avant que le capteur passe à « Non détecté » et que la pièce s'éteigne.", 0, 3600, 10)}
         </div>
@@ -1650,6 +1679,12 @@ const STYLES = `
   .btn.wide { width: 100%; box-sizing: border-box; margin-top: 8px; }
   .btn ha-icon { --mdc-icon-size: 18px; }
   .sub-hint { margin: 14px 0 2px; font-weight: 500; }
+  .pref-title { font-size: 14px; font-weight: 500; margin: 18px 0 4px; }
+  .prio .order-row { cursor: default; }
+  .prio .order-row.unused { opacity: .45; }
+  .prio-n { width: 20px; text-align: center; font-weight: 600; color: var(--secondary-text-color); }
+  .order-name small { display: block; font-size: 11px; color: var(--secondary-text-color); margin-top: 2px; }
+  .card.wide { grid-column: 1 / -1; }
   .pref-select { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color); border: none; border-radius: 10px; padding: 8px 10px; width: 100%; margin: 6px 0 2px; }
   .segmented { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--secondary-background-color); gap: 3px; margin-left: auto; }
   .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; font-size: 13px; color: var(--secondary-text-color); }
@@ -2062,6 +2097,7 @@ class AvantiumHousePrefs extends AvantiumTabRooms {
   }
 
   _render() {
+    if (this._curveDrag) { this._curvePending = true; return; }
     const view = !this._data ? this._skeleton() : this._renderPrefs(this._houseRoom());
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
