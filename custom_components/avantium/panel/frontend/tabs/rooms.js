@@ -102,7 +102,7 @@ const formatPref = (key, v) => {
   if (key.endsWith("_min")) return `${v} min`;
   if (key === "absence_delay_s") return v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ""}`;
   if (key.endsWith("_s")) return v === 0 ? "immédiat" : `${v} s`;
-  if (key === "lux_threshold") return `${v} lx`;
+  if (key === "lux_threshold" || key === "auto_power_lux_bright") return `${v} lx`;
   return `${v} %`;
 };
 
@@ -431,10 +431,10 @@ class AvantiumTabRooms extends HTMLElement {
     } else if (action === "custom") {
       this._act({ action: "set_custom", area_id: this._view.area, group: el.dataset.group, custom: el.checked }, el.checked ? "Bloc réglé sur mesure pour la pièce" : "Le bloc suit les réglages de la maison");
     } else if (action === "pref" && this._house) {
-      const value = el.type === "checkbox" ? el.checked : el.type === "time" ? el.value : Number(el.value);
+      const value = el.type === "checkbox" ? el.checked : el.type === "time" || el.tagName === "SELECT" ? el.value : Number(el.value);
       this._act({ action: "set_house_prefs", changes: { [el.dataset.key]: value } }, "Réglage par défaut enregistré");
     } else if (action === "pref") {
-      const value = el.type === "checkbox" ? el.checked : el.type === "time" ? el.value : Number(el.value);
+      const value = el.type === "checkbox" ? el.checked : el.type === "time" || el.tagName === "SELECT" ? el.value : Number(el.value);
       this._act({ action: "set_prefs", area_id: this._view.area, changes: { [el.dataset.key]: value } }, "Préférence enregistrée");
     } else if (action === "zone") {
       const row = el.closest("[data-zone]");
@@ -1091,6 +1091,32 @@ class AvantiumTabRooms extends HTMLElement {
     </div>`;
   }
 
+  /** Power used when presence switches the room on. */
+  _autoPowerCard(r) {
+    const p = r.prefs;
+    const mode = p.auto_power_mode || "last";
+    const modes = [["last", "Dernière valeur"], ["time", "Selon l'heure"], ["lux", "Selon la luminosité"]];
+    const help = {
+      last: "Reprend le dernier niveau réglé au variateur de la pièce.",
+      time: "Puissance de jour et de nuit, avec un passage progressif autour du lever et du coucher du soleil.",
+      lux: "Plus il fait sombre dans la pièce, plus c'est fort. Sans capteur de luminosité, suit l'heure.",
+    }[mode];
+    return `<div class="card ${this._inherited(r, "allumage") ? "inherited" : ""}">
+      ${this._blockHead(r, "allumage", "mdi:lightbulb-auto", "Puissance à l'allumage automatique", ["auto_power_mode", "auto_power_day", "auto_power_night", "auto_power_min", "auto_power_max", "auto_power_lux_bright"])}
+      <p class="subtitle">Niveau choisi quand une présence allume la pièce (profil Standard). Toucher au variateur reste prioritaire jusqu'à l'extinction.</p>
+      <div class="pref"><div class="pref-head"><label>Mode</label></div>
+        <select class="pref-select" data-do="pref" data-key="auto_power_mode">${modes.map(([k, l]) => `<option value="${k}" ${k === mode ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <div class="hint">${help}</div></div>
+      ${mode === "last" ? "" : `
+        ${this._prefSlider(r, "auto_power_day", "Puissance de jour", mode === "lux" ? "Utilisée seulement sans capteur de luminosité." : "Soleil levé.", 1, 100)}
+        ${this._prefSlider(r, "auto_power_night", "Puissance de nuit", mode === "lux" ? "Utilisée seulement sans capteur de luminosité." : "Après le crépuscule.", 1, 100)}`}
+      ${mode === "lux" ? `
+        ${this._prefSlider(r, "auto_power_max", "Puissance dans le noir", "À 0 lx.", 1, 100)}
+        ${this._prefSlider(r, "auto_power_min", "Puissance s'il fait encore clair", "À partir de la luminosité ci-dessous.", 1, 100)}
+        ${this._prefSlider(r, "auto_power_lux_bright", "Luminosité « encore clair »", "Entre 0 lx et cette valeur, la puissance baisse progressivement.", 10, 2000, 10)}` : ""}
+    </div>`;
+  }
+
   _prefToggle(r, key, label, hint) {
     return `<label class="toggle pref-toggle"><input type="checkbox" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}><span>${label}<small>${hint}</small></span></label>`;
   }
@@ -1176,6 +1202,7 @@ class AvantiumTabRooms extends HTMLElement {
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
           ${this._prefSlider(r, "absence_delay_s", "Délai d'absence", "Temps sans détection avant que le capteur passe à « Non détecté » et que la pièce s'éteigne.", 0, 3600, 10)}
         </div>
+        ${this._autoPowerCard(r)}
       </div>
       ${this._coversCard(r)}
       ${r.house ? "" : `${this._orderCard(r)}
@@ -1620,6 +1647,7 @@ const STYLES = `
   .btn[disabled] { opacity: .4; cursor: default; filter: none; }
   .btn.wide { width: 100%; box-sizing: border-box; margin-top: 8px; }
   .btn ha-icon { --mdc-icon-size: 18px; }
+  .pref-select { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color); border: none; border-radius: 10px; padding: 8px 10px; width: 100%; margin: 6px 0 2px; }
   .segmented { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--secondary-background-color); gap: 3px; margin-left: auto; }
   .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; font-size: 13px; color: var(--secondary-text-color); }
   .segmented button.active { background: var(--card-background-color); color: var(--primary-text-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
@@ -2056,5 +2084,5 @@ class AvantiumHousePrefs extends AvantiumTabRooms {
     if (this._data) this._render();
   }
 }
-const HOUSE_SECTIONS = { variateur: ["variateur"], sommeil: ["sommeil", "reveil"], presence: ["presence"], volets: ["volets"] };
+const HOUSE_SECTIONS = { variateur: ["variateur"], sommeil: ["sommeil", "reveil"], presence: ["presence", "allumage"], volets: ["volets"] };
 if (!customElements.get("avantium-house-prefs")) customElements.define("avantium-house-prefs", AvantiumHousePrefs);

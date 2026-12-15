@@ -91,6 +91,13 @@ PREF_DEFAULTS: dict[str, Any] = {
     "wakeup_power": 60,
     "presence_delay_s": 0,
     "absence_delay_s": 120,
+    # Power when presence turns the room on (Standard profile).
+    "auto_power_mode": "last",
+    "auto_power_day": 80,
+    "auto_power_night": 35,
+    "auto_power_min": 20,
+    "auto_power_max": 100,
+    "auto_power_lux_bright": 200,
     "lux_threshold": 50,
     "white_kelvin": 3500,
     "schedule_assist": True,
@@ -115,6 +122,7 @@ PREF_GROUPS: dict[str, tuple[str, ...]] = {
     "sommeil": ("sleep_ceiling", "sleep_kelvin", "sleep_duration_min"),
     "reveil": ("wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"),
     "presence": ("lux_threshold", "presence_delay_s", "absence_delay_s"),
+    "allumage": ("auto_power_mode", "auto_power_day", "auto_power_night", "auto_power_min", "auto_power_max", "auto_power_lux_bright"),
     "volets": (
         "covers_auto", "covers_open_offset_min", "covers_close_offset_min", "covers_override_min",
         "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min",
@@ -137,6 +145,11 @@ PREF_LIMITS: dict[str, Limit] = {
     "presence_delay_s": Limit(0, 60),
     "absence_delay_s": Limit(0, 3600),
     "lux_threshold": Limit(0, 10000),
+    "auto_power_day": Limit(1, 100),
+    "auto_power_night": Limit(1, 100),
+    "auto_power_min": Limit(1, 100),
+    "auto_power_max": Limit(1, 100),
+    "auto_power_lux_bright": Limit(10, 2000),
     "white_kelvin": Limit(1500, 6500),
     "schedule_absence_factor": Limit(1, 10),
     "covers_open_offset_min": Limit(-120, 120),
@@ -149,6 +162,32 @@ PREF_LIMITS: dict[str, Limit] = {
 }
 
 
+AUTO_POWER_MODES = ("last", "time", "lux")
+# Sun elevation (degrees) over which "Selon l'heure" goes from night to day power.
+TWILIGHT_LOW, TWILIGHT_HIGH = -6.0, 6.0
+
+
+def auto_power(prefs: dict[str, Any], elevation: float | None, lux: float | None) -> int | None:
+    """Power for an automatic switch-on, or None to keep the last dimmer value.
+
+    * ``time``: night power below civil twilight, day power above the sun's
+      +6°, a smooth blend in between (follows sunrise and sunset).
+    * ``lux``: the darker the room, the stronger (``min`` at the "bright"
+      lux value and above, ``max`` in the dark); without a reading, ``time``.
+    """
+    mode = prefs.get("auto_power_mode", "last")
+    if mode == "lux" and lux is not None:
+        bright = max(1.0, float(prefs["auto_power_lux_bright"]))
+        share = min(1.0, max(0.0, lux / bright))
+        low, high = prefs["auto_power_min"], prefs["auto_power_max"]
+        return round(high - (high - low) * share)
+    if mode in ("time", "lux") and elevation is not None:
+        share = min(1.0, max(0.0, (elevation - TWILIGHT_LOW) / (TWILIGHT_HIGH - TWILIGHT_LOW)))
+        night, day = prefs["auto_power_night"], prefs["auto_power_day"]
+        return round(night + (day - night) * share)
+    return None
+
+
 def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
     """Return ``current`` with ``changes`` applied, or raise ValueError."""
     result = {**PREF_DEFAULTS, **current}
@@ -159,6 +198,9 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
         if isinstance(default, bool):
             if not isinstance(value, bool):
                 raise ValueError(f"{key} doit être vrai ou faux")
+        elif key == "auto_power_mode":
+            if value not in AUTO_POWER_MODES:
+                raise ValueError("Mode d'allumage inconnu")
         elif key == "wakeup_time":
             try:
                 hours, minutes = (int(x) for x in str(value).split(":"))

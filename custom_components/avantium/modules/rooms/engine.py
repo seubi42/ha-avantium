@@ -38,7 +38,7 @@ from homeassistant.util import dt as dt_util
 
 from ...core import schedule
 from ...core.discovery import Kind, Room, active_equipment
-from ...core.room_light import Profile
+from ...core.room_light import Profile, auto_power
 from ...core.themes import Lamp, family, model_rule, plan
 from ...core.transitions import LampPoint, bedtime_frame, wakeup_frame, wakeup_progress, wakeup_window
 
@@ -234,6 +234,9 @@ class RoomEngine:
 
     def level(self) -> int:
         prefs = self.prefs()
+        if self.profile() is Profile.STANDARD and self.state.get("auto_level") is not None:
+            # Power chosen at the automatic switch-on (hour or brightness), until off or the dimmer.
+            return self.state["auto_level"]
         return prefs["sleep_power" if self.profile() is Profile.SLEEP else "standard_power"]
 
     def habit(self, layer: str) -> bool:
@@ -399,6 +402,7 @@ class RoomEngine:
                 await self.async_turn_off(source)
                 return
             self.module.remember_level(self.area_id, self.profile(), level)
+            self.state.pop("auto_level", None)
         self.state["on"] = True
         self.state["suspended"] = False
         if source == "auto":
@@ -408,6 +412,16 @@ class RoomEngine:
             self.reason = self._say("Allumé : présence détectée")
             if self.state["profile"] == str(Profile.SLEEP):
                 self.reason += " · profil Sommeil (heures de sommeil)"
+            elif level is None:
+                prefs = self.prefs()
+                lux = self.lux() if prefs["auto_power_mode"] == "lux" else None
+                power = auto_power(prefs, self.module.sun_elevation(), lux)
+                if power is None:
+                    self.state.pop("auto_level", None)
+                else:
+                    self.state["auto_level"] = power
+                    how = f"{lux:.0f} lx" if lux is not None else "selon l'heure"
+                    self.reason += f" · {power} % ({how})"
         await self.async_apply()
         self._changed()
 
@@ -419,6 +433,7 @@ class RoomEngine:
         self._stop_animation()
         was_on = self.state["on"]
         self.state["on"] = False
+        self.state.pop("auto_level", None)
         if source == "user" and self.state["control"] == "auto" and self.presence():
             self.state["suspended"] = True
             self.reason = "Éteint à la main : se rallumera après une absence"

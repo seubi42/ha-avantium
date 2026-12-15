@@ -168,6 +168,12 @@ class RoomsModule(AvantiumModule):
         natural = self.runtime.modules.get("natural_light")
         return natural.now() if natural is not None and hasattr(natural, "now") else dt_util.now()
 
+    def sun_elevation(self) -> float | None:
+        """Sun elevation of the natural light curve (real or simulated time)."""
+        natural = self.runtime.modules.get("natural_light")
+        point = getattr(natural, "point", None)
+        return getattr(point, "elevation", None)
+
     def simulating(self) -> bool:
         natural = self.runtime.modules.get("natural_light")
         return getattr(natural, "simulated_minute", None) is not None
@@ -316,7 +322,7 @@ class RoomsModule(AvantiumModule):
 
     def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
         self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done",
-                                                     "covers_override", "t_kind", "t_end", "wake_exit_at") if k in state}
+                                                     "covers_override", "t_kind", "t_end", "wake_exit_at", "auto_level") if k in state}
         self._save()
 
     def notify(self) -> None:

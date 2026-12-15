@@ -394,3 +394,50 @@ async def test_off_lamp_gets_colour_before_brightness(hass: HomeAssistant, house
     await hass.async_block_till_done()
     calls = [c.data for c in on if c.data["entity_id"] == ids["bedside"]]
     assert len(calls) == 1 and calls[0]["brightness"] > 1, calls
+
+
+def test_auto_power_calculation() -> None:
+    from custom_components.avantium.core.room_light import PREF_DEFAULTS, auto_power, validate_prefs
+
+    prefs = dict(PREF_DEFAULTS)
+    assert auto_power(prefs, 30, 10) is None  # "Dernière valeur"
+    prefs = validate_prefs(prefs, {"auto_power_mode": "time", "auto_power_day": 80, "auto_power_night": 30})
+    assert auto_power(prefs, 30, None) == 80
+    assert auto_power(prefs, -20, None) == 30
+    assert auto_power(prefs, 0, None) == 55  # halfway through twilight
+    prefs = validate_prefs(prefs, {"auto_power_mode": "lux", "auto_power_min": 20, "auto_power_max": 100, "auto_power_lux_bright": 200})
+    assert auto_power(prefs, 30, 0) == 100
+    assert auto_power(prefs, 30, 50) == 80
+    assert auto_power(prefs, 30, 500) == 20
+    assert auto_power(prefs, -20, None) == 30  # no lux reading: follows the hour
+    try:
+        validate_prefs(prefs, {"auto_power_mode": "nope"})
+        raise AssertionError("bad mode accepted")
+    except ValueError:
+        pass
+
+
+async def test_presence_switch_on_uses_auto_power(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    ent = er.async_get(hass).async_get_or_create("sensor", "demo", "prime_lux", suggested_object_id="prime_lux",
+                                                 original_device_class="illuminance")
+    er.async_get(hass).async_update_entity(ent.entity_id, area_id=prime.id)
+    hass.states.async_set(ent.entity_id, "40", {"device_class": "illuminance"})
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ent.entity_id, "role": "illuminance"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={
+        "auto_power_mode": "lux", "auto_power_min": 20, "auto_power_max": 100, "auto_power_lux_bright": 200, "absence_delay_s": 0})
+    await hass.async_block_till_done()
+
+    hass.states.async_set("binary_sensor.prime_radar", "on")
+    await hass.async_block_till_done()
+    light = hass.states.get("light.prime_eclairage")
+    assert light.state == "on" and light.attributes["brightness"] == round(84 * 255 / 100)  # 40 lx → 84 %
+
+    # The dimmer wins until the room goes off.
+    await _ws(client, action="dimmer", area_id=prime.id, level=50)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.prime_eclairage").attributes["brightness"] == round(50 * 255 / 100)
