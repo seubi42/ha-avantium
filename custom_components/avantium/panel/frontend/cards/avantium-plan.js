@@ -350,7 +350,7 @@ class AvantiumPlanCard extends HTMLElement {
         // Inside the Avantium panel, the panel opens the room itself.
         const ev2 = new CustomEvent("avantium-open-room", { detail: { area: act.dataset.area }, bubbles: true, composed: true, cancelable: true });
         if (!this.dispatchEvent(ev2)) return;
-        history.pushState(null, "", `/avantium?room=${encodeURIComponent(act.dataset.area)}`);
+        history.pushState(null, "", `/avantium/pieces/${encodeURIComponent(act.dataset.area)}`);
         window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
       }
       return;

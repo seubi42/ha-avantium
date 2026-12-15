@@ -9,6 +9,7 @@
  * panel only shows what the engine discovered and sends the user's choices.
  */
 const V = new URL(import.meta.url).search;
+const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
@@ -25,7 +26,8 @@ class AvantiumTabRooms extends HTMLElement {
     if (linked) {
       this._view = { name: "room", area: linked };
       this._roomTab = "pilotage";
-      history.replaceState(history.state, "", location.pathname);
+      this._linked = true; // the panel's first route ([]) must not close it
+      history.replaceState(history.state, "", routeUrl("pieces", linked));
     }
     this._data = null;
     this._busy = false;
@@ -48,6 +50,11 @@ class AvantiumTabRooms extends HTMLElement {
     });
     this._openKinds = new Set(); // room view: sections whose suggestions are shown
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+    // Middle click on a room or a sub-tab: open it in a new browser tab.
+    this.shadowRoot.addEventListener("auxclick", (ev) => { if (ev.button === 1) this._onClick(ev); });
+    this.shadowRoot.addEventListener("mousedown", (ev) => {
+      if (ev.button === 1 && ev.target.closest('[data-do="open"], [data-do="room-tab"]')) ev.preventDefault(); // no autoscroll
+    });
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this._brush = "presence"; // schedule painting layer
@@ -130,6 +137,13 @@ class AvantiumTabRooms extends HTMLElement {
     const el = ev.target.closest("[data-do]");
     if (!el || this._busy) return;
     const { do: action, area, entity, role, step } = el.dataset;
+    if (wantsNewTab(ev) && (action === "open" || action === "room-tab")) {
+      const url = action === "open" ? this._url({ name: "room", area }, "pilotage")
+        : this._url(this._view, el.dataset.tab);
+      window.open(url, "_blank", "noopener");
+      return;
+    }
+    if (ev.button === 1) return;
     switch (action) {
       case "open":
         this._roomTab = this._room(area)?.managed || !this._isConfig() ? "pilotage" : "configuration";
@@ -146,6 +160,7 @@ class AvantiumTabRooms extends HTMLElement {
       case "room-tab":
         this._roomTab = el.dataset.tab;
         this._render();
+        this._syncUrl();
         break;
       case "more-info":
         this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: entity }, bubbles: true, composed: true }));
@@ -427,11 +442,38 @@ class AvantiumTabRooms extends HTMLElement {
     }
   }
 
+  /** URL of a view of this tab (see components/route.js). */
+  _url(view, roomTab = this._roomTab) {
+    if (view?.name !== "room") return routeUrl("pieces");
+    return routeUrl("pieces", view.area, roomTab && roomTab !== "pilotage" ? roomTab : null);
+  }
+
+  _syncUrl() {
+    if (this._view.name === "list" || this._view.name === "room") navigate(this._url(this._view));
+  }
+
+  /** Set by the panel from the URL: [] (all rooms) or [area_id, sub-tab?]. */
+  set route(parts) {
+    if (this._linked) { this._linked = false; return; }
+    const [area, tab] = parts || [];
+    const view = area ? { name: "room", area } : { name: "list" };
+    const roomTab = area ? tab || "pilotage" : this._roomTab;
+    if (view.name === this._view.name && view.area === this._view.area && roomTab === this._roomTab) return;
+    if (this._view.name === "assistant" && !area) return; // the assistant has no URL of its own
+    this._roomTab = roomTab;
+    if (area) this._profile = this._room(area)?.engine?.profile || this._profile;
+    this._view = view;
+    this._flash = "";
+    this._error = null;
+    if (this._data) this._render();
+  }
+
   _go(view) {
     this._view = view;
     this._flash = "";
     this._error = null;
     this._render();
+    this._syncUrl();
     this.scrollIntoView?.({ block: "start" });
   }
 

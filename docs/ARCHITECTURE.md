@@ -172,6 +172,9 @@ avec elle. Son état (`rooms.state`) survit aux redémarrages.
   appliquées aux lampes allumées.
 - **Ambiances** : Naturel (variateur + lumière naturelle, spec §6), Blanc
   (température fixe `white_kelvin`), puis les thèmes.
+- **Adresses du panneau** (`panel/frontend/components/route.js`) : `/avantium/pieces[/<pièce>[/<sous-onglet>]]`,
+  `/avantium/general[/<sous-onglet>]`, `/avantium/themes`, `/avantium/plan`. Retour arrière, rechargement et
+  clic milieu / Ctrl+clic (nouvel onglet) sur les onglets, les pièces et les sous-onglets.
 - **Plage de blanc** (par pièce, `range_min_k` / `range_max_k`) : toute
   température envoyée aux lampes de la pièce y est bornée (`room_kelvin`, et le
   coucher naturel), quelle que soit l'ambiance, puis chaque lampe reste bornée à

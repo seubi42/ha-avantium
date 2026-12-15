@@ -19,6 +19,7 @@ const SUBTABS = [
   ["volets", "mdi:window-shutter-auto", "Volets"],
 ];
 const V = new URL(import.meta.url).search;
+const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { cardStyles, formatMinute, minuteOfDay, kelvinGradient } = await import(`../components/theme.js${V}`);
 await import(`../components/curve-chart.js${V}`);
 
@@ -71,6 +72,12 @@ class AvantiumTabNaturalLight extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._draft = {};
+  }
+
+  /** Set by the panel from the URL: [] (natural light) or [sub-tab]. */
+  set route(parts) {
+    this._routeSub = parts?.[0] || "naturel";
+    this._showSub?.(this._routeSub);
   }
 
   set hass(hass) {
@@ -336,8 +343,19 @@ class AvantiumTabNaturalLight extends HTMLElement {
       if (key !== "naturel") $("avantium-house-prefs").setAttribute("section", key);
       if (key === "naturel") this._chart?.requestUpdate?.();
     };
-    this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => b.addEventListener("click", () => showSub(b.dataset.sub)));
-    showSub(localStorage.getItem("avantium.generalTab") || "naturel");
+    const urlOf = (key) => routeUrl("general", key === "naturel" ? null : key);
+    this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => {
+      const open = (ev) => {
+        if (wantsNewTab(ev)) { window.open(urlOf(b.dataset.sub), "_blank", "noopener"); return; }
+        showSub(b.dataset.sub);
+        navigate(urlOf(b.dataset.sub));
+      };
+      b.addEventListener("click", open);
+      b.addEventListener("auxclick", (ev) => { if (ev.button === 1) open(ev); });
+      b.addEventListener("mousedown", (ev) => { if (ev.button === 1) ev.preventDefault(); });
+    });
+    this._showSub = showSub;
+    showSub(this._routeSub || localStorage.getItem("avantium.generalTab") || "naturel");
 
     // Mode
     this.shadowRoot.querySelectorAll(".modes button").forEach((btn) =>

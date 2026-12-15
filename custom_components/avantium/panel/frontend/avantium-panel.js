@@ -15,11 +15,12 @@ await import(`./tabs/plan.js${V}`);
 
 // Pièces is the everyday screen, open to every user; the rest is for admins.
 const TABS = [
-  { key: "rooms", label: "Pièces", element: "avantium-tab-rooms" },
-  { key: "natural-light", label: "Général", element: "avantium-tab-natural-light", admin: true },
-  { key: "themes", label: "Thèmes", element: "avantium-tab-themes", admin: true },
-  { key: "plan", label: "Plan", element: "avantium-tab-plan", admin: true },
+  { key: "rooms", path: "pieces", label: "Pièces", element: "avantium-tab-rooms" },
+  { key: "natural-light", path: "general", label: "Général", element: "avantium-tab-natural-light", admin: true },
+  { key: "themes", path: "themes", label: "Thèmes", element: "avantium-tab-themes", admin: true },
+  { key: "plan", path: "plan", label: "Plan", element: "avantium-tab-plan", admin: true },
 ];
+const { routeParts, routeUrl, navigate, wantsNewTab } = await import(`./components/route.js${new URL(import.meta.url).search}`);
 
 class AvantiumPanel extends HTMLElement {
   constructor() {
@@ -27,9 +28,31 @@ class AvantiumPanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._tab = "rooms";
     this._hass = null;
+    // The URL drives the tabs: back/forward, reload and links opened in a new tab.
+    this._onLocation = () => this._applyRoute();
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("location-changed", this._onLocation);
+    window.removeEventListener("popstate", this._onLocation);
+  }
+
+  /** Tab (and the rest of the path, for the page) from the URL. */
+  _applyRoute() {
+    if (!this._hass) return;
+    const [first, ...rest] = routeParts();
+    const tab = this._tabs().find((t) => t.path === first) || this._tabs()[0];
+    const page = this.shadowRoot.querySelector(".page > *");
+    if (tab.key !== this._tab || !page) {
+      this._tab = tab.key;
+      this._rest = rest;
+      this._render();
+    } else if (page) page.route = rest;
   }
 
   connectedCallback() {
+    window.addEventListener("location-changed", this._onLocation);
+    window.addEventListener("popstate", this._onLocation);
     // HA may set hass/narrow/panel before this element is upgraded: those
     // values then sit as plain own properties that hide the setters below.
     // Re-apply them through the setters (standard "upgrade property" pattern).
@@ -49,7 +72,7 @@ class AvantiumPanel extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) this._render();
+    if (first) this._applyRoute();
     const page = this.shadowRoot.querySelector(".page > *");
     if (page) page.hass = hass;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
@@ -93,6 +116,8 @@ class AvantiumPanel extends HTMLElement {
         header .cfg input { accent-color: var(--primary-color); margin: 0; }
         header .cfg ha-icon { --mdc-icon-size: 18px; }
         nav { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--divider-color); background: var(--card-background-color); }
+        nav a { all: unset; cursor: pointer; padding: 14px 18px; font-size: 14px; border-bottom: 2px solid transparent; color: var(--secondary-text-color); }
+        nav a.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
         nav button { all: unset; cursor: pointer; padding: 14px 18px; font-size: 14px; border-bottom: 2px solid transparent; color: var(--secondary-text-color); }
         nav button.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
         nav button[disabled] { cursor: default; opacity: 0.45; }
@@ -106,16 +131,17 @@ class AvantiumPanel extends HTMLElement {
         ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<label class="cfg ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" title="Pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="mdi:cog-outline"></ha-icon>Configuration<input type="checkbox" ${localStorage.getItem("avantium.config") === "1" ? "checked" : ""}></label>` : ""}
       </header>
       <nav>
-        ${this._tabs().map((t) => `<button data-tab="${t.key}" ${t.disabled ? "disabled" : ""} class="${t.key === this._tab ? "active" : ""}">${t.label}${t.disabled ? "<small>bientôt</small>" : ""}</button>`).join("")}
+        ${this._tabs().map((t) => `<a href="${routeUrl(t.path)}" data-tab="${t.key}" class="${t.key === this._tab ? "active" : ""}">${t.label}</a>`).join("")}
       </nav>
       <div class="page"></div>`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
-    this.shadowRoot.querySelectorAll("nav button:not([disabled])").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        this._tab = btn.dataset.tab;
-        this._render();
+    this.shadowRoot.querySelectorAll("nav a").forEach((link) =>
+      link.addEventListener("click", (ev) => {
+        if (wantsNewTab(ev)) return; // the browser opens the link in a new tab
+        ev.preventDefault();
+        navigate(link.getAttribute("href"));
       }),
     );
     const tab = this._tabs().find((t) => t.key === this._tab) || this._tabs()[0];
@@ -125,6 +151,8 @@ class AvantiumPanel extends HTMLElement {
       ev.target.closest(".cfg").classList.toggle("on", ev.target.checked);
       page.setConfigMode?.(ev.target.checked);
     });
+    page.route = this._rest || [];
+    this._rest = null;
     page.hass = this._hass;
     this.shadowRoot.querySelector(".page").appendChild(page);
   }
