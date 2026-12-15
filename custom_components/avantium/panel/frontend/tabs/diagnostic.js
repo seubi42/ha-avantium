@@ -1,0 +1,292 @@
+/**
+ * "Diagnostic" tab (admin): why each room does what it does.
+ *
+ *  room picker  one chip per managed room
+ *  decision     phase, reason, mode chips
+ *  inputs       presence (and its source), lux vs threshold, habits, timer, wake-up
+ *  lamps        actual state next to what the engine targets
+ *  sensors      raw states and last change
+ *  commands     last light commands sent (count, failures)
+ *  journal      latest decisions, newest first
+ *
+ * Read-only: it polls the server every 2 s while open (pausable). The only
+ * action is clearing the journal.
+ */
+const V = new URL(import.meta.url).search;
+const { cardStyles, kelvinToHex } = await import(`../components/theme.js${V}`);
+
+const MODULE = "diagnostic";
+const POLL_MS = 2000;
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+/** Wall-clock time of a local ISO string sent by the server. */
+const hms = (iso) => (iso ? iso.split("T")[1].slice(0, 8) : "—");
+const hm = (iso) => (iso ? iso.split("T")[1].slice(0, 5) : "—");
+const ago = (iso) => {
+  if (!iso) return "";
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return `il y a ${s} s`;
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  return `il y a ${Math.floor(s / 3600)} h`;
+};
+const dur = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`);
+
+const PHASES = {
+  standard: ["Standard", "mdi:white-balance-sunny", "#66bb6a"],
+  endormissement: ["Coucher en cours", "mdi:weather-sunset-down", "#64b5f6"],
+  sommeil: ["Sommeil", "mdi:weather-night", "#7986cb"],
+  reveil: ["Réveil en cours", "mdi:weather-sunset-up", "#ffb74d"],
+};
+const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning (capteur indisponible)" };
+const KIND_ICONS = { start: "mdi:power", power: "mdi:lightbulb-outline", mode: "mdi:tune-variant", phase: "mdi:weather-night", decision: "mdi:head-cog-outline" };
+const ROLES = { ceiling: "Plafonnier", bedside: "Chevet", desk: "Bureau", ambient: "Ambiance", decorative: "Décorative" };
+
+class AvantiumTabDiagnostic extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._data = null;
+    this._area = localStorage.getItem("avantium.diag.area");
+    this._paused = false;
+    this._timer = null;
+    this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._load();
+  }
+
+  connectedCallback() {
+    this._timer = setInterval(() => { if (!this._paused && !document.hidden) this._load(); }, POLL_MS);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  async _load() {
+    if (!this._hass) return;
+    try {
+      this._data = await this._hass.callWS({ type: "avantium/module/get", module: MODULE });
+      this._error = null;
+    } catch (err) {
+      this._error = err.message || String(err);
+    }
+    this._render();
+  }
+
+  async _onClick(ev) {
+    const el = ev.target.closest("[data-do]");
+    if (!el) return;
+    switch (el.dataset.do) {
+      case "room":
+        this._area = el.dataset.area;
+        localStorage.setItem("avantium.diag.area", this._area);
+        this._render();
+        break;
+      case "pause":
+        this._paused = !this._paused;
+        this._render();
+        break;
+      case "clear":
+        try {
+          this._data = await this._hass.callWS({ type: "avantium/module/update", module: MODULE, changes: { action: "clear_journal", area_id: this._area } });
+        } catch (err) {
+          this._error = err.message || String(err);
+        }
+        this._render();
+        break;
+      case "more-info":
+        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: el.dataset.entity }, bubbles: true, composed: true }));
+        break;
+    }
+  }
+
+  _render() {
+    // Keep the scroll position of long lists across refreshes.
+    const scroll = [...this.shadowRoot.querySelectorAll("[data-scroll]")].map((x) => [x.dataset.scroll, x.scrollTop]);
+    const d = this._data;
+    let body;
+    if (!d) body = `<div class="empty">${this._error ? esc(this._error) : "Chargement…"}</div>`;
+    else if (!d.rooms.length) body = `<div class="empty">Aucune pièce gérée par Avantium pour l'instant.</div>`;
+    else {
+      const room = d.rooms.find((r) => r.area_id === this._area) || d.rooms[0];
+      this._area = room.area_id;
+      body = `${this._toolbar(d, room)}${room.engine ? this._room(d, room) : `<div class="empty">Le moteur de cette pièce n'est pas démarré.</div>`}`;
+    }
+    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}</div>`;
+    for (const [key, top] of scroll) {
+      const x = this.shadowRoot.querySelector(`[data-scroll="${key}"]`);
+      if (x) x.scrollTop = top;
+    }
+  }
+
+  _toolbar(d, room) {
+    return `<div class="toolbar">
+      <div class="chips">${d.rooms.map((r) => `<button class="chip ${r.area_id === room.area_id ? "active" : ""}" data-do="room" data-area="${esc(r.area_id)}">${esc(r.name)}</button>`).join("")}</div>
+      <div class="tools">
+        ${d.simulating ? `<span class="sim"><ha-icon icon="mdi:clock-fast"></ha-icon>Heure simulée ${hm(d.clock)}</span>` : ""}
+        <span class="muted small">Référence ${d.reference_k ?? "—"} K · v${esc(d.version)}</span>
+        <button class="chip" data-do="pause"><ha-icon icon="${this._paused ? "mdi:play" : "mdi:pause"}"></ha-icon>${this._paused ? "Reprendre" : "En direct"}</button>
+      </div>
+    </div>`;
+  }
+
+  _room(d, room) {
+    const e = room.engine;
+    const st = e.state;
+    const [phaseLabel, phaseIcon, phaseColor] = PHASES[e.phase] || PHASES.standard;
+    return `
+      <div class="card hero" style="--c:${phaseColor}">
+        <div class="hero-icon"><ha-icon icon="${phaseIcon}"></ha-icon></div>
+        <div class="hero-text">
+          <div class="eyebrow">${esc(room.name)} · ${phaseLabel}${e.transition_progress != null ? ` · ${Math.round(e.transition_progress * 100)} %` : ""}</div>
+          <div class="reason">${esc(e.reason)}</div>
+          <div class="pills">
+            <span class="pill ${st.on ? "on" : ""}">${st.on ? `Allumé · ${Math.round(e.level)} %` : "Éteint"}</span>
+            <span class="pill ${st.control === "auto" ? "auto" : ""}">${st.control === "auto" ? "Auto" : "Manuel"}</span>
+            <span class="pill">${esc(e.ambiance_name || st.ambiance)}</span>
+            <span class="pill">Profil ${st.profile === "sommeil" ? "Sommeil" : "Standard"}</span>
+            ${st.suspended ? `<span class="pill warn">Éteint à la main (en attente d'absence)</span>` : ""}
+            ${e.animation ? `<span class="pill">Animation active</span>` : ""}
+          </div>
+        </div>
+      </div>
+
+      <h3 class="section">Ce que le moteur voit</h3>
+      <div class="grid">
+        ${this._fact("mdi:motion-sensor", "Présence", e.presence === true ? "Quelqu'un" : e.presence === false ? "Personne" : "Inconnue", e.presence_source ? `Source : ${SOURCES[e.presence_source] || e.presence_source}` : "Aucune source", e.presence === true ? "ok" : e.presence === false ? "" : "warn")}
+        ${this._fact("mdi:brightness-5", "Luminosité", e.lux == null ? "Pas de capteur" : `${Math.round(e.lux)} lx`, `Seuil ${e.lux_threshold} lx · ${e.dark ? "assez sombre pour allumer" : "trop clair pour allumer"}`, e.dark ? "ok" : "warn")}
+        ${this._fact("mdi:calendar-week", "Habitudes", e.habit_presence ? "Présence habituelle" : "Hors présence habituelle", e.habit_sleep ? "Heures de sommeil" : "Hors heures de sommeil", "")}
+        ${this._fact("mdi:timer-sand", "Minuterie", e.pending === "on" ? "Allumage prévu" : e.pending === "off" ? "Extinction prévue" : "Aucune", `Délais : allumage ${dur(e.presence_delay_s)} · extinction ${dur(e.absence_delay_s)}`, e.pending ? "warn" : "")}
+        ${room.bedroom ? this._fact("mdi:alarm", "Réveil", e.next_wakeup ? hm(e.next_wakeup) : "Désactivé", st.asleep ? "La pièce dort" : "La pièce est éveillée", st.asleep ? "info" : "") : ""}
+        ${this._fact("mdi:send-outline", "Commandes", `${e.commands_total} envoyée${e.commands_total > 1 ? "s" : ""}`, e.commands_failed ? `${e.commands_failed} refusée(s) par HA` : "Aucune refusée", e.commands_failed ? "bad" : "")}
+      </div>
+
+      <h3 class="section">Lampes : état réel et cible</h3>
+      <div class="card flat">${e.lamps.length ? `<table>
+        <thead><tr><th>Lampe</th><th>Rôle</th><th>Réel</th><th>Cible</th><th></th></tr></thead>
+        <tbody>${e.lamps.map((l) => this._lampRow(l, st.on)).join("")}</tbody></table>` : `<div class="empty small">Aucune lampe confirmée.</div>`}</div>
+
+      <div class="two">
+        <div>
+          <h3 class="section">Capteurs</h3>
+          <div class="card flat">${e.sensors.length ? e.sensors.map((s) => `
+            <div class="line clickable" data-do="more-info" data-entity="${esc(s.entity_id)}">
+              <ha-icon icon="${s.kind === "presence" ? "mdi:motion-sensor" : "mdi:brightness-5"}"></ha-icon>
+              <span class="grow">${esc(s.name)}<small>${esc(s.entity_id)}</small></span>
+              <b class="${["unavailable", "unknown", "absent"].includes(s.state) ? "bad" : ""}">${esc(s.state)}${s.unit ? ` ${esc(s.unit)}` : ""}</b>
+              <small class="muted">${ago(s.changed)}</small>
+            </div>`).join("") : `<div class="empty small">Aucun capteur de présence ou de luminosité.</div>`}</div>
+          <h3 class="section">Dernières commandes</h3>
+          <div class="card flat scroll" data-scroll="cmd">${e.commands.length ? e.commands.map((c) => `
+            <div class="line mono ${c.error ? "bad" : ""}">
+              <span class="time">${hms(c.at)}</span>
+              <span class="grow">${c.service === "turn_off" ? "éteindre" : "allumer"} <b>${esc(c.entity_id)}</b>${this._cmdDetails(c)}${c.error ? ` · refusé : ${esc(c.error)}` : ""}</span>
+            </div>`).join("") : `<div class="empty small">Aucune commande depuis le démarrage.</div>`}</div>
+        </div>
+        <div>
+          <h3 class="section">Journal des décisions<button class="link" data-do="clear">Effacer</button></h3>
+          <div class="card flat scroll tall" data-scroll="journal">${e.journal.length ? e.journal.map((j) => `
+            <div class="line k-${esc(j.kind)}">
+              <span class="time">${hms(j.at)}${j.sim ? `<small>sim. ${esc(j.sim)}</small>` : ""}</span>
+              <ha-icon icon="${KIND_ICONS[j.kind] || "mdi:circle-small"}"></ha-icon>
+              <span class="grow">${esc(j.text)}</span>
+            </div>`).join("") : `<div class="empty small">Rien pour l'instant.</div>`}</div>
+        </div>
+      </div>
+      <p class="hint">Actualisé toutes les 2 secondes. Le journal et les commandes repartent de zéro au redémarrage de Home Assistant.</p>`;
+  }
+
+  _fact(icon, title, value, detail, tone) {
+    return `<div class="fact ${tone}"><ha-icon icon="${icon}"></ha-icon><div><div class="f-title">${title}</div><div class="f-value">${esc(value)}</div><div class="f-detail">${esc(detail)}</div></div></div>`;
+  }
+
+  _lampRow(l, roomOn) {
+    const real = l.state === "on"
+      ? `${l.brightness_pct ?? "?"} %${l.kelvin ? ` · ${l.kelvin} K` : ""}${l.effect ? ` · ${esc(l.effect)}` : ""}`
+      : esc(l.state === "off" ? "éteinte" : l.state);
+    const target = !roomOn || !l.target_pct ? "éteinte" : `${l.target_pct} %${l.target_kelvin ? ` · ${l.target_kelvin} K` : ""}`;
+    const bad = ["unavailable", "unknown", "absent"].includes(l.state);
+    const gap = !bad && roomOn && l.target_pct && l.state === "on" && l.brightness_pct != null && Math.abs(l.brightness_pct - l.target_pct) > 3;
+    const offGap = !bad && ((roomOn && l.target_pct && l.state !== "on") || ((!roomOn || !l.target_pct) && l.state === "on"));
+    const sw = (k) => (k ? `<i class="sw" style="background:${kelvinToHex(k)}"></i>` : "");
+    return `<tr class="${bad ? "bad" : gap || offGap ? "gap" : ""}">
+      <td class="clickable" data-do="more-info" data-entity="${esc(l.entity_id)}">${esc(l.name)}<small>${esc(l.entity_id)}</small></td>
+      <td>${esc(ROLES[l.role] || l.role || "—")}</td>
+      <td>${l.state === "on" ? sw(l.kelvin) : ""}${real}</td>
+      <td>${roomOn && l.target_pct ? sw(l.target_kelvin) : ""}${target}</td>
+      <td class="flag">${bad ? "Indisponible" : gap || offGap ? "Écart" : "OK"}</td>
+    </tr>`;
+  }
+
+  _cmdDetails(c) {
+    const bits = [];
+    if (c.brightness != null) bits.push(`${Math.round(c.brightness / 2.55)} %`);
+    if (c.color_temp_kelvin) bits.push(`${c.color_temp_kelvin} K`);
+    if (c.rgb_color) bits.push(`RVB ${c.rgb_color.join(",")}`);
+    if (c.effect) bits.push(`effet ${esc(c.effect)}`);
+    if (c.transition != null) bits.push(`transition ${c.transition} s`);
+    return bits.length ? ` · ${bits.join(" · ")}` : "";
+  }
+}
+
+const STYLES = `
+  :host { display: block; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .card { border: none; border-radius: 18px; }
+  .card.flat { padding: 8px 12px; }
+  .empty { padding: 40px; text-align: center; color: var(--secondary-text-color); }
+  .empty.small { padding: 14px; font-size: 13px; }
+  .small { font-size: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .chips, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: inherit; font-size: 13px; cursor: pointer; }
+  .chip.active { background: var(--primary-color); color: #fff; }
+  .chip ha-icon, .sim ha-icon { --mdc-icon-size: 16px; }
+  .sim { display: inline-flex; align-items: center; gap: 6px; color: #ffb74d; font-size: 13px; }
+  .hero { display: flex; gap: 16px; align-items: flex-start; background: color-mix(in srgb, var(--c) 10%, var(--card-background-color)); }
+  .hero-icon { width: 52px; height: 52px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 25%, transparent); color: var(--c); }
+  .eyebrow { font-size: 12px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .06em; }
+  .reason { font-size: 20px; margin: 4px 0 10px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { padding: 3px 10px; border-radius: 12px; background: rgba(255,255,255,.07); font-size: 12px; }
+  .pill.on { background: rgba(255, 183, 77, .2); color: #ffcc80; }
+  .pill.auto { background: rgba(102, 187, 106, .18); color: #81c784; }
+  .pill.warn { background: rgba(255, 152, 0, .18); color: #ffb74d; }
+  .section { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--secondary-text-color); margin: 22px 0 10px; }
+  .section::after { content: ""; flex: 1; height: 1px; background: var(--divider-color); }
+  .section .link { order: 2; border: none; background: none; color: var(--primary-color); font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .fact { display: flex; gap: 12px; padding: 14px; border-radius: 16px; background: var(--card-background-color); }
+  .fact > ha-icon { color: var(--secondary-text-color); margin-top: 2px; }
+  .fact.ok > ha-icon { color: #81c784; } .fact.warn > ha-icon { color: #ffb74d; } .fact.bad > ha-icon { color: #ef5350; } .fact.info > ha-icon { color: #7986cb; }
+  .f-title { font-size: 12px; color: var(--secondary-text-color); }
+  .f-value { font-size: 15px; margin: 2px 0; }
+  .f-detail { font-size: 12px; color: var(--secondary-text-color); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--secondary-text-color); font-size: 12px; padding: 8px 6px; }
+  td { padding: 8px 6px; border-top: 1px solid rgba(255,255,255,.05); vertical-align: middle; }
+  td small, .line small { display: block; color: var(--secondary-text-color); font-size: 11px; }
+  tr.gap .flag { color: #ffb74d; } tr.bad .flag, tr.bad td { color: #ef5350; } .flag { color: #81c784; font-size: 12px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+  .line { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-top: 1px solid rgba(255,255,255,.05); font-size: 13px; }
+  .line:first-child { border-top: none; }
+  .line ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); flex: none; }
+  .line .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .line .time { font-variant-numeric: tabular-nums; color: var(--secondary-text-color); font-size: 12px; width: 62px; flex: none; }
+  .line.mono { font-size: 12px; }
+  .line b.bad, .line.bad { color: #ef5350; }
+  .k-power ha-icon { color: #ffcc80; } .k-mode ha-icon { color: #81c784; } .k-phase ha-icon { color: #7986cb; }
+  .scroll { max-height: 260px; overflow: auto; }
+  .scroll.tall { max-height: 560px; }
+  .clickable { cursor: pointer; }
+  .hint { color: var(--secondary-text-color); font-size: 12px; text-align: center; margin-top: 16px; }
+`;
+
+if (!customElements.get("avantium-tab-diagnostic")) customElements.define("avantium-tab-diagnostic", AvantiumTabDiagnostic);

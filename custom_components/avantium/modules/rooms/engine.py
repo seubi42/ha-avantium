@@ -20,6 +20,7 @@ per lamp per period at most).
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timedelta
 import logging
@@ -52,6 +53,8 @@ ANIMATION_TICK = timedelta(seconds=30)
 SCHEDULE_TICK = timedelta(minutes=1)
 CIRCADIAN_TRANSITION_S = 30
 TRANSITION_TICK = timedelta(seconds=20)  # one command per lamp per tick during bedtime / wake-up
+JOURNAL_MAX = 60  # decisions kept per room for the Diagnostic tab
+COMMANDS_MAX = 15  # last light commands kept per room
 
 STATE_DEFAULTS: dict[str, Any] = {
     "control": "auto",
@@ -94,6 +97,13 @@ class RoomEngine:
         self._t_points: list[LampPoint] = []
         self._t_dark = False  # wake-up in an empty room: no light, only the exit from Sommeil
         self._unsub_transition: CALLBACK_TYPE | None = None
+        # Diagnostic: what the engine decided, and what it sent (not persisted).
+        self.journal: deque[dict[str, Any]] = deque(maxlen=JOURNAL_MAX)
+        self.commands: deque[dict[str, Any]] = deque(maxlen=COMMANDS_MAX)
+        self.commands_total = 0
+        self.commands_failed = 0
+        self._last_sig: dict[str, Any] | None = None
+        self._last_source = "auto"
 
     # ------------------------------------------------------------ lifecycle
     @callback
@@ -148,6 +158,7 @@ class RoomEngine:
         return lambda: self._listeners.remove(listener) if listener in self._listeners else None
 
     def _changed(self) -> None:
+        self._journal()
         self.module.save_engine_state(self.area_id, self.state)
         for listener in list(self._listeners):
             listener()
@@ -292,6 +303,7 @@ class RoomEngine:
         return int(delay)
 
     def _notify_only(self) -> None:
+        self._journal()
         for listener in list(self._listeners):
             listener()
 
@@ -321,6 +333,7 @@ class RoomEngine:
 
     # ------------------------------------------------------------- commands
     async def async_turn_on(self, level: float | None = None, source: str = "user") -> None:
+        self._last_source = source
         if source == "user":
             self._interrupt()
         if level is not None:
@@ -341,6 +354,7 @@ class RoomEngine:
         self._changed()
 
     async def async_turn_off(self, source: str = "user") -> None:
+        self._last_source = source
         if source == "user":
             self._interrupt()
         self._cancel_pending()
@@ -607,10 +621,17 @@ class RoomEngine:
         )
 
     async def _call(self, service: str, data: dict[str, Any]) -> None:
+        self.commands_total += 1
+        entry = {"at": dt_util.now().isoformat(), "service": service, **{k: v for k, v in data.items() if k != "entity_id"}}
+        ids = data.get("entity_id")
+        entry["entity_id"] = ids if isinstance(ids, str) else ", ".join(ids or [])
         try:
             await self.hass.services.async_call("light", service, data, blocking=False)
         except Exception as err:  # noqa: BLE001 — one lamp must never block the room
+            self.commands_failed += 1
+            entry["error"] = str(err)
             _LOGGER.warning("AVANTIUM %s: %s %s refusé : %s", self.area_id, service, data, err)
+        self.commands.appendleft(entry)
 
     async def async_apply(self) -> None:
         """Send the room's current light (power + colour/effect) to its lamps."""
@@ -700,6 +721,114 @@ class RoomEngine:
                 self._effects[entity_id] = attrs["effect"]
                 self._next_effect[entity_id] = now + timedelta(minutes=model_rule(theme, lamp)["rotate_min"])
                 await self._call("turn_on", {"entity_id": entity_id, **attrs})
+
+    # ----------------------------------------------------------- diagnostic
+    def _log(self, kind: str, text: str) -> None:
+        entry = {"at": dt_util.now().isoformat(), "kind": kind, "text": text}
+        if self.module.simulating():
+            entry["sim"] = self._now().strftime("%H:%M")
+        self.journal.appendleft(entry)
+
+    def _journal(self) -> None:
+        """Log what changed since the last notification (state and reason)."""
+        sig = {
+            **{k: self.state[k] for k in ("on", "control", "ambiance", "profile", "asleep")},
+            "transition": self.transition,
+            "reason": self.reason,
+        }
+        last = self._last_sig
+        self._last_sig = sig
+        if last is None:
+            self._log("start", f"Démarrage du moteur · {self.reason}")
+            return
+        who = {"user": "à la main", "auto": "automatique"}.get(self._last_source, self._last_source)
+        if sig["transition"] != last["transition"]:
+            if sig["transition"] == "bedtime":
+                self._log("phase", "Début du coucher naturel")
+            elif sig["transition"] == "wakeup":
+                self._log("phase", "Début du réveil naturel")
+            else:
+                self._log("phase", "Fin du réveil" if last["transition"] == "wakeup" else "Fin du coucher")
+        if sig["on"] != last["on"]:
+            self._log("power", f"{'Allumé' if sig['on'] else 'Éteint'} ({who})")
+        if sig["control"] != last["control"]:
+            self._log("mode", "Mode Auto" if sig["control"] == "auto" else "Mode Manuel")
+        if sig["ambiance"] != last["ambiance"]:
+            self._log("mode", f"Ambiance {self._ambiance_name(sig['ambiance'])}")
+        if sig["profile"] != last["profile"]:
+            self._log("mode", "Profil Sommeil" if sig["profile"] == str(Profile.SLEEP) else "Profil Standard")
+        if sig["asleep"] != last["asleep"]:
+            self._log("phase", "La pièce dort" if sig["asleep"] else "La pièce se réveille")
+        if sig["reason"] != last["reason"]:
+            self._log("decision", sig["reason"])
+
+    def _ambiance_name(self, ambiance: str) -> str:
+        if ambiance == NATUREL:
+            return "Naturel"
+        if ambiance == BLANC:
+            return "Blanc"
+        theme = self.theme() if ambiance == self.state["ambiance"] else None
+        return theme.get("name", ambiance) if theme else ambiance
+
+    def diagnostic(self) -> dict[str, Any]:
+        """Everything that explains the room's behaviour, for the Diagnostic tab."""
+        room = self.room()
+        prefs = self.prefs()
+        sensors = []
+        for kind in (Kind.PRESENCE, Kind.ILLUMINANCE):
+            for eq in active_equipment(room, kind) if room else []:
+                state = self.hass.states.get(eq.entity.entity_id)
+                sensors.append({
+                    "entity_id": eq.entity.entity_id, "name": eq.entity.name, "kind": str(kind),
+                    "state": state.state if state else "absent",
+                    "unit": state.attributes.get("unit_of_measurement") if state else None,
+                    "changed": state.last_changed.isoformat() if state else None,
+                })
+        lamps = []
+        targets = {t["entity_id"]: t for t in self.module.room_targets(room, self.level(), self.profile())} if room else {}
+        for eq in active_equipment(room, Kind.LIGHT) if room else []:
+            state = self.hass.states.get(eq.entity.entity_id)
+            attrs = state.attributes if state else {}
+            bri = attrs.get("brightness")
+            lamps.append({
+                "entity_id": eq.entity.entity_id, "name": eq.entity.name,
+                "role": str(eq.classification.role) if getattr(eq, "classification", None) else None,
+                "state": state.state if state else "absent",
+                "brightness_pct": round(bri / 2.55) if isinstance(bri, (int, float)) else None,
+                "kelvin": attrs.get("color_temp_kelvin"),
+                "effect": attrs.get("effect"),
+                "target_pct": round(targets[eq.entity.entity_id]["brightness"] / 2.55) if eq.entity.entity_id in targets else None,
+                "target_kelvin": targets.get(eq.entity.entity_id, {}).get("kelvin"),
+            })
+        lux = self.lux()
+        presence = self.presence()
+        return {
+            "phase": self.phase(),
+            "reason": self.reason,
+            "state": dict(self.state),
+            "ambiance_name": self._ambiance_name(self.state["ambiance"]),
+            "level": self.level(),
+            "presence": presence,
+            "presence_source": self.source,
+            "habit_presence": self.habit("presence"),
+            "habit_sleep": self.habit("sleep"),
+            "lux": lux,
+            "lux_threshold": prefs["lux_threshold"],
+            "dark": self.dark(),
+            "pending": self._pending_kind,
+            "absence_delay_s": self.absence_delay(),
+            "presence_delay_s": prefs["presence_delay_s"],
+            "next_wakeup": (nw.isoformat() if (nw := self.next_wakeup()) else None),
+            "transition_progress": self.transition_progress(),
+            "animation": self._unsub_tick is not None,
+            "effects": dict(self._effects),
+            "sensors": sensors,
+            "lamps": lamps,
+            "commands_total": self.commands_total,
+            "commands_failed": self.commands_failed,
+            "commands": list(self.commands),
+            "journal": list(self.journal),
+        }
 
     # ------------------------------------------------------------- snapshot
     def snapshot(self) -> dict[str, Any]:

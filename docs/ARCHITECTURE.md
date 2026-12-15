@@ -270,6 +270,17 @@ show: [power, dimmer]  # room-card détaillée : blocs affichés
 - Éditeur visuel (`avantium-card-editor`) : pièce, mode, nom, icône, blocs.
 - Les actions sont celles du panneau, donc permises aux non-admins.
 
+## Diagnostic
+
+Onglet admin, module `modules/diagnostic` (aucun réglage, aucune entité). Il lit `RoomEngine.diagnostic()` de chaque pièce gérée et le panneau l'interroge toutes les 2 s :
+
+- décision et raison, phase (Standard, coucher, sommeil, réveil), mode, ambiance, profil ;
+- entrées : présence et sa source (capteur, main, planning, secours), lux contre le seuil, habitudes de la semaine, minuterie en cours, prochain réveil ;
+- lampes : état réel à côté de la cible calculée (écart signalé, lampe indisponible en rouge) ;
+- capteurs bruts, 15 dernières commandes `light.*` (avec les refus de HA), journal des 60 dernières décisions.
+
+Le journal est alimenté par `_journal()`, appelé à chaque notification du moteur : il compare l'état (allumé, mode, ambiance, profil, sommeil, transition, raison) au précédent et note chaque différence. Rien n'est persisté. Action : `clear_journal`.
+
 ## Sécurité
 
 - Le panneau est visible par tous : l'onglet Pièces est l'écran d'utilisation.

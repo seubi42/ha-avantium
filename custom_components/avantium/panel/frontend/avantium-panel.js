@@ -10,13 +10,14 @@ await import(`./components/theme.js${V}`);
 await import(`./tabs/natural-light.js${V}`);
 await import(`./tabs/rooms.js${V}`);
 await import(`./tabs/themes.js${V}`);
+await import(`./tabs/diagnostic.js${V}`);
 
 // Pièces is the everyday screen, open to every user; the rest is for admins.
 const TABS = [
   { key: "rooms", label: "Pièces", element: "avantium-tab-rooms" },
   { key: "natural-light", label: "Lumière naturelle", element: "avantium-tab-natural-light", admin: true },
   { key: "themes", label: "Thèmes", element: "avantium-tab-themes", admin: true },
-  { key: "diagnostic", label: "Diagnostic", disabled: true, admin: true },
+  { key: "diagnostic", label: "Diagnostic", element: "avantium-tab-diagnostic", admin: true },
 ];
 
 class AvantiumPanel extends HTMLElement {
