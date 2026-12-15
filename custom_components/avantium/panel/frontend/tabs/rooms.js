@@ -99,6 +99,7 @@ const formatPref = (key, v) => {
   if (key === "covers_open_duration_min" || key === "covers_close_duration_min") return `${v} min`;
   if (key === "covers_override_min") return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h${v % 60 ? ` ${v % 60}` : ""}`;
   if (key.startsWith("covers_") && key.endsWith("offset_min")) return v === 0 ? "à l'heure" : `${v > 0 ? "+" : "−"}${Math.abs(v)} min`;
+  if (key === "auto_power_min" || key === "auto_power_max") return `${v} %`;
   if (key.endsWith("_min")) return `${v} min`;
   if (key === "absence_delay_s") return v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ""}`;
   if (key.endsWith("_s")) return v === 0 ? "immédiat" : `${v} s`;
@@ -1107,13 +1108,14 @@ class AvantiumTabRooms extends HTMLElement {
       <div class="pref"><div class="pref-head"><label>Mode</label></div>
         <select class="pref-select" data-do="pref" data-key="auto_power_mode">${modes.map(([k, l]) => `<option value="${k}" ${k === mode ? "selected" : ""}>${l}</option>`).join("")}</select>
         <div class="hint">${help}</div></div>
-      ${mode === "last" ? "" : `
-        ${this._prefSlider(r, "auto_power_day", "Puissance de jour", mode === "lux" ? "Utilisée seulement sans capteur de luminosité." : "Soleil levé.", 1, 100)}
-        ${this._prefSlider(r, "auto_power_night", "Puissance de nuit", mode === "lux" ? "Utilisée seulement sans capteur de luminosité." : "Après le crépuscule.", 1, 100)}`}
       ${mode === "lux" ? `
         ${this._prefSlider(r, "auto_power_max", "Puissance dans le noir", "À 0 lx.", 1, 100)}
         ${this._prefSlider(r, "auto_power_min", "Puissance s'il fait encore clair", "À partir de la luminosité ci-dessous.", 1, 100)}
-        ${this._prefSlider(r, "auto_power_lux_bright", "Luminosité « encore clair »", "Entre 0 lx et cette valeur, la puissance baisse progressivement.", 10, 2000, 10)}` : ""}
+        ${this._prefSlider(r, "auto_power_lux_bright", "Luminosité « encore clair »", "Entre 0 lx et cette valeur, la puissance baisse progressivement.", 10, 2000, 10)}
+        <div class="hint sub-hint">Sans capteur de luminosité dans la pièce :</div>` : ""}
+      ${mode === "last" ? "" : `
+        ${this._prefSlider(r, "auto_power_day", "Puissance de jour", "Soleil levé.", 1, 100)}
+        ${this._prefSlider(r, "auto_power_night", "Puissance de nuit", "Après le crépuscule.", 1, 100)}`}
     </div>`;
   }
 
@@ -1647,6 +1649,7 @@ const STYLES = `
   .btn[disabled] { opacity: .4; cursor: default; filter: none; }
   .btn.wide { width: 100%; box-sizing: border-box; margin-top: 8px; }
   .btn ha-icon { --mdc-icon-size: 18px; }
+  .sub-hint { margin: 14px 0 2px; font-weight: 500; }
   .pref-select { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color); border: none; border-radius: 10px; padding: 8px 10px; width: 100%; margin: 6px 0 2px; }
   .segmented { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--secondary-background-color); gap: 3px; margin-left: auto; }
   .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; font-size: 13px; color: var(--secondary-text-color); }
