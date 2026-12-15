@@ -376,7 +376,8 @@ class AvantiumCard extends HTMLElement {
     if (this.block !== "room") return this[`_${this.block}D`](r);
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r) : ""].join("");
+    const coversHere = has("covers") && r.engine.covers?.entities?.length;
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r) : "", coversHere ? this._coversChips(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -623,18 +624,23 @@ class AvantiumCard extends HTMLElement {
       const fillPos = typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0;
       return `<div class="cover-row soft-fill cover-fill ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
         <button class="cover-ico" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0}"><ha-icon icon="mdi:window-shutter${st?.state === "open" || pos > 0 ? "-open" : ""}"></ha-icon></button>
-        <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}</span></div>
+        <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
         <div class="cover-btns">
           <button class="round" data-act="cover" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="round" data-act="cover" data-value="stop_cover" data-entity="${esc(e.entity_id)}" aria-label="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
           <button class="round" data-act="cover" data-value="close_cover" data-entity="${esc(e.entity_id)}" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
         </div></div>`;
     }).join("");
-    return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
-      <div class="chipbar"><button class="chip ${tone}" data-act="covers-auto" title="${c.auto ? "Désactiver l'automatisme des volets" : "Activer l'automatisme des volets"}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Auto volets</button>
-        <span class="chip static">${esc(text)}</span>
-        ${c.override_until ? `<button class="chip" data-act="resume-covers"><ha-icon icon="mdi:play"></ha-icon>Reprendre</button>` : ""}</div>
+    return `${inRoom ? "" : `${this._section("mdi:window-shutter", this._config.name || "Volets")}<div class="chipbar">${this._coversChips(r)}</div>`}
       <div class="covers">${rows}</div>`;
+  }
+
+  /** "Auto volets" chip (+ "Reprendre" during a manual pause), for the top bar of the room. */
+  _coversChips(r) {
+    const c = r.engine.covers;
+    const [tone] = this._coversState(r);
+    return `<button class="chip ${tone}" data-act="covers-auto" title="${c.auto ? "Désactiver l'automatisme des volets" : "Activer l'automatisme des volets"}"><ha-icon icon="mdi:window-shutter-auto"></ha-icon>Auto volets</button>
+      ${c.override_until ? `<button class="chip amber" data-act="resume-covers" title="Volets en pause jusqu'à ${hhmm(c.override_until)}"><ha-icon icon="mdi:play"></ha-icon>Reprendre</button>` : ""}`;
   }
 
   _coversC(r) {
