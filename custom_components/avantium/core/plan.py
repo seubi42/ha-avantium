@@ -17,7 +17,7 @@ OPENING_TYPES = ("window", "door")
 
 MAX_FLOORS = 20
 
-EMPTY_FLOOR: dict[str, Any] = {"id": "floor_1", "name": "Rez-de-chaussée", "width": 1000, "height": 1000, "grid": 20, "walls": [], "rooms": [], "openings": []}
+EMPTY_FLOOR: dict[str, Any] = {"id": "floor_1", "name": "Rez-de-chaussée", "width": 1000, "height": 1000, "grid": 20, "walls": [], "rooms": [], "openings": [], "lights": []}
 EMPTY_PLAN: dict[str, Any] = {"floors": [EMPTY_FLOOR]}
 
 
@@ -138,8 +138,21 @@ def validate_floor(plan: Any, index: int = 0) -> dict[str, Any]:
             opening["flip"] = True
         openings.append(opening)
 
+    lights = []
+    for i, lamp in enumerate(_items(plan, "lights")):
+        if not isinstance(lamp, dict):
+            raise ValueError("Lampe : objet attendu")
+        item = {"id": _id(lamp.get("id"), "light", i), "x": x(lamp.get("x")), "y": y(lamp.get("y"))}
+        entity = _text(lamp.get("entity"), 255)
+        if entity:
+            if not entity.startswith("light."):
+                raise ValueError(f"Lampe : entité light attendue, pas « {entity} »")
+            item["entity"] = entity
+        lights.append(item)
+
     return {
         "id": _id(plan.get("id"), "floor", index + 1),
         "name": _text(plan.get("name"), 40) or ("Rez-de-chaussée" if index == 0 else f"Étage {index}"),
         "width": width, "height": height, "grid": grid, "walls": walls, "rooms": rooms, "openings": openings,
+        "lights": lights,
     }

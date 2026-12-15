@@ -560,6 +560,16 @@ class AvantiumTabRooms extends HTMLElement {
 
   _render() {
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
+    // A room popup is open on the plan: moving the card would close it. Refresh later.
+    const openPlan = this.shadowRoot.querySelector("avantium-plan-card");
+    if (openPlan?.shadowRoot?.querySelector("dialog[open]")) {
+      openPlan.hass = this._hass;
+      if (!openPlan._waitClose) {
+        openPlan._waitClose = true;
+        openPlan.shadowRoot.querySelector("dialog[open]").addEventListener("close", () => { openPlan._waitClose = false; setTimeout(() => this._render()); }, { once: true });
+      }
+      return;
+    }
     const hadSearchFocus = this.shadowRoot.activeElement?.dataset?.do === "eq-search";
     const view = !this._data ? this._skeleton() : this._view.name === "room" ? this._renderRoom() : this._view.name === "assistant" ? this._renderAssistant() : this._renderList();
     const planCard = this.shadowRoot.querySelector("avantium-plan-card");

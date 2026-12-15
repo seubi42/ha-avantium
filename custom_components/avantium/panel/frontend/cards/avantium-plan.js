@@ -52,6 +52,28 @@ export const roomGlow = (r, data) => {
   return { color, level: Math.max(0, Math.min(100, en.level || 0)) };
 };
 
+/** Is a point inside a polygon (ray casting). */
+const inside = ([px, py], pts) => {
+  let ok = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-9) + xi) ok = !ok;
+  }
+  return ok;
+};
+
+/** Colour and level (0–100) of a real lamp, null when it is off. */
+const lampGlow = (st) => {
+  if (!st || st.state !== "on") return null;
+  const a = st.attributes;
+  let color = "#ffcc80";
+  if (a.color_mode === "color_temp" && a.color_temp_kelvin) color = kelvinToHex(a.color_temp_kelvin);
+  else if (Array.isArray(a.rgb_color)) color = `rgb(${a.rgb_color.join(",")})`;
+  else if (a.color_temp_kelvin) color = kelvinToHex(a.color_temp_kelvin);
+  const level = typeof a.brightness === "number" ? (a.brightness / 255) * 100 : 100;
+  return { color, level };
+};
+
 /** Shutter opening of a window, 0–100 (null: no shutter or unknown). */
 const coverOpen = (st) => {
   if (!st || st.state === "unavailable" || st.state === "unknown") return null;
@@ -67,6 +89,7 @@ const coverOpen = (st) => {
 export const planSvg = (plan, ctx = {}) => {
   const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false } = ctx;
   const defs = [];
+  const lamps = plan.lights || [];
   const roomEls = plan.rooms.map((room) => {
     const r = rooms[room.area_id];
     const glow = !editing && roomGlow(r, data);
@@ -81,6 +104,23 @@ export const planSvg = (plan, ctx = {}) => {
       defs.push(`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${Math.max(...room.points.map(([x, y]) => Math.hypot(x - cx, y - cy)))}" gradientUnits="userSpaceOnUse">
         <stop offset="0" stop-color="${glow.color}" stop-opacity="${strength.toFixed(2)}"/><stop offset="1" stop-color="${glow.color}" stop-opacity="${(strength * 0.35).toFixed(2)}"/></radialGradient>`);
       light = `<polygon points="${pts}" fill="url(#${id})" pointer-events="none"/>`;
+      // Lamps drawn in this room: the light comes from them instead of the centre.
+      const here = lamps.filter((l) => inside([l.x, l.y], room.points));
+      if (here.length) {
+        const clip = `c_${id}`;
+        const reach = Math.max(...room.points.map(([x, y]) => Math.hypot(x - cx, y - cy))) * 1.15;
+        defs.push(`<clipPath id="${clip}"><polygon points="${pts}"/></clipPath>`);
+        light = `<polygon points="${pts}" fill="${glow.color}" fill-opacity="${(0.05 + 0.06 * (glow.level / 100)).toFixed(3)}" pointer-events="none"/>`;
+        here.forEach((l, i) => {
+          const lg = l.entity ? lampGlow(hass?.states?.[l.entity]) : glow;
+          if (!lg) return;
+          const s = 0.2 + 0.55 * (lg.level / 100);
+          const gid = `${id}_l${i}`;
+          defs.push(`<radialGradient id="${gid}" cx="${l.x}" cy="${l.y}" r="${reach}" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="${lg.color}" stop-opacity="${s.toFixed(2)}"/><stop offset=".45" stop-color="${lg.color}" stop-opacity="${(s * 0.35).toFixed(2)}"/><stop offset="1" stop-color="${lg.color}" stop-opacity="0"/></radialGradient>`);
+          light += `<circle cx="${l.x}" cy="${l.y}" r="${reach}" fill="url(#${gid})" clip-path="url(#${clip})" pointer-events="none"/>`;
+        });
+      }
     }
     const sel = selected?.kind === "room" && selected.id === room.id;
     // Label size: fits the room's width (small rooms keep a readable name).
@@ -126,8 +166,18 @@ export const planSvg = (plan, ctx = {}) => {
            <path d="M ${lx} ${ly} A ${o.length} ${o.length} 0 0 ${side > 0 ? 0 : 1} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4"/>`}
       ${hit}</g>`;
   });
+  // Lamp markers: indicators only (the room stays the thing you tap).
+  const lampEls = lamps.map((l) => {
+    const home = l.entity || editing ? null : plan.rooms.find((room) => room.points.length > 2 && inside([l.x, l.y], room.points));
+    const lg = l.entity ? lampGlow(hass?.states?.[l.entity]) : home ? roomGlow(rooms[home.area_id], data) : null;
+    const sel = selected?.kind === "light" && selected.id === l.id;
+    const r = Math.max(5, plan.width / 160);
+    return `<g class="lamp" ${editing ? `data-light="${esc(l.id)}"` : `pointer-events="none"`}>
+      ${editing ? `<circle cx="${l.x}" cy="${l.y}" r="${r * 2.4}" fill="${sel ? "#90caf966" : "transparent"}"/>` : ""}
+      <circle cx="${l.x}" cy="${l.y}" r="${r}" fill="${lg ? lg.color : editing ? "#6f7f99" : "#3a414e"}" stroke="${lg ? "#fff8" : "#0006"}" stroke-width="1.5"/></g>`;
+  });
   return `<svg class="plan" viewBox="0 0 ${plan.width} ${plan.height}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}</svg>`;
+    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}${lampEls.join("")}</svg>`;
 };
 
 /** Bounding box of the drawing, for a card without empty margins. */
@@ -209,8 +259,12 @@ class AvantiumPlanCard extends HTMLElement {
     if (!plan) return `none|${this._error || ""}`;
     const states = this._hass?.states || {};
     const ents = plan.openings.map((o) => (o.entity ? `${states[o.entity]?.state}:${states[o.entity]?.attributes?.current_position ?? ""}` : "")).join(",");
+    const lamps = (plan.lights || []).map((l) => {
+      const st = l.entity ? states[l.entity] : null;
+      return st ? `${st.state}:${st.attributes.brightness}:${st.attributes.rgb_color}:${st.attributes.color_temp_kelvin}` : "";
+    }).join(",");
     const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}`).join(",");
-    return `${planState.at}|${this._floor}|${ents}|${rooms}|${JSON.stringify(this._config)}`;
+    return `${planState.at}|${this._floor}|${ents}|${lamps}|${rooms}|${JSON.stringify(this._config)}`;
   }
 
   /** The floor shown: the card's own, the tab picked, or the first. */
@@ -240,11 +294,13 @@ class AvantiumPlanCard extends HTMLElement {
       body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames })
         .replace(/viewBox="[^"]*"/, `viewBox="${box.join(" ")}"`);
     }
-    const dialog = this.shadowRoot.querySelector("dialog");
-    const keep = dialog?.open ? dialog : null;
-    this.shadowRoot.innerHTML = `<style>${STYLES}</style>
-      <ha-card>${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}<div class="wrap">${body}</div></ha-card>`;
-    if (keep) this.shadowRoot.appendChild(keep);
+    // The card is redrawn inside its own root, never the popup: moving an open
+    // modal dialog in the DOM closes it (it would fall back under the plan).
+    if (!this._root) {
+      this.shadowRoot.innerHTML = `<style>${STYLES}</style><div class="root"></div>`;
+      this._root = this.shadowRoot.querySelector(".root");
+    }
+    this._root.innerHTML = `<ha-card>${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}<div class="wrap">${body}</div></ha-card>`;
   }
 
   _onClick(ev) {

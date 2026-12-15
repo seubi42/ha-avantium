@@ -20,13 +20,25 @@ const TOOLS = [
   ["room", "mdi:vector-square", "Pièce"],
   ["window", "mdi:window-closed-variant", "Fenêtre"],
   ["door", "mdi:door", "Porte"],
+  ["light", "mdi:lightbulb-outline", "Lampe"],
 ];
 const HELP = {
   select: "Cliquez un élément pour le régler ; glissez-le pour le déplacer, ses poignées pour le déformer. Suppr pour l'effacer.",
   wall: "Cliquez le début puis chaque angle : les murs s'enchaînent. Échap ou double-clic pour arrêter.",
   room: "Glissez pour un rectangle, ou cliquez chaque coin puis le premier pour fermer. Reliez ensuite la pièce à une pièce Home Assistant.",
   window: "Cliquez sur un mur pour y poser une fenêtre, puis choisissez son volet.",
+  light: "Cliquez dans une pièce pour y poser une lampe, puis choisissez-la : la pièce s'éclairera depuis cet endroit. Simple témoin, la pièce reste ce qu'on touche.",
   door: "Cliquez sur un mur pour y poser une porte, puis choisissez son capteur d'ouverture (facultatif).",
+};
+
+/** Is a point inside a polygon (ray casting). */
+const pointIn = ([px, py], pts) => {
+  let ok = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-9) + xi) ok = !ok;
+  }
+  return ok;
 };
 
 /** Closest point of segment ab to p, with its distance. */
@@ -226,6 +238,22 @@ class AvantiumTabPlan extends HTMLElement {
           ${o.type === "door" ? `<label class="check"><input type="checkbox" data-prop="flip" ${o.flip ? "checked" : ""}>Ouvre de l'autre côté</label>` : ""}
           <button class="pill-btn danger" data-do="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer</button>`;
       }
+    } else if (s?.kind === "light") {
+      const l = (p.lights || []).find((x) => x.id === s.id);
+      if (l) {
+        const states = this._hass.states;
+        const room = p.rooms.find((r) => r.points.length > 2 && pointIn([l.x, l.y], r.points));
+        const ents = this._hass.entities || {};
+        const devs = this._hass.devices || {};
+        const areaOf = (id) => ents[id]?.area_id || devs[ents[id]?.device_id]?.area_id || "";
+        const list = Object.keys(states).filter((id) => id.startsWith("light."));
+        const rank = (id) => (room?.area_id && areaOf(id) === room.area_id ? 0 : 1);
+        list.sort((a, b) => rank(a) - rank(b) || (states[a].attributes.friendly_name || a).localeCompare(states[b].attributes.friendly_name || b));
+        html += `<h3>Lampe</h3>
+          <label>Lampe Home Assistant<select data-prop="entity"><option value="">— Couleur de la pièce —</option>${list.map((id) => `<option value="${esc(id)}" ${id === l.entity ? "selected" : ""}>${rank(id) ? "" : "★ "}${esc(states[id].attributes.friendly_name || id)}</option>`).join("")}${l.entity && !states[l.entity] ? `<option value="${esc(l.entity)}" selected>${esc(l.entity)} (introuvable)</option>` : ""}</select></label>
+          <p class="muted">${room ? `Dans ${esc(room.name || (this._areas || []).find((a) => a.area_id === room.area_id)?.name || "la pièce")}. ★ = lampes de cette pièce.` : "Hors de toute pièce : elle n'éclairera rien."} La lumière suit la couleur et l'intensité réelles de la lampe.</p>
+          <button class="pill-btn danger" data-do="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer</button>`;
+      }
     } else if (s?.kind === "wall") {
       const w = p.walls.find((x) => x.id === s.id);
       if (w) html += `<h3>Mur</h3><p class="muted">Longueur ${Math.round(Math.hypot(w.x2 - w.x1, w.y2 - w.y1))} unités. Glissez ses extrémités pour le modifier.</p>
@@ -237,7 +265,7 @@ class AvantiumTabPlan extends HTMLElement {
         ${this._doc.floors.length > 1 ? `<button class="pill-btn danger" data-do="delete-floor"><ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer cet étage</button>` : ""}
         <div class="row2"><label>Largeur<input type="number" data-plan="width" value="${p.width}" min="100" step="100"></label><label>Hauteur<input type="number" data-plan="height" value="${p.height}" min="100" step="100"></label></div>
         <label>Grille<input type="number" data-plan="grid" value="${p.grid}" min="5" step="5"></label>
-        <p class="muted">${p.walls.length} murs · ${p.rooms.length} pièces (${linked} reliées) · ${p.openings.length} ouvertures</p>
+        <p class="muted">${p.walls.length} murs · ${p.rooms.length} pièces (${linked} reliées) · ${p.openings.length} ouvertures · ${(p.lights || []).length} lampes</p>
         <p class="muted">Sur un tableau : carte <code>custom:avantium-plan-card</code>.</p>`;
     }
     side.innerHTML = html;
@@ -313,16 +341,25 @@ class AvantiumTabPlan extends HTMLElement {
       this._renderAll();
       return;
     }
+    if (tool === "light") {
+      const l = { id: uid("light"), x: pos[0], y: pos[1] };
+      this._commit(() => { (this._plan.lights ||= []).push(l); });
+      this._sel = { kind: "light", id: l.id };
+      this._tool = "select";
+      this._renderAll();
+      return;
+    }
     // Sélection
     const t = ev.target;
     const handle = t.closest?.("[data-handle]")?.dataset.handle;
     if (handle && this._sel) {
       this._drag = { mode: "handle", handle, start: pos, before: JSON.stringify(this._doc) };
     } else {
+      const lamp = t.closest?.("[data-light]")?.dataset.light;
       const op = t.closest?.("[data-opening]")?.dataset.opening;
       const wall = t.closest?.("[data-wall]")?.dataset.wall;
       const room = t.closest?.("[data-room]")?.dataset.room;
-      this._sel = op ? { kind: "opening", id: op } : wall ? { kind: "wall", id: wall } : room ? { kind: "room", id: room } : null;
+      this._sel = lamp ? { kind: "light", id: lamp } : op ? { kind: "opening", id: op } : wall ? { kind: "wall", id: wall } : room ? { kind: "room", id: room } : null;
       this._drag = this._sel ? { mode: "move", start: pos, last: pos, before: JSON.stringify(this._doc) } : null;
       this._renderToolbar();
       this._renderSide();
@@ -371,6 +408,9 @@ class AvantiumTabPlan extends HTMLElement {
       } else if (s.kind === "room") {
         const r = p.rooms.find((x) => x.id === s.id);
         r.points = r.points.map(([x, y]) => [x + dx, y + dy]);
+      } else if (s.kind === "light") {
+        const l = p.lights.find((x) => x.id === s.id);
+        l.x += dx; l.y += dy;
       } else if (s.kind === "opening") {
         // An opening slides along the walls.
         const o = p.openings.find((x) => x.id === s.id);
@@ -469,7 +509,7 @@ class AvantiumTabPlan extends HTMLElement {
   _delete() {
     const s = this._sel;
     if (!s) return;
-    const key = { wall: "walls", room: "rooms", opening: "openings" }[s.kind];
+    const key = { wall: "walls", room: "rooms", opening: "openings", light: "lights" }[s.kind];
     this._commit(() => { this._plan[key] = this._plan[key].filter((x) => x.id !== s.id); });
     this._sel = null;
     this._renderAll();
@@ -496,7 +536,7 @@ class AvantiumTabPlan extends HTMLElement {
       case "add-floor": {
         const n = this._doc.floors.length;
         const base = this._plan;
-        this._commit(() => this._doc.floors.push({ id: uid("floor"), name: n === 1 ? "Étage" : `Étage ${n}`, width: base.width, height: base.height, grid: base.grid, walls: [], rooms: [], openings: [] }));
+        this._commit(() => this._doc.floors.push({ id: uid("floor"), name: n === 1 ? "Étage" : `Étage ${n}`, width: base.width, height: base.height, grid: base.grid, walls: [], rooms: [], openings: [], lights: [] }));
         this._fi = n;
         this._sel = null;
         this._renderAll();
@@ -582,7 +622,7 @@ class AvantiumTabPlan extends HTMLElement {
     const prop = el.dataset.prop;
     const s = this._sel;
     if (!prop || !s) return;
-    const item = (s.kind === "room" ? p.rooms : p.openings).find((x) => x.id === s.id);
+    const item = (s.kind === "room" ? p.rooms : s.kind === "light" ? p.lights || [] : p.openings).find((x) => x.id === s.id);
     if (!item) return;
     this._commit(() => {
       let v = el.type === "checkbox" ? el.checked : el.value;
@@ -616,8 +656,8 @@ const STYLES = `
   .editor:not(.fs) .stage { height: 72vh; }
   .editor.fs .stage { height: 100%; }
   svg.canvas { width: 100%; height: 100%; touch-action: none; user-select: none; font-family: var(--paper-font-body1_-_font-family, inherit); }
-  svg.canvas[data-tool="wall"], svg.canvas[data-tool="room"], svg.canvas[data-tool="window"], svg.canvas[data-tool="door"] { cursor: crosshair; }
-  svg.canvas[data-tool="select"] [data-room], svg.canvas[data-tool="select"] [data-wall], svg.canvas[data-tool="select"] [data-opening] { cursor: move; }
+  svg.canvas[data-tool="wall"], svg.canvas[data-tool="room"], svg.canvas[data-tool="window"], svg.canvas[data-tool="door"], svg.canvas[data-tool="light"] { cursor: crosshair; }
+  svg.canvas[data-tool="select"] [data-room], svg.canvas[data-tool="select"] [data-wall], svg.canvas[data-tool="select"] [data-opening], svg.canvas[data-tool="select"] [data-light] { cursor: move; }
   .handle { fill: #90caf9; stroke: #12151b; stroke-width: 2; cursor: grab; }
   .draft { fill: none; stroke: #90caf9; stroke-width: 4; stroke-dasharray: 10 6; }
   .room-draft { fill: rgba(144,202,249,.12); stroke-width: 2; }

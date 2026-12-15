@@ -66,3 +66,15 @@ async def test_plan_set_import_and_rights(hass: HomeAssistant, entry, hass_ws_cl
     user = await hass_ws_client(hass)
     assert (await _plan(user))["success"]
     assert not (await _plan(user, action="set_plan", plan=plan))["success"]
+
+
+def test_plan_lights():
+    from custom_components.avantium.core.plan import validate_plan
+
+    plan = validate_plan({"rooms": [], "lights": [{"x": 10, "y": 20, "entity": "light.salon"}, {"x": 5, "y": 5}]})
+    lights = plan["floors"][0]["lights"]
+    assert lights[0]["entity"] == "light.salon" and "entity" not in lights[1]
+    import pytest
+
+    with pytest.raises(ValueError):
+        validate_plan({"lights": [{"x": 1, "y": 1, "entity": "cover.volet"}]})
