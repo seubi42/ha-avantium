@@ -89,3 +89,35 @@ async def test_covers_close_in_steps(hass: HomeAssistant, house, entry, hass_ws_
     await _sim(client, hass, minute + 11)
     await _sim(client, hass, minute + 15)
     assert [c.data["position"] for c in position] == [67, 33, 0]
+
+
+async def test_covers_open_steps_in_real_time(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:  # noqa: F811
+    """A 1-minute ramp in 3 notches: none is skipped between the minute ticks."""
+    from datetime import timedelta
+
+    from homeassistant.const import SUN_EVENT_SUNRISE
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "cover", "open_cover")
+    position = async_mock_service(hass, "cover", "set_cover_position")
+    prime, _hub, ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["cover"], "role": "cover"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"covers_open_steps": 3, "covers_open_duration_min": 1})
+    sunrise = dt_util.as_local(get_astral_event_date(hass, SUN_EVENT_SUNRISE, dt_util.now().date()))
+    minute = sunrise.hour * 60 + sunrise.minute
+    await _sim(client, hass, minute - 5)
+    await _sim(client, hass, minute + 1)
+    assert [c.data["position"] for c in position] == [33]
+    # The simulated clock plays at real speed, one second at a time.
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "natural_light", "changes": {"simulation_speed": 1}})
+    await client.receive_json()
+    for _ in range(65):
+        freezer.tick(timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert [c.data["position"] for c in position] == [33, 67, 100]

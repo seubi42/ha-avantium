@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET
 from homeassistant.core import CALLBACK_TYPE, Event, callback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
@@ -37,6 +37,7 @@ class RoomCovers:
         self._own_until = dt_util.utcnow()
         self._wake_pos = 0
         self._ramp: dict[str, Any] | None = None  # sunrise/sunset move in steps
+        self._unsub_ramp: CALLBACK_TYPE | None = None
         self._unsub: CALLBACK_TYPE | None = None
         self._watched: tuple[str, ...] = ()
 
@@ -102,6 +103,7 @@ class RoomCovers:
 
     @callback
     def async_stop(self) -> None:
+        self._stop_ramp()
         if self._unsub:
             self._unsub()
         self._unsub = None
@@ -119,7 +121,7 @@ class RoomCovers:
 
     # -------------------------------------------------------------- actions
     def set_override(self, why: str) -> None:
-        self._ramp = None
+        self._stop_ramp()
         until = self.engine.clock_now() + timedelta(minutes=self.prefs()["covers_override_min"])
         self.engine.state["covers_override"] = until.isoformat()
         self.engine.log("covers", f"{why} : automatisme des volets en pause jusqu'à {until:%H:%M}")
@@ -153,7 +155,7 @@ class RoomCovers:
         now = self.engine.clock_now()
         if self.entity_ids() and self.auto() and not self.overridden(now) and self.prefs()["covers_close_on_sleep"]:
             self.engine.log("covers", "Sommeil : fermeture des volets")
-            self._ramp = None
+            self._stop_ramp()
             await self._call("close_cover")
 
     async def async_wake(self, progress: float, end: bool = False) -> None:
@@ -191,7 +193,7 @@ class RoomCovers:
             self.engine.save_and_notify()
             return
         if not self.auto():
-            self._ramp = None
+            self._stop_ramp()
             return
         event = rules.crossed(previous, now, self.moments(now))
         if event == rules.CLOSE:
@@ -220,11 +222,26 @@ class RoomCovers:
     async def _start_ramp(self, kind: str, now: datetime) -> None:
         steps, _duration = self._steps(kind)
         if steps <= 1:
-            self._ramp = None
+            self._stop_ramp()
             await self._call("open_cover" if kind == rules.OPEN else "close_cover")
             return
+        self._stop_ramp()
         self._ramp = {"kind": kind, "start": now, "sent": None}
+        # Ticks of a second while the ramp runs: no notch is missed between
+        # the engine's minute ticks (real time or simulated time).
+        self._unsub_ramp = async_track_time_interval(
+            self.hass, self._async_ramp_tick, timedelta(seconds=1), name=f"avantium {self.engine.area_id} volets"
+        )
         await self._ramp_step(now)
+
+    async def _async_ramp_tick(self, _now: datetime) -> None:
+        await self._ramp_step(self.engine.clock_now())
+
+    def _stop_ramp(self) -> None:
+        self._ramp = None
+        if self._unsub_ramp:
+            self._unsub_ramp()
+            self._unsub_ramp = None
 
     async def _ramp_step(self, now: datetime) -> None:
         ramp = self._ramp
@@ -233,7 +250,7 @@ class RoomCovers:
         steps, duration = self._steps(ramp["kind"])
         elapsed = (now - ramp["start"]).total_seconds()
         if elapsed < 0:
-            self._ramp = None
+            self._stop_ramp()
             return
         target = rules.ramp_position(ramp["kind"], elapsed, steps, duration)
         if target != ramp["sent"]:
@@ -241,7 +258,7 @@ class RoomCovers:
             ramp["sent"] = target
             await self._ramp_move(ramp["kind"], target, first)
         if elapsed >= duration:
-            self._ramp = None
+            self._stop_ramp()
 
     async def _ramp_move(self, kind: str, position: int, first: bool) -> None:
         for entity_id in self.entity_ids():
@@ -254,7 +271,7 @@ class RoomCovers:
                 await self._call("open_cover" if kind == rules.OPEN else "close_cover", {}, [entity_id])
 
     async def _apply_desired(self, now: datetime, why: str) -> None:
-        self._ramp = None
+        self._stop_ramp()
         if not self.auto() or not self.entity_ids():
             return
         want = rules.desired(now, self.moments(now), bool(self.engine.state["asleep"]))
