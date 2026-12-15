@@ -203,6 +203,21 @@ export const planSvg = (plan, ctx = {}) => {
     const isOpen = st && st.state === "on";
     const color = isOpen ? COLORS.doorOpen : COLORS.door;
     const side = o.flip ? -1 : 1;
+    if (o.door === "open") return `<g class="opening">${cut}${hit}</g>`; // a plain passage
+    if (o.door === "sliding") {
+      // The leaf runs along the wall, just off it, and slides its own width
+      // towards one end (flip: the other end) when the contact says open.
+      const ux = (x2 - x1) / o.length, uy = (y2 - y1) / o.length;
+      const off = WALL / 2 + 2, px = -uy * off, py = ux * off;
+      const shift = isOpen ? o.length * side : 0;
+      const sx1 = x1 + px + ux * shift, sy1 = y1 + py + uy * shift, sx2 = x2 + px + ux * shift, sy2 = y2 + py + uy * shift;
+      const gx1 = x1 + px + ux * o.length * side, gy1 = y1 + py + uy * o.length * side;
+      const gx2 = x2 + px + ux * o.length * side, gy2 = y2 + py + uy * o.length * side;
+      return `<g class="opening">${cut}
+        ${isOpen ? "" : `<line x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4"/>`}
+        <line x1="${sx1}" y1="${sy1}" x2="${sx2}" y2="${sy2}" stroke="${color}" stroke-width="3" stroke-linecap="round"/>
+        ${hit}</g>`;
+    }
     const nx = -Math.sin(rad(o.angle)) * o.length * side, ny = Math.cos(rad(o.angle)) * o.length * side;
     const leaf = Math.min(o.length, 120) / o.length; // long doors (garage) keep a short swing
     const lx = x1 + nx * leaf, ly = y1 + ny * leaf;

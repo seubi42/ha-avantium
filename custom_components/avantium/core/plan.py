@@ -14,6 +14,7 @@ from typing import Any
 MAX_SIZE = 10000
 MAX_ITEMS = 1000
 OPENING_TYPES = ("window", "door")
+DOOR_KINDS = ("swing", "sliding", "open")  # battante, coulissante, simple passage
 
 MAX_FLOORS = 20
 
@@ -134,6 +135,12 @@ def validate_floor(plan: Any, index: int = 0) -> dict[str, Any]:
             if "." not in entity:
                 raise ValueError(f"Ouverture : entité invalide « {entity} »")
             opening["entity"] = entity
+        if kind == "door":
+            door = o.get("door", "swing") or "swing"
+            if door not in DOOR_KINDS:
+                raise ValueError(f"Porte : type inconnu « {door} »")
+            if door != "swing":
+                opening["door"] = door
         if o.get("flip"):
             opening["flip"] = True
         if o.get("label_flip"):

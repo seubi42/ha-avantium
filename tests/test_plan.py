@@ -90,3 +90,19 @@ def test_window_label_settings():
     w, w2 = plan["floors"][0]["openings"]
     assert w["label_flip"] is True and w["label_gap"] == 100
     assert "label_gap" not in w2 and "label_flip" not in w2
+
+
+def test_door_kinds():
+    """Swinging (default, not stored), sliding and plain-passage doors."""
+    def door(**extra):
+        return {"type": "door", "x": 10, "y": 10, "length": 80, "angle": 0, **extra}
+
+    floor = {"id": "f", "name": "RDC", "width": 1000, "height": 800, "grid": 20, "walls": [], "rooms": [], "lights": [],
+             "openings": [door(), door(door="sliding", flip=True), door(door="open"), door(door="swing")]}
+    swing, sliding, passage, explicit = validate_plan({"floors": [floor]})["floors"][0]["openings"]
+    assert "door" not in swing and "door" not in explicit
+    assert sliding["door"] == "sliding" and sliding["flip"] is True
+    assert passage["door"] == "open"
+    floor["openings"] = [door(door="revolving")]
+    with pytest.raises(ValueError):
+        validate_plan({"floors": [floor]})
