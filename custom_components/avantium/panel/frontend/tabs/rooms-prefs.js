@@ -39,7 +39,7 @@ export class PrefsMethods {
       <div class="order-list prio">${order.map((k, i) => `
         <div class="order-row ${lastAt >= 0 && i > lastAt ? "unused" : ""}">
           <span class="prio-n">${i + 1}</span>
-          <span class="order-icon" style="--c:#ffb74d"><ha-icon icon="${names[k][0]}"></ha-icon></span>
+          <span class="order-icon" style="--c:var(--avantium-accent, #ffb74d)"><ha-icon icon="${names[k][0]}"></ha-icon></span>
           <span class="order-name">${names[k][1]}<small>${lastAt >= 0 && i > lastAt ? "Jamais utilisé : « Dernière valeur » passe avant." : names[k][2]}</small></span>
           <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
           <button class="order-btn" data-do="prio-move" data-k="${k}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>

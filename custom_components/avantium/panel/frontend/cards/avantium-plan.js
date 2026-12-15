@@ -25,7 +25,16 @@ function sensorsOf(r) {
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const rad = (deg) => (deg * Math.PI) / 180;
 const WALL = 7;
-const COLORS = { wall: "#8b95a5", floor: "#1d2129", floorDim: "#191c23", text: "#8b95a5", open: "#4fc3f7", closed: "#3a414e", slat: "#7a8496", door: "#5c6575", doorOpen: "#ffb74d" };
+// SVG attributes cannot read CSS variables: the --avantium-* tokens (set by a HA
+// theme on the page) are read once per drawing, with these values as defaults.
+const PLAN_DEFAULTS = { wall: "#8b95a5", floor: "#1d2129", floorDim: "#191c23", text: "#8b95a5", open: "#4fc3f7", closed: "#3a414e", slat: "#7a8496", door: "#5c6575", doorOpen: "#ffb74d", light: "#ffcc80", selection: "#90caf9", litText: "#e8eaed" };
+const PLAN_TOKENS = { wall: "plan-wall", floor: "plan-floor", floorDim: "plan-floor-dim", text: "plan-text", open: "covers-open", closed: "covers-closed", slat: "plan-slat", door: "plan-door", doorOpen: "accent", light: "light", selection: "selection", litText: "plan-text-lit" };
+const COLORS = { ...PLAN_DEFAULTS };
+const readPlanTokens = () => {
+  const cs = getComputedStyle(document.documentElement);
+  for (const [key, name] of Object.entries(PLAN_TOKENS)) COLORS[key] = cs.getPropertyValue(`--avantium-${name}`).trim() || PLAN_DEFAULTS[key];
+};
+readPlanTokens();
 
 /** Both ends of an opening (centre, angle, length). */
 export const openingEnds = (o) => {
@@ -50,7 +59,7 @@ const centroid = (pts) => {
 export const roomGlow = (r, data) => {
   const en = r?.engine;
   if (!en?.on) return null;
-  let color = "#ffcc80";
+  let color = COLORS.light;
   if (en.ambiance === "naturel") color = kelvinToHex(en.kelvin || r.reference_k);
   else if (en.ambiance === "blanc") color = kelvinToHex(r.prefs?.white_kelvin);
   else color = data?.ambiances?.find((a) => a.id === en.ambiance)?.color || color;
@@ -71,7 +80,7 @@ const inside = ([px, py], pts) => {
 const lampGlow = (st) => {
   if (!st || st.state !== "on") return null;
   const a = st.attributes;
-  let color = "#ffcc80";
+  let color = COLORS.light;
   if (a.color_mode === "color_temp" && a.color_temp_kelvin) color = kelvinToHex(a.color_temp_kelvin);
   else if (Array.isArray(a.rgb_color)) color = `rgb(${a.rgb_color.join(",")})`;
   else if (a.color_temp_kelvin) color = kelvinToHex(a.color_temp_kelvin);
@@ -92,6 +101,7 @@ const coverOpen = (st) => {
  * names, levels, areaNames, selected, editing }.
  */
 export const planSvg = (plan, ctx = {}) => {
+  readPlanTokens();
   const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false } = ctx;
   const defs = [];
   const lamps = plan.lights || [];
@@ -138,14 +148,14 @@ export const planSvg = (plan, ctx = {}) => {
     const person = detected ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" pointer-events="none"><title>Présence détectée</title>
       <circle cx="12" cy="12" r="12" fill="#66bb6a" fill-opacity=".22"/><path fill="#66bb6a" d="M12 4.5a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 0 1 0-5.2ZM12 11c2.9 0 5.2 1.4 5.2 3.2V17H6.8v-2.8C6.8 12.4 9.1 11 12 11Z"/></g>` : "";
     return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
-      <polygon points="${pts}" fill="${fill}" ${sel ? `stroke="#90caf9" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
-      ${person}${names ? `<text x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" fill="${glow ? "#e8eaed" : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      <polygon points="${pts}" fill="${fill}" ${sel ? `stroke="${COLORS.selection}" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
+      ${person}${names ? `<text x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" fill="${glow ? COLORS.litText : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
       ${levels && glow ? `<text x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" fill="${glow.color}" pointer-events="none">${Math.round(glow.level)} %</text>` : ""}
     </g>`;
   });
   const walls = plan.walls.map((w) => {
     const sel = selected?.kind === "wall" && selected.id === w.id;
-    return `<line data-wall="${esc(w.id)}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="${sel ? "#90caf9" : COLORS.wall}" stroke-width="${WALL}" stroke-linecap="round"/>`;
+    return `<line data-wall="${esc(w.id)}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="${sel ? COLORS.selection : COLORS.wall}" stroke-width="${WALL}" stroke-linecap="round"/>`;
   });
   const openings = plan.openings.map((o) => {
     const [x1, y1, x2, y2] = openingEnds(o);
@@ -390,7 +400,7 @@ const STYLES = `
   .title { font-size: 18px; font-weight: 500; padding-left: 4px; }
   .floors { display: inline-flex; gap: 4px; background: rgba(255,255,255,.04); border-radius: 999px; padding: 4px; margin-left: auto; }
   .floors button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--secondary-text-color); }
-  .floors button.active { background: rgba(144,202,249,.16); color: #90caf9; }
+  .floors button.active { background: color-mix(in srgb, var(--avantium-selection, #90caf9) 16%, transparent); color: var(--avantium-selection, #90caf9); }
   .wrap { padding: 12px; }
   svg.plan { width: 100%; height: auto; max-height: var(--avantium-plan-max-height, none); display: block; font-family: var(--paper-font-body1_-_font-family, inherit); }
   .room.managed { cursor: pointer; }

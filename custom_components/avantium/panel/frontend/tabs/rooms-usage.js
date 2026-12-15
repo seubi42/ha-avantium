@@ -73,7 +73,7 @@ export class UsageMethods {
       `<i class="pdot ${presence ? "on" : presence === false ? "off" : ""}"></i>${presence ? "Occupée" : presence === false ? "Vide" : "Présence ?"}`,
       glow ? `<b>${lvl} %</b>` : en?.phase === "sommeil" ? "Sommeil" : "Éteint",
     ].join(" · ");
-    return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "#ffd54f"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
+    return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
       ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon></button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
       ${this._lockBadge(r)}
@@ -136,7 +136,7 @@ export class UsageMethods {
           const pct = on ? Math.round(((a.brightness ?? 255) / 255) * 100) : 0;
           const k = a.color_temp_kelvin;
           el.querySelector(".lstate").textContent = fmtState(st) || (on ? `allumée${k ? ` · ${k} K` : ""}` : "éteinte");
-          el.querySelector(".bulb").style.setProperty("--bulb", on ? (k ? kelvinToHex(k) : a.rgb_color ? `rgb(${a.rgb_color.join(",")})` : "#ffd54f") : "");
+          el.querySelector(".bulb").style.setProperty("--bulb", on ? (k ? kelvinToHex(k) : a.rgb_color ? `rgb(${a.rgb_color.join(",")})` : "var(--avantium-bulb, #ffd54f)") : "");
           setRange(el.querySelector(".bri"), pct);
           const bo = el.querySelector(".bri-out");
           if (bo) bo.textContent = on ? `${pct} %` : "éteinte";

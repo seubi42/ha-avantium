@@ -166,9 +166,9 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .reading { font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
         .reading small { font-size: 14px; color: var(--secondary-text-color); margin-left: 8px; font-weight: 400; }
         .facts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--secondary-text-color); align-items: center; }
-        .badge.auto { background: rgba(76,175,80,.18); color: #66bb6a; }
-        .badge.manuel { background: rgba(33,150,243,.18); color: #64b5f6; }
-        .badge.simulation { background: rgba(156,39,176,.22); color: #ce93d8; }
+        .badge.auto { background: color-mix(in srgb, var(--avantium-ok, #4caf50) 18%, transparent); color: var(--avantium-ok, #66bb6a); }
+        .badge.manuel { background: color-mix(in srgb, var(--avantium-manual, #2196f3) 18%, transparent); color: var(--avantium-manual, #64b5f6); }
+        .badge.simulation { background: color-mix(in srgb, var(--avantium-simulation, #9c27b0) 22%, transparent); color: var(--avantium-simulation, #ce93d8); }
 
         .segmented { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--secondary-background-color); gap: 4px; }
         .segmented button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px; font-size: 14px; color: var(--secondary-text-color); transition: background .2s, color .2s; }
@@ -201,7 +201,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .sim { display: none; }
         :host([simulating]) .sim { display: block; }
         :host([simulating]) .sim-off { display: none; }
-        .banner { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: rgba(156,39,176,.14); color: #ce93d8; }
+        .banner { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--avantium-simulation, #9c27b0) 14%, transparent); color: var(--avantium-simulation, #ce93d8); }
 
         .events { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
         .events span { font-size: 12px; padding: 4px 10px; border-radius: 8px; background: var(--secondary-background-color); }
@@ -221,7 +221,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
         details summary { cursor: pointer; color: var(--secondary-text-color); font-size: 13px; margin: 4px 0 14px; }
         .curve-settings { transition: opacity .3s; }
         :host([mode=manuel]) .curve-settings { opacity: .45; }
-        .manual-note { display: none; font-size: 13px; color: #64b5f6; margin: -6px 0 14px; }
+        .manual-note { display: none; font-size: 13px; color: var(--avantium-manual, #64b5f6); margin: -6px 0 14px; }
         :host([mode=manuel]) .manual-note { display: block; }
         .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; }
         .flash { font-size: 12px; color: var(--secondary-text-color); }

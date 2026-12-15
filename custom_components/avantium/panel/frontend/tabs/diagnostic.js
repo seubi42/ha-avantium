@@ -32,10 +32,10 @@ const ago = (iso) => {
 const dur = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`);
 
 const PHASES = {
-  standard: ["Standard", "mdi:white-balance-sunny", "#66bb6a"],
-  endormissement: ["Coucher en cours", "mdi:weather-sunset-down", "#64b5f6"],
-  sommeil: ["Sommeil", "mdi:weather-night", "#7986cb"],
-  reveil: ["Réveil en cours", "mdi:weather-sunset-up", "#ffb74d"],
+  standard: ["Standard", "mdi:white-balance-sunny", "var(--avantium-ok, #66bb6a)"],
+  endormissement: ["Coucher en cours", "mdi:weather-sunset-down", "var(--avantium-bedtime, #64b5f6)"],
+  sommeil: ["Sommeil", "mdi:weather-night", "var(--avantium-night, #7986cb)"],
+  reveil: ["Réveil en cours", "mdi:weather-sunset-up", "var(--avantium-wake-text, #ffb74d)"],
 };
 const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning (capteur indisponible)" };
 const KIND_ICONS = { start: "mdi:power", power: "mdi:lightbulb-outline", mode: "mdi:tune-variant", phase: "mdi:weather-night", decision: "mdi:head-cog-outline", covers: "mdi:window-shutter" };
@@ -260,23 +260,23 @@ const STYLES = `
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: inherit; font-size: 13px; cursor: pointer; }
   .chip.active { background: var(--primary-color); color: #fff; }
   .chip ha-icon, .sim ha-icon { --mdc-icon-size: 16px; }
-  .sim { display: inline-flex; align-items: center; gap: 6px; color: #ffb74d; font-size: 13px; }
+  .sim { display: inline-flex; align-items: center; gap: 6px; color: var(--avantium-accent, #ffb74d); font-size: 13px; }
   .hero { display: flex; gap: 16px; align-items: flex-start; background: color-mix(in srgb, var(--c) 10%, var(--card-background-color)); }
   .hero-icon { width: 52px; height: 52px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 25%, transparent); color: var(--c); }
   .eyebrow { font-size: 12px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .06em; }
   .reason { font-size: 20px; margin: 4px 0 10px; }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .pill { padding: 3px 10px; border-radius: 12px; background: rgba(255,255,255,.07); font-size: 12px; }
-  .pill.on { background: rgba(255, 183, 77, .2); color: #ffcc80; }
-  .pill.auto { background: rgba(102, 187, 106, .18); color: #81c784; }
-  .pill.warn { background: rgba(255, 152, 0, .18); color: #ffb74d; }
+  .pill.on { background: color-mix(in srgb, var(--avantium-accent, #ffb74d) 20%, transparent); color: var(--avantium-light, #ffcc80); }
+  .pill.auto { background: color-mix(in srgb, var(--avantium-ok, #66bb6a) 18%, transparent); color: var(--avantium-ok-text, #81c784); }
+  .pill.warn { background: color-mix(in srgb, var(--avantium-warning, #ff9800) 18%, transparent); color: var(--avantium-warning, #ffb74d); }
   .section { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--secondary-text-color); margin: 22px 0 10px; }
   .section::after { content: ""; flex: 1; height: 1px; background: var(--divider-color); }
   .section .link { order: 2; border: none; background: none; color: var(--primary-color); font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; cursor: pointer; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
   .fact { display: flex; gap: 12px; padding: 14px; border-radius: 16px; background: var(--card-background-color); }
   .fact > ha-icon { color: var(--secondary-text-color); margin-top: 2px; }
-  .fact.ok > ha-icon { color: #81c784; } .fact.warn > ha-icon { color: #ffb74d; } .fact.bad > ha-icon { color: #ef5350; } .fact.info > ha-icon { color: #7986cb; }
+  .fact.ok > ha-icon { color: var(--avantium-ok-text, #81c784); } .fact.warn > ha-icon { color: var(--avantium-warning, #ffb74d); } .fact.bad > ha-icon { color: var(--avantium-danger, #ef5350); } .fact.info > ha-icon { color: var(--avantium-night, #7986cb); }
   .f-title { font-size: 12px; color: var(--secondary-text-color); }
   .f-value { font-size: 15px; margin: 2px 0; }
   .f-detail { font-size: 12px; color: var(--secondary-text-color); }
@@ -284,7 +284,7 @@ const STYLES = `
   th { text-align: left; font-weight: 500; color: var(--secondary-text-color); font-size: 12px; padding: 8px 6px; }
   td { padding: 8px 6px; border-top: 1px solid rgba(255,255,255,.05); vertical-align: middle; }
   td small, .line small { display: block; color: var(--secondary-text-color); font-size: 11px; }
-  tr.gap .flag { color: #ffb74d; } tr.bad .flag, tr.bad td { color: #ef5350; } .flag { color: #81c784; font-size: 12px; }
+  tr.gap .flag { color: var(--avantium-accent, #ffb74d); } tr.bad .flag, tr.bad td { color: var(--avantium-danger, #ef5350); } .flag { color: var(--avantium-ok-text, #81c784); font-size: 12px; }
   .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
@@ -294,8 +294,8 @@ const STYLES = `
   .line .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .line .time { font-variant-numeric: tabular-nums; color: var(--secondary-text-color); font-size: 12px; width: 62px; flex: none; }
   .line.mono { font-size: 12px; }
-  .line b.bad, .line.bad { color: #ef5350; }
-  .k-power ha-icon { color: #ffcc80; } .k-covers ha-icon { color: #64b5f6; } .k-mode ha-icon { color: #81c784; } .k-phase ha-icon { color: #7986cb; }
+  .line b.bad, .line.bad { color: var(--avantium-danger, #ef5350); }
+  .k-power ha-icon { color: var(--avantium-light, #ffcc80); } .k-covers ha-icon { color: var(--avantium-covers, #64b5f6); } .k-mode ha-icon { color: var(--avantium-ok-text, #81c784); } .k-phase ha-icon { color: var(--avantium-night, #7986cb); }
   .scroll { max-height: 260px; overflow: auto; }
   .scroll.tall { max-height: 560px; }
   .clickable { cursor: pointer; }

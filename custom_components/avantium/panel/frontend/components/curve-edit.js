@@ -192,14 +192,14 @@ class AvantiumCurveEdit extends HTMLElement {
       .pt { fill: #1c1f26; stroke: var(--avantium-accent, #ffb74d); stroke-width: 3; cursor: grab; }
       .pt.active { cursor: grabbing; fill: var(--avantium-accent, #ffb74d); }
       .drag-label, .now-label { font-size: 12px; font-weight: 600; fill: var(--primary-text-color, #e8eaed); paint-order: stroke; stroke: #1c1f26; stroke-width: 4px; }
-      .now { stroke: #4fc3f7; stroke-width: 1.5; stroke-dasharray: 4 4; }
-      .now-dot { fill: #4fc3f7; stroke: #1c1f26; stroke-width: 2; pointer-events: none; }
+      .now { stroke: var(--avantium-now, #4fc3f7); stroke-width: 1.5; stroke-dasharray: 4 4; }
+      .now-dot { fill: var(--avantium-now, #4fc3f7); stroke: #1c1f26; stroke-width: 2; pointer-events: none; }
       .off-zone { fill: rgba(255,255,255,.035); }
       .thr { stroke: rgba(255,255,255,.35); stroke-width: 1.5; stroke-dasharray: 2 4; }
       .thr-label { font-size: 11px; fill: var(--secondary-text-color, #9aa0a6); }
     </style>
     <svg viewBox="0 0 ${W} ${H}">
-      <defs><linearGradient id="cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffb74d" stop-opacity=".28"/><stop offset="1" stop-color="#ffb74d" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color: var(--avantium-accent, #ffb74d); stop-opacity: .28"/><stop offset="1" style="stop-color: var(--avantium-accent, #ffb74d); stop-opacity: 0"/></linearGradient></defs>
       ${grid}${ticks}${extra}
       <polygon points="${area}" class="area" pointer-events="none"/>
       <polyline points="${line.join(" ")}" class="line" pointer-events="none"/>

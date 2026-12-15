@@ -57,6 +57,51 @@ de Home Assistant, redémarrer, puis ajouter l'intégration comme ci-dessus.
 3. Dans la fiche de la pièce : **Pilotage** pour l'utiliser, **Préférences** pour régler variateur, sommeil, réveil, volets et habitudes, **Cartes** pour copier une carte dans un tableau.
 4. Onglet **Lumière naturelle** : glisser l'heure simulée pour voir la journée défiler (coucher, réveil et volets suivent cette heure).
 
+## Couleurs (tokens `--avantium-*`)
+
+Le panneau, les cartes et le plan lisent leurs couleurs dans des variables CSS
+communes. Sans réglage, ils gardent les couleurs ci-dessous. Pour tout
+recolorer d'un seul endroit, définissez ces variables dans un thème Home
+Assistant (`themes.yaml`), par exemple :
+
+```yaml
+Mon thème:
+  avantium-auto: "#32845B"
+  avantium-sleep: "#096DB3"
+  avantium-accent: "#57B8E8"
+```
+
+| Token | Défaut | Rôle |
+|---|---|---|
+| `--avantium-surface` | fond de carte HA | Fond des cartes Avantium |
+| `--avantium-accent` | `#ffb74d` | Accent : courbes, repères, porte ouverte |
+| `--avantium-light` | `#ffcc80` | Lumière : halo d'une pièce allumée, puissance |
+| `--avantium-bulb` | `#ffd54f` | Lampe allumée sans couleur connue |
+| `--avantium-auto` | `#2f7d5b` | Pastilles « Auto » actives |
+| `--avantium-ok` / `--avantium-ok-text` | `#66bb6a` / `#81c784` | État correct, validé |
+| `--avantium-presence` / `--avantium-presence-text` | `#66bb6a` / `#81c784` | Présence détectée (sur les cartes compactes : `#34c38f`) |
+| `--avantium-sleep` | `#1f6fbf` | Pastille Sommeil |
+| `--avantium-bedtime` | `#64b5f6` | Coucher en cours (Diagnostic) |
+| `--avantium-night` | `#7986cb` | Sommeil (Diagnostic) |
+| `--avantium-wake` / `--avantium-wake-text` | `#b7791f` / `#ffb74d` | Réveil en cours |
+| `--avantium-amber` | `#ffb547` | Icônes ambrées des cartes |
+| `--avantium-ambiance` | `#8b6cff` | Ambiance active |
+| `--avantium-manual` | `#64b5f6` | Mode manuel, valeur figée |
+| `--avantium-simulation` | `#ce93d8` | Heure simulée, thèmes |
+| `--avantium-info` / `--avantium-info-text` | `#64b5f6` / `#90caf9` | Bandeaux d'information |
+| `--avantium-warning` / `--avantium-warning-text` | `#ffb74d` / `#ffcc80` | Avertissements |
+| `--avantium-danger` / `--avantium-danger-text` | `#ef5350` / `#ef9a9a` | Erreurs, suppression (sinon `--error-color` de HA) |
+| `--avantium-covers-open` / `--avantium-covers-closed` / `--avantium-covers-muted` | `#4fc3f7` / `#3a414e` / `#8a93a3` | Volets ouverts, fermés, texte d'un volet fermé |
+| `--avantium-covers` | `#64b5f6` | Icône Volets du Diagnostic |
+| `--avantium-selection` | `#90caf9` | Sélection dans l'éditeur du plan, boutons de vue |
+| `--avantium-now` | `#4fc3f7` | Repère « maintenant » des courbes |
+| `--avantium-schedule-presence` / `--avantium-schedule-sleep` | `#4fc3f7` / `#9575cd` | Pinceaux du planning |
+| `--avantium-plan-wall`, `-plan-floor`, `-plan-floor-dim`, `-plan-text`, `-plan-text-lit`, `-plan-slat`, `-plan-door` | `#8b95a5`, `#1d2129`, `#191c23`, `#8b95a5`, `#e8eaed`, `#7a8496`, `#5c6575` | Dessin du plan |
+
+Les teintes de fond (pastilles, bandeaux) sont calculées à partir de ces
+couleurs. Le plan lit les tokens définis sur la page (thème HA), pas ceux
+d'une seule carte.
+
 ## Développement
 
 - Architecture du code : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

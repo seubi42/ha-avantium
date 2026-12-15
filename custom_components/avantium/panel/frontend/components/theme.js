@@ -4,11 +4,11 @@ export const cardStyles = `
   .card h2 { margin: 0 0 4px; font-size: 18px; font-weight: 500; }
   .card .subtitle { margin: 0 0 16px; color: var(--secondary-text-color); font-size: 13px; }
   .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
-  .badge.actif { background: rgba(76, 175, 80, 0.18); color: #66bb6a; }
-  .badge.fige { background: rgba(33, 150, 243, 0.18); color: #64b5f6; }
-  .badge.degrade { background: rgba(244, 67, 54, 0.18); color: #ef5350; }
+  .badge.actif { background: color-mix(in srgb, var(--avantium-ok, #4caf50) 18%, transparent); color: var(--avantium-ok, #66bb6a); }
+  .badge.fige { background: color-mix(in srgb, var(--avantium-manual, #2196f3) 18%, transparent); color: var(--avantium-manual, #64b5f6); }
+  .badge.degrade { background: color-mix(in srgb, var(--avantium-danger, #f44336) 18%, transparent); color: var(--avantium-danger, #ef5350); }
   .muted { color: var(--secondary-text-color); }
-  .error { color: var(--error-color, #ef5350); font-size: 13px; min-height: 18px; }
+  .error { color: var(--avantium-danger, var(--error-color, #ef5350)); font-size: 13px; min-height: 18px; }
 `;
 
 export const formatMinute = (minute) => {
