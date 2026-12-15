@@ -17,7 +17,6 @@ const TABS = [
   { key: "rooms", label: "Pièces", element: "avantium-tab-rooms" },
   { key: "natural-light", label: "Général", element: "avantium-tab-natural-light", admin: true },
   { key: "themes", label: "Thèmes", element: "avantium-tab-themes", admin: true },
-  { key: "diagnostic", label: "Diagnostic", element: "avantium-tab-diagnostic", admin: true },
 ];
 
 class AvantiumPanel extends HTMLElement {

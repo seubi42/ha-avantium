@@ -129,7 +129,7 @@ class AvantiumTabRooms extends HTMLElement {
       });
       this._load();
     } else if (this._showsCards()) {
-      this.shadowRoot.querySelectorAll("[data-card]").forEach((el) => { el.hass = hass; });
+      this.shadowRoot.querySelectorAll("[data-card], avantium-tab-diagnostic").forEach((el) => { el.hass = hass; });
       this._updateLive();
     }
     else if (this._view.name === "list" && !this._isConfig() && !this._busy) {
@@ -411,7 +411,7 @@ class AvantiumTabRooms extends HTMLElement {
     } else if (action === "config-mode") {
       this._config = el.checked;
       localStorage.setItem("avantium.config", el.checked ? "1" : "0");
-      if (!this._config && ["configuration", "cartes"].includes(this._roomTab)) this._roomTab = "pilotage";
+      if (!this._config && ["configuration", "cartes", "diagnostic"].includes(this._roomTab)) this._roomTab = "pilotage";
       this._render();
     } else if (action === "show-all") {
       this._showAll = el.checked;
@@ -533,7 +533,7 @@ class AvantiumTabRooms extends HTMLElement {
 
   /** Views built from Avantium cards (they need hass and hydration). */
   _showsCards() {
-    return this._view.name === "room" && ["pilotage", "cartes"].includes(this._roomTab);
+    return this._view.name === "room" && ["pilotage", "cartes", "diagnostic"].includes(this._roomTab);
   }
 
   _render() {
@@ -550,6 +550,8 @@ class AvantiumTabRooms extends HTMLElement {
     if (this._showsCards()) {
       this._hydrateCards();
       this._updateLive();
+      const diag = this.shadowRoot.querySelector("avantium-tab-diagnostic");
+      if (diag) diag.hass = this._hass;
     }
     if (this._flash && !this._error) {
       clearTimeout(this._flashTimer);
@@ -572,7 +574,7 @@ class AvantiumTabRooms extends HTMLElement {
   /** Called by the panel header toggle (admins). */
   setConfigMode(on) {
     this._config = on;
-    if (!on && ["configuration", "cartes"].includes(this._roomTab)) this._roomTab = "pilotage";
+    if (!on && ["configuration", "cartes", "diagnostic"].includes(this._roomTab)) this._roomTab = "pilotage";
     if (!on && this._view.name === "assistant") this._view = { name: "list" };
     this._render();
   }
@@ -686,7 +688,7 @@ class AvantiumTabRooms extends HTMLElement {
     for (const eq of r.equipment) (eq.kind ? byKind[eq.kind] : unknown).push(eq);
     const blocking = r.checks.some((c) => c.level === "bloquant");
     const cfg = this._isConfig();
-    if (!cfg && ["configuration", "cartes"].includes(this._roomTab)) this._roomTab = "pilotage";
+    if (!cfg && ["configuration", "cartes", "diagnostic"].includes(this._roomTab)) this._roomTab = "pilotage";
     return `
       <a class="back" data-do="back">‹ Toutes les pièces</a>
       <div class="card hero">
@@ -705,8 +707,9 @@ class AvantiumTabRooms extends HTMLElement {
         ${cfg ? `<button data-do="room-tab" data-tab="configuration" class="${this._roomTab === "configuration" ? "active" : ""}"><ha-icon icon="mdi:devices"></ha-icon>Configuration matérielle</button>` : ""}
         <button data-do="room-tab" data-tab="preferences" class="${this._roomTab === "preferences" ? "active" : ""}"><ha-icon icon="mdi:tune-variant"></ha-icon>Préférences</button>
         ${cfg && r.managed ? `<button data-do="room-tab" data-tab="cartes" class="${this._roomTab === "cartes" ? "active" : ""}"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon>Cartes</button>` : ""}
+        ${cfg && r.managed ? `<button data-do="room-tab" data-tab="diagnostic" class="${this._roomTab === "diagnostic" ? "active" : ""}"><ha-icon icon="mdi:stethoscope"></ha-icon>Diagnostic</button>` : ""}
       </nav>
-      ${this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
+      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
   }
 
   _renderConfig(r, byKind, unknown, blocking) {

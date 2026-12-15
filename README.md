@@ -22,7 +22,7 @@ propose un rôle pour chacun, et crée lui-même les étiquettes manquantes.
 | **Volets** | Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort), pause après une commande manuelle. |
 | **Habitudes de la semaine** | Planning de présence et de sommeil, utile sans capteur ou en secours d'un capteur. |
 | **Cartes** | Cartes Lovelace façon Bubble Card (`custom:avantium-room-card`, `-power-`, `-presence-`, `-dimmer-`, `-lights-`, `-ambiance-`, `-covers-card`), en mode détaillé ou compact. |
-| **Diagnostic** | Pour chaque pièce : pourquoi elle fait ce qu'elle fait, ce que le moteur voit, lampes réelles contre cibles, dernières commandes, journal. |
+| **Diagnostic** | Dans la fiche de chaque pièce (mode Configuration) : pourquoi elle fait ce qu'elle fait, ce que le moteur voit, lampes réelles contre cibles, dernières commandes, journal. |
 
 Le panneau **Avantium** (barre latérale) est ouvert à tous pour l'usage des
 pièces et leurs préférences ; la configuration (pièces, équipements, thèmes,

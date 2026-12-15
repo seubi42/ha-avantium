@@ -284,7 +284,7 @@ Lever et coucher peuvent se faire en crans (`ramp_position`) : `covers_open_step
 
 ## Diagnostic
 
-Onglet admin, module `modules/diagnostic` (aucun réglage, aucune entité). Il lit `RoomEngine.diagnostic()` de chaque pièce gérée et le panneau l'interroge toutes les 2 s :
+Sous-onglet « Diagnostic » de la fiche d'une pièce (mode Configuration, admin), module `modules/diagnostic` (aucun réglage, aucune entité). Il lit `RoomEngine.diagnostic()` de chaque pièce gérée et le panneau l'interroge toutes les 2 s :
 
 - décision et raison, phase (Standard, coucher, sommeil, réveil), mode, ambiance, profil ;
 - entrées : présence et sa source (capteur, main, planning, secours), lux contre le seuil, habitudes de la semaine, minuterie en cours, prochain réveil ;

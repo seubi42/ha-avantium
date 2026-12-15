@@ -41,11 +41,13 @@ const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "
 const KIND_ICONS = { start: "mdi:power", power: "mdi:lightbulb-outline", mode: "mdi:tune-variant", phase: "mdi:weather-night", decision: "mdi:head-cog-outline", covers: "mdi:window-shutter" };
 const ROLES = { ceiling: "Plafonnier", bedside: "Chevet", desk: "Bureau", ambient: "Ambiance", decorative: "Décorative" };
 
+let lastData = null; // shared by instances: a re-created view shows at once
+
 class AvantiumTabDiagnostic extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._data = null;
+    this._data = lastData;
     this._area = localStorage.getItem("avantium.diag.area");
     this._paused = false;
     this._timer = null;
@@ -59,6 +61,10 @@ class AvantiumTabDiagnostic extends HTMLElement {
   }
 
   connectedCallback() {
+    // Inside a room's page: that room only, without the room picker.
+    this._fixed = this.getAttribute("area");
+    if (this._fixed) this._area = this._fixed;
+    if (this._data) this._render();
     this._timer = setInterval(() => { if (!this._paused && !document.hidden) this._load(); }, POLL_MS);
   }
 
@@ -70,7 +76,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
   async _load() {
     if (!this._hass) return;
     try {
-      this._data = await this._hass.callWS({ type: "avantium/module/get", module: MODULE });
+      this._data = lastData = await this._hass.callWS({ type: "avantium/module/get", module: MODULE });
       this._error = null;
     } catch (err) {
       this._error = err.message || String(err);
@@ -113,7 +119,11 @@ class AvantiumTabDiagnostic extends HTMLElement {
     if (!d) body = `<div class="empty">${this._error ? esc(this._error) : "Chargement…"}</div>`;
     else if (!d.rooms.length) body = `<div class="empty">Aucune pièce gérée par Avantium pour l'instant.</div>`;
     else {
-      const room = d.rooms.find((r) => r.area_id === this._area) || d.rooms[0];
+      const room = d.rooms.find((r) => r.area_id === this._area) || (this._fixed ? null : d.rooms[0]);
+      if (!room) {
+        this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap"><div class="empty">Le moteur de cette pièce n'est pas démarré.</div></div>`;
+        return;
+      }
       this._area = room.area_id;
       body = `${this._toolbar(d, room)}${room.engine ? this._room(d, room) : `<div class="empty">Le moteur de cette pièce n'est pas démarré.</div>`}`;
     }
@@ -126,7 +136,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
 
   _toolbar(d, room) {
     return `<div class="toolbar">
-      <div class="chips">${d.rooms.map((r) => `<button class="chip ${r.area_id === room.area_id ? "active" : ""}" data-do="room" data-area="${esc(r.area_id)}">${esc(r.name)}</button>`).join("")}</div>
+      <div class="chips">${this._fixed ? "" : d.rooms.map((r) => `<button class="chip ${r.area_id === room.area_id ? "active" : ""}" data-do="room" data-area="${esc(r.area_id)}">${esc(r.name)}</button>`).join("")}</div>
       <div class="tools">
         ${d.simulating ? `<span class="sim"><ha-icon icon="mdi:clock-fast"></ha-icon>Heure simulée ${hm(d.clock)}</span>` : ""}
         <span class="muted small">Référence ${d.reference_k ?? "—"} K · v${esc(d.version)}</span>
@@ -239,6 +249,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
 const STYLES = `
   :host { display: block; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  :host([area]) .wrap { max-width: none; padding: 0; }
   .card { border: none; border-radius: 18px; }
   .card.flat { padding: 8px 12px; }
   .empty { padding: 40px; text-align: center; color: var(--secondary-text-color); }
