@@ -1,0 +1,474 @@
+# ============================================================
+# Capteur Salon : ESP32-C3 Super Mini
+# Brochage :
+#   GPIO3  : PIR AM312 (OUT)
+#   GPIO4  : KY-040 CLK
+#   GPIO5  : KY-040 DT
+#   GPIO9  : KY-040 SW (strapping BOOT : ne pas appuyer au démarrage)
+#   GPIO10 : Bouton mode variateur (vers GND)
+#   GPIO20 : LD2410C TX (RX ESP)
+#   GPIO21 : LD2410C RX (TX ESP)
+# ⚠️ GPIO6 NE FONCTIONNE PAS sur cette carte (broche HS) : ne pas l'utiliser
+# ============================================================
+
+esphome:
+  name: presknob-lab
+  friendly_name: PresKnob Lab
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # libère l'UART0 (GPIO20/21) pour le radar
+
+api:
+  id: ha_api
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: 8.5dB              # évite le crash au boot de la Super Mini
+  ap: {}
+
+uart:
+  id: ld_uart
+  rx_pin: GPIO20
+  tx_pin: GPIO21
+  baud_rate: 256000
+  parity: NONE
+  stop_bits: 1
+
+ld2410:
+  uart_id: ld_uart
+
+# ---------- Réglages (Configuration de l'appareil dans HA) ----------
+text:
+  - platform: template
+    id: lampe
+    name: Lampe liée                # ex. light.salon ; vide = événements seuls
+    icon: mdi:lightbulb-on-outline
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    on_value:
+      - lambda: |-
+          id(lum_pending) = 0;
+          id(temp_pending) = 0;
+          id(toggle_pending) = false;
+
+number:
+  - platform: template
+    id: fenetre_variateur
+    name: Fenêtre regroupement variateur
+    entity_category: config
+    unit_of_measurement: ms
+    min_value: 100
+    max_value: 1000
+    step: 50
+    initial_value: 500
+    restore_value: true
+    optimistic: true
+  - platform: template
+    id: presence_timeout
+    name: Délai présence intelligente
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 5
+    max_value: 600
+    step: 5
+    initial_value: 60
+    restore_value: true
+    optimistic: true
+  - platform: template
+    id: retour_lum_delai
+    name: Délai retour luminosité
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 5
+    max_value: 300
+    step: 5
+    initial_value: 20
+    restore_value: true
+    optimistic: true
+  - platform: template
+    id: pas_lum
+    name: Pas luminosité
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 25
+    step: 1
+    initial_value: 5
+    restore_value: true
+    optimistic: true
+  - platform: template
+    id: pas_temp
+    name: Pas température
+    entity_category: config
+    unit_of_measurement: K
+    min_value: 50
+    max_value: 500
+    step: 50
+    initial_value: 150
+    restore_value: true
+    optimistic: true
+  - platform: template
+    id: temp_min
+    name: Température min
+    entity_category: config
+    unit_of_measurement: K
+    min_value: 1000
+    max_value: 6500
+    step: 100
+    initial_value: 2200
+    restore_value: true
+    optimistic: true
+  - platform: template
+    id: temp_max
+    name: Température max
+    entity_category: config
+    unit_of_measurement: K
+    min_value: 4000
+    max_value: 20000
+    step: 100
+    initial_value: 9000
+    restore_value: true
+    optimistic: true
+
+select:
+  - platform: template
+    id: mode_variateur
+    name: Mode variateur
+    icon: mdi:knob
+    options:
+      - Luminosité
+      - Température
+    initial_option: Luminosité
+    optimistic: true
+    on_value:
+      - if:
+          condition:
+            lambda: return i == 1;          # Température
+          then:
+            - script.execute: retour_lum
+          else:
+            - script.stop: retour_lum
+
+# ---------- Tampon du variateur (RAM uniquement) ----------
+# Les crans rapprochés sont additionnés, pas mis en file un par un.
+# Une seule action HA est envoyée à la fois, avec retour de succès/erreur.
+globals:
+  - id: lum_pending
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: temp_pending
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: toggle_pending
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: action_busy
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: last_knob_input
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+
+  - id: batch_start
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+
+# Fenêtre démarrant au premier cran, réglable depuis HA.
+# Le bouton marche/arrêt ne subit pas cette temporisation.
+# Les anciennes intentions (> 2 s) ne sont pas rejouées après un lag.
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          if (id(lampe).state.empty() || !id(ha_api).is_connected() ||
+              now - id(last_knob_input) > 2000U) {
+            id(lum_pending) = 0;
+            id(temp_pending) = 0;
+            id(toggle_pending) = false;
+          }
+      - if:
+          condition:
+            lambda: |-
+              return !id(action_busy) && !id(lampe).state.empty() &&
+                     id(ha_api).is_connected() &&
+                     (id(toggle_pending) ||
+                      ((id(lum_pending) != 0 || id(temp_pending) != 0) &&
+                       millis() - id(batch_start) >= (uint32_t) id(fenetre_variateur).state));
+          then:
+            - script.execute: envoyer_variateur
+
+# ---------- Scripts ----------
+script:
+  # Repasse en Luminosité après X s sans action en mode Température
+  - id: retour_lum
+    mode: restart
+    then:
+      - delay: !lambda return id(retour_lum_delai).state * 1000;
+      - select.set:
+          id: mode_variateur
+          option: Luminosité
+
+  # Appui : annule les variations encore en attente, sans interrompre
+  # une commande déjà transmise. Deux appuis en attente s'annulent.
+  - id: lampe_toggle
+    then:
+      - lambda: |-
+          if (id(lampe).state.empty()) return;
+          id(lum_pending) = 0;
+          id(temp_pending) = 0;
+          id(toggle_pending) = !id(toggle_pending);
+          id(last_knob_input) = millis();
+
+  - id: lampe_lum
+    parameters:
+      sens: int
+    then:
+      - lambda: |-
+          if (id(lampe).state.empty()) return;
+          if (id(lum_pending) == 0 && id(temp_pending) == 0)
+            id(batch_start) = millis();
+          int delta = id(lum_pending) + (int) id(pas_lum).state * sens;
+          id(lum_pending) = std::max(-100, std::min(100, delta));
+          id(last_knob_input) = millis();
+
+  - id: lampe_temp
+    parameters:
+      sens: int
+    then:
+      - lambda: |-
+          if (id(lampe).state.empty()) return;
+          if (id(lum_pending) == 0 && id(temp_pending) == 0)
+            id(batch_start) = millis();
+          int delta = id(temp_pending) + (int) id(pas_temp).state * sens;
+          id(temp_pending) = std::max(-20000, std::min(20000, delta));
+          id(last_knob_input) = millis();
+
+  # Point unique d'envoi : aucun autre script ne pilote directement HA.
+  - id: envoyer_variateur
+    mode: single
+    then:
+      - lambda: |-
+          id(action_busy) = true;
+      - if:
+          condition:
+            lambda: return id(toggle_pending);
+          then:
+            - lambda: id(toggle_pending) = false;
+            - homeassistant.action:
+                action: light.toggle
+                data:
+                  entity_id: !lambda return id(lampe).state;
+                on_success:
+                  - lambda: id(action_busy) = false;
+                on_error:
+                  - script.execute: erreur_variateur
+          else:
+            - if:
+                condition:
+                  lambda: return id(lum_pending) != 0;
+                then:
+                  - script.execute:
+                      id: envoyer_lum
+                      delta: !lambda return id(lum_pending);
+                else:
+                  - script.execute:
+                      id: envoyer_temp
+                      delta: !lambda return id(temp_pending);
+
+  - id: envoyer_lum
+    parameters:
+      delta: int
+    then:
+      - lambda: id(lum_pending) = 0;
+      - homeassistant.action:
+          action: light.turn_on
+          data:
+            entity_id: !lambda return id(lampe).state;
+            brightness_step_pct: !lambda return to_string(delta);
+          on_success:
+            - lambda: id(action_busy) = false;
+          on_error:
+            - script.execute: erreur_variateur
+
+  - id: envoyer_temp
+    parameters:
+      delta: int
+    then:
+      - lambda: id(temp_pending) = 0;
+      - homeassistant.action:
+          action: light.turn_on
+          data:
+            entity_id: !lambda return id(lampe).state;
+          data_template:
+            color_temp_kelvin: >-
+              {% set k = state_attr(lampe, 'color_temp_kelvin') | int(4000) %}
+              {% set mn = [state_attr(lampe, 'min_color_temp_kelvin') | int(1000), tmin | int] | max %}
+              {% set mx = [state_attr(lampe, 'max_color_temp_kelvin') | int(20000), tmax | int] | min %}
+              {{ [[k + (delta | int), mn] | max, mx] | min }}
+          variables:
+            lampe: !lambda return id(lampe).state;
+            delta: !lambda return to_string(delta);
+            tmin: !lambda return to_string((int) id(temp_min).state);
+            tmax: !lambda return to_string((int) id(temp_max).state);
+          on_success:
+            - lambda: id(action_busy) = false;
+          on_error:
+            - script.execute: erreur_variateur
+
+  - id: erreur_variateur
+    then:
+      - lambda: |-
+          ESP_LOGW("knob", "Commande HA en echec : tampon abandonne");
+          id(action_busy) = false;
+          id(lum_pending) = 0;
+          id(temp_pending) = 0;
+          id(toggle_pending) = false;
+
+# ---------- Événements (pour automatisations HA) ----------
+event:
+  - platform: template
+    id: ev_bouton
+    name: Bouton variateur
+    device_class: button
+    event_types:
+      - appui
+  - platform: template
+    id: ev_lum
+    name: Variateur luminosité
+    icon: mdi:brightness-6
+    event_types:
+      - plus
+      - moins
+  - platform: template
+    id: ev_temp
+    name: Variateur température
+    icon: mdi:thermometer-lines
+    event_types:
+      - plus
+      - moins
+
+# Indique ce qui a déclenché la Présence intelligente (IR, LD ou IR + LD)
+text_sensor:
+  - platform: template
+    id: source_presence
+    name: Source présence
+    icon: mdi:radar
+
+binary_sensor:
+  - platform: ld2410
+    has_target:
+      id: ld_presence
+      name: Présence LD
+      device_class: occupancy
+    has_moving_target:
+      name: Présence LD mouvement
+      entity_category: diagnostic
+    has_still_target:
+      name: Présence LD immobile
+      entity_category: diagnostic
+
+  - platform: gpio
+    id: ir_motion
+    pin: GPIO3
+    name: Mouvement IR
+    device_class: motion
+
+  - platform: template
+    id: presence_smart
+    name: Présence intelligente
+    device_class: occupancy
+    lambda: return id(ld_presence).state || id(ir_motion).state;
+    filters:
+      - delayed_off: !lambda return id(presence_timeout).state * 1000;
+    on_press:
+      - text_sensor.template.publish:
+          id: source_presence
+          state: !lambda |-
+            bool ir = id(ir_motion).state, ld = id(ld_presence).state;
+            return std::string(ir && ld ? "IR + LD" : ir ? "IR" : "LD");
+
+  # Bouton de l'encodeur
+  - platform: gpio
+    id: encodeur_sw
+    internal: true
+    pin:
+      number: GPIO9                # SW (GPIO6 HS)
+      mode: INPUT_PULLUP
+      inverted: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - event.trigger: { id: ev_bouton, event_type: appui }
+      - script.execute: lampe_toggle
+
+  # Bouton de mode : bascule Luminosité <-> Température
+  - platform: gpio
+    id: bouton_mode
+    internal: true
+    pin:
+      number: GPIO10
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - select.next:
+          id: mode_variateur
+          cycle: true
+
+sensor:
+  - platform: ld2410
+    detection_distance:
+      name: Distance LD
+
+  - platform: rotary_encoder
+    id: encodeur
+    internal: true
+    pin_a:
+      number: GPIO4                # CLK (GPIO6 HS)
+      mode: INPUT_PULLUP
+    pin_b:
+      number: GPIO5                # DT
+      mode: INPUT_PULLUP
+    resolution: 1
+    on_clockwise:
+      - if:
+          condition:
+            lambda: return id(mode_variateur).active_index() == 0;
+          then:
+            - event.trigger: { id: ev_lum, event_type: plus }
+            - script.execute: { id: lampe_lum, sens: 1 }
+          else:
+            - event.trigger: { id: ev_temp, event_type: plus }
+            - script.execute: { id: lampe_temp, sens: 1 }
+            - script.execute: retour_lum
+    on_anticlockwise:
+      - if:
+          condition:
+            lambda: return id(mode_variateur).active_index() == 0;
+          then:
+            - event.trigger: { id: ev_lum, event_type: moins }
+            - script.execute: { id: lampe_lum, sens: -1 }
+          else:
+            - event.trigger: { id: ev_temp, event_type: moins }
+            - script.execute: { id: lampe_temp, sens: -1 }
+            - script.execute: retour_lum
