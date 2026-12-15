@@ -382,8 +382,8 @@ class AvantiumCard extends HTMLElement {
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
       ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
-      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}
-      ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true)}` : ""}`;
+      ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true)}` : ""}
+      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}`;
   }
 
   _compact(r) {
@@ -467,8 +467,9 @@ class AvantiumCard extends HTMLElement {
     return { shown: list.filter((a) => picked.has(a.id)), rest: list.filter((a) => !picked.has(a.id)), list };
   }
 
-  _tile(a, active) {
-    return `<button class="tile ${active ? "active" : ""}" data-act="ambiance" data-value="${esc(a.id)}" style="--c:${esc(a.color)}"><ha-icon icon="${esc(a.icon)}"></ha-icon><span>${esc(a.name)}</span></button>`;
+  _tile(a, active, r) {
+    const sub = a.id === "naturel" && r?.reference_k ? `${r.reference_k} K` : a.id === "blanc" && r?.prefs?.white_kelvin ? `${r.prefs.white_kelvin} K` : "";
+    return `<button class="tile ${active ? "active" : ""}" data-act="ambiance" data-value="${esc(a.id)}" style="--c:${esc(a.color)}"><ha-icon icon="${esc(a.icon)}"></ha-icon><span>${esc(a.name)}${sub ? `<small>${sub}</small>` : ""}</span></button>`;
   }
 
   _ambianceExtras(r) {
@@ -476,14 +477,14 @@ class AvantiumCard extends HTMLElement {
     const effects = Object.entries(en.effects || {});
     const lamp = (id) => r.equipment.find((e) => e.entity_id === id)?.name || id;
     return `${en.ambiance === "blanc" ? `<div class="row-slider"><span>Blanc</span><input type="range" min="1500" max="6500" step="100" value="${r.prefs.white_kelvin}" data-act="white" style="--track:${kelvinGradient(1500, 6500)}"><output class="white-out">${r.prefs.white_kelvin} K</output></div>` : ""}
-      ${en.ambiance === "naturel" ? `<div class="note"><i class="sw" style="background:${kelvinToHex(r.reference_k)}"></i>Lumière naturelle : ${r.reference_k} K en ce moment</div>` : ""}
+
       ${effects.length ? `<div class="note">${effects.map(([id, fx]) => `${esc(lamp(id))} · <b>${esc(fx)}</b>`).join(" · ")}</div>` : ""}`;
   }
 
   _ambianceD(r, inRoom = false) {
     const { shown, rest } = this._tiles(r);
     return `${inRoom ? "" : this._section(this._config.icon || "mdi:creation-outline", this._config.name || "Ambiances")}
-      <div class="tiles">${shown.map((a) => this._tile(a, a.id === r.engine.ambiance)).join("")}
+      <div class="tiles">${shown.map((a) => this._tile(a, a.id === r.engine.ambiance, r)).join("")}
         ${rest.length ? `<button class="tile more" data-act="pop" data-value="ambiances"><ha-icon icon="mdi:dots-horizontal"></ha-icon><span>Autres · ${rest.length}</span></button>` : ""}</div>
       ${this._ambianceExtras(r)}`;
   }
@@ -502,7 +503,7 @@ class AvantiumCard extends HTMLElement {
     const list = all ? t.list : t.rest;
     const custom = (r.ambiance_order || []).length;
     return [`<ha-icon icon="mdi:creation-outline"></ha-icon>`, all ? "Ambiances" : "Autres ambiances", custom ? "Dans l'ordre choisi pour la pièce" : "Un thème choisi rejoint les récents de la pièce",
-      `<div class="tiles">${list.map((a) => this._tile(a, a.id === r.engine.ambiance)).join("")}</div>${all ? this._ambianceExtras(r) : ""}`];
+      `<div class="tiles">${list.map((a) => this._tile(a, a.id === r.engine.ambiance, r)).join("")}</div>${all ? this._ambianceExtras(r) : ""}`];
   }
 
   // ----- dimmer: the lighting card (detailed) or a slider pill (compact)
@@ -827,6 +828,8 @@ const STYLES = `
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .tile { height: 84px; border-radius: 20px; background: var(--av-panel); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; text-align: center; padding: 0 6px; transition: background .25s; }
   .tile ha-icon { --mdc-icon-size: 26px; color: var(--c); }
+  .tile span { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+  .tile small { font-size: 11px; font-weight: 400; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .tile.active { background: color-mix(in srgb, var(--av-violet) 32%, var(--av-panel)); font-weight: 600; }
   .tile.more { background: color-mix(in srgb, var(--av-panel) 60%, transparent); color: var(--secondary-text-color); }
   .tile.more ha-icon { color: var(--secondary-text-color); }
