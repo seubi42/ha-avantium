@@ -97,10 +97,10 @@ class AvantiumTabRooms extends HTMLElement {
       this._store.subscribe(() => {
         if (this._store.data === this._data) return;
         this._data = this._store.data;
-        if (!(this._view.name === "room" && this._roomTab === "pilotage")) this._render();
+        if (!this._showsCards()) this._render();
       });
       this._load();
-    } else if (this._view.name === "room" && this._roomTab === "pilotage") {
+    } else if (this._showsCards()) {
       this.shadowRoot.querySelectorAll("[data-card]").forEach((el) => { el.hass = hass; });
       this._updateLive();
     }
@@ -181,7 +181,7 @@ class AvantiumTabRooms extends HTMLElement {
         this._render();
         break;
       case "copy-card": {
-        const yaml = cardYaml(el.dataset.type, { area: this._view.area, mode: this._cardMode });
+        const yaml = cardYaml(el.dataset.type, { area: this._view.area, mode: el.dataset.mode || "detaille" });
         navigator.clipboard?.writeText(yaml).then(
           () => { this._flash = "Carte copiée : dans un tableau, Modifier › Ajouter une carte › Manuel, puis collez."; this._render(); },
           () => { this._flash = `Copie impossible ici. YAML : ${yaml.replace(/\n/g, " · ")}`; this._render(); },
@@ -336,7 +336,7 @@ class AvantiumTabRooms extends HTMLElement {
     } else if (action === "config-mode") {
       this._config = el.checked;
       localStorage.setItem("avantium.config", el.checked ? "1" : "0");
-      if (!this._config && this._roomTab === "configuration") this._roomTab = "pilotage";
+      if (!this._config && ["configuration", "cartes"].includes(this._roomTab)) this._roomTab = "pilotage";
       this._render();
     } else if (action === "show-all") {
       this._showAll = el.checked;
@@ -447,12 +447,17 @@ class AvantiumTabRooms extends HTMLElement {
     });
   }
 
+  /** Views built from Avantium cards (they need hass and hydration). */
+  _showsCards() {
+    return this._view.name === "room" && ["pilotage", "cartes"].includes(this._roomTab);
+  }
+
   _render() {
     const view = !this._data ? this._skeleton() : this._view.name === "room" ? this._renderRoom() : this._view.name === "assistant" ? this._renderAssistant() : this._renderList();
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
       <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
-    if (this._view.name === "room" && this._roomTab === "pilotage") {
+    if (this._showsCards()) {
       this._hydrateCards();
       this._updateLive();
     }
@@ -477,7 +482,7 @@ class AvantiumTabRooms extends HTMLElement {
   /** Called by the panel header toggle (admins). */
   setConfigMode(on) {
     this._config = on;
-    if (!on && this._roomTab === "configuration") this._roomTab = "pilotage";
+    if (!on && ["configuration", "cartes"].includes(this._roomTab)) this._roomTab = "pilotage";
     if (!on && this._view.name === "assistant") this._view = { name: "list" };
     this._render();
   }
@@ -580,7 +585,7 @@ class AvantiumTabRooms extends HTMLElement {
     for (const eq of r.equipment) (eq.kind ? byKind[eq.kind] : unknown).push(eq);
     const blocking = r.checks.some((c) => c.level === "bloquant");
     const cfg = this._isConfig();
-    if (!cfg && this._roomTab === "configuration") this._roomTab = "pilotage";
+    if (!cfg && ["configuration", "cartes"].includes(this._roomTab)) this._roomTab = "pilotage";
     return `
       <a class="back" data-do="back">‹ Toutes les pièces</a>
       <div class="card hero">
@@ -598,8 +603,9 @@ class AvantiumTabRooms extends HTMLElement {
         <button data-do="room-tab" data-tab="pilotage" class="${this._roomTab === "pilotage" ? "active" : ""}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Pilotage</button>
         ${cfg ? `<button data-do="room-tab" data-tab="configuration" class="${this._roomTab === "configuration" ? "active" : ""}"><ha-icon icon="mdi:devices"></ha-icon>Configuration matérielle</button>` : ""}
         <button data-do="room-tab" data-tab="preferences" class="${this._roomTab === "preferences" ? "active" : ""}"><ha-icon icon="mdi:tune-variant"></ha-icon>Préférences</button>
+        ${cfg && r.managed ? `<button data-do="room-tab" data-tab="cartes" class="${this._roomTab === "cartes" ? "active" : ""}"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon>Cartes</button>` : ""}
       </nav>
-      ${this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
+      ${this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
   }
 
   _renderConfig(r, byKind, unknown, blocking) {
@@ -701,30 +707,29 @@ class AvantiumTabRooms extends HTMLElement {
   _renderPilot(r) {
     if (!r.managed) return `<div class="empty">Ajoutez la pièce à AVANTIUM et confirmez ses équipements pour la piloter ici.</div>`;
     const covers = this._active(r, "cover");
-    const mode = this._cardMode;
-    const slot = (type, label) => `<div class="slot ${mode}">
-        <div class="slot-bar"><span>${label}</span><button class="icon-btn mini" data-do="copy-card" data-type="${type}" title="Copier pour un tableau"><ha-icon icon="mdi:content-copy"></ha-icon></button></div>
+    return `<div class="pilot-main"><avantium-room-card data-card='${esc(JSON.stringify({ area: r.area_id, mode: "detaille" }))}'></avantium-room-card>
+      ${covers.length ? `<h3 class="section">Volets <span>${covers.length}</span></h3><div class="pilot-covers">${covers.map((e) => this._coverTile(e)).join("")}</div>` : ""}</div>`;
+  }
+
+  /** Admin, configuration mode: every card of the room, detailed and compact, to copy. */
+  _renderCards(r) {
+    const cards = [
+      ["avantium-room-card", "Pièce entière", "Pastilles, éclairage et ambiances. En compact : une pilule variateur."],
+      ["avantium-presence-card", "Présence", "Pastille de présence ; un appui ouvre les choix Capteur, Je suis là, Pièce vide, Planning."],
+      ["avantium-power-card", "Marche", "Allumé, Auto éclairage, Sommeil. En compact : bulle Auto avec interrupteur."],
+      ["avantium-dimmer-card", "Variateur", "Barre à glisser et bouton vers la popup des lampes."],
+      ["avantium-lights-card", "Lampes", "Ligne de résumé, ou une pastille par lampe en compact."],
+      ["avantium-ambiance-card", "Ambiances", "Naturel, Blanc, ambiances récentes et « Autres ». En compact : une bulle."],
+    ];
+    const cell = (type, mode) => `<div class="cards-cell">
+        <div class="slot-bar"><span>${mode === "compact" ? "Compact" : "Détaillé"}</span><button class="icon-btn mini" data-do="copy-card" data-type="${type}" data-mode="${mode}" title="Copier pour un tableau"><ha-icon icon="mdi:content-copy"></ha-icon></button></div>
         <${type} data-card='${esc(JSON.stringify({ area: r.area_id, mode }))}'></${type}>
       </div>`;
-    return `
-      <div class="pilot-bar">
-        <div class="segmented small-seg">${[["detaille", "Détaillé", "mdi:view-agenda-outline"], ["compact", "Compact", "mdi:minus-box-outline"]].map(([k, l, i]) => `<button data-do="card-mode" data-mode="${k}" class="${mode === k ? "active" : ""}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</div>
-        <span class="hint">Chaque bloc est une carte Avantium : copiez-la (<ha-icon icon="mdi:content-copy"></ha-icon>) et collez-la dans un tableau de bord.</span>
-        <button class="btn small-btn" data-do="copy-card" data-type="avantium-room-card"><ha-icon icon="mdi:content-copy"></ha-icon>Copier toute la pièce</button>
-      </div>
-      ${mode === "detaille" ? `<div class="pilot-room">
-        <div class="pilot-main"><avantium-room-card data-card='${esc(JSON.stringify({ area: r.area_id, mode }))}'></avantium-room-card></div>
-        <div class="pilot-copy"><div class="slot-bar"><span>Cartes de cette pièce</span></div>
-          ${[["avantium-room-card", "Pièce entière", "Pastilles, éclairage et ambiances"], ["avantium-presence-card", "Présence", "Pastille et popup de choix"], ["avantium-power-card", "Marche", "Allumé, Auto éclairage, Sommeil"], ["avantium-dimmer-card", "Variateur", "Barre et popup des lampes"], ["avantium-lights-card", "Lampes", "Ligne qui ouvre les lampes"], ["avantium-ambiance-card", "Ambiances", "Bases, récentes et Autres"]].map(([t, l, d]) => `<button class="copy-row" data-do="copy-card" data-type="${t}"><span><b>${l}</b><small>${d}</small></span><ha-icon icon="mdi:content-copy"></ha-icon></button>`).join("")}
-        </div></div>` : `<div class="pilot-cards compact">
-        ${slot("avantium-presence-card", "Présence")}
-        ${slot("avantium-power-card", "Auto éclairage")}
-        ${slot("avantium-dimmer-card", "Variateur")}
-        ${slot("avantium-ambiance-card", "Ambiance")}
-        ${slot("avantium-room-card", "Pièce (pilule)")}
-        <div class="wide-slot">${slot("avantium-lights-card", "Lampes")}</div>
-      </div>`}
-      ${covers.length ? `<h3 class="section">Volets <span>${covers.length}</span></h3><div class="pilot-grid">${covers.map((e) => this._coverTile(e)).join("")}</div>` : ""}`;
+    return `<div class="notice"><ha-icon icon="mdi:content-copy"></ha-icon><span>Chaque bloc est une carte Avantium. Copiez-la, puis dans un tableau : <b>Modifier › Ajouter une carte › Manuel</b>, et collez. Les cartes apparaissent aussi dans la liste des cartes, sous « Avantium ».</span></div>
+      ${cards.map(([type, label, desc]) => `<div class="cards-row">
+        <div class="cards-label"><b>${label}</b><small>${desc}</small><code>custom:${type}</code></div>
+        ${cell(type, "detaille")}${cell(type, "compact")}
+      </div>`).join("")}`;
   }
 
   _coverTile(e) {
@@ -747,7 +752,7 @@ class AvantiumTabRooms extends HTMLElement {
   /** Refresh live values in place, without touching a slider being dragged. */
   _updateLive() {
     const root = this.shadowRoot;
-    if (!root.querySelector(".pilot-cards, .pilot-room")) return;
+    if (!root.querySelector(".pilot-main")) return;
     const states = this._hass.states;
     const focused = root.activeElement;
     const setRange = (input, value) => {
@@ -1282,13 +1287,13 @@ const STYLES = `
   .pilot-cards.compact { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
   .pilot-cards.detaille .slot:first-child, .pilot-cards.detaille .slot:nth-child(2) { grid-column: 1 / -1; }
   .wide-slot { grid-column: 1 / -1; }
-  .pilot-room { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-bottom: 16px; }
-  .pilot-main { flex: 1 1 380px; max-width: 520px; min-width: 0; }
-  .pilot-copy { flex: 0 1 260px; display: flex; flex-direction: column; gap: 6px; }
-  .copy-row { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: var(--card-background-color); }
-  .copy-row span { flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
-  .copy-row b { font-size: 14px; font-weight: 600; } .copy-row small { font-size: 12px; color: var(--secondary-text-color); }
-  .copy-row ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+  .pilot-main { max-width: 560px; margin: 0 auto 16px; }
+  .pilot-covers { display: flex; flex-direction: column; gap: 10px; }
+  .cards-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; padding: 18px 0; border-top: 1px solid var(--divider-color); }
+  .cards-label { display: flex; flex-direction: column; gap: 4px; }
+  .cards-label b { font-size: 15px; } .cards-label small { font-size: 12px; color: var(--secondary-text-color); line-height: 1.4; }
+  .cards-label code { font-size: 11px; color: var(--secondary-text-color); margin-top: 4px; }
+  @media (max-width: 900px) { .cards-row { grid-template-columns: 1fr; } }
   .slot-bar { display: flex; align-items: center; justify-content: space-between; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--secondary-text-color); margin: 0 6px 6px; }
   .slot-bar .icon-btn { opacity: .55; }
   .slot:hover .slot-bar .icon-btn { opacity: 1; }
