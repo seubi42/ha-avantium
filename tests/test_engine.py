@@ -723,3 +723,25 @@ async def test_room_white_range_bounds_every_lamp(hass: HomeAssistant, house, en
     # A minimum above the maximum is refused.
     msg = await _ws(client, action="set_prefs", area_id=prime.id, changes={"range_min_k": 5000, "range_max_k": 4000})
     assert not msg["success"]
+
+
+async def test_lamp_back_gets_room_light(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    await hass.async_block_till_done()
+    hass.states.async_set(ids["bedside"], "unavailable")
+    await hass.async_block_till_done()
+    before = len(on)
+    hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"]})
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))  # paced commands
+    await hass.async_block_till_done()
+    assert any(c.data["entity_id"] == ids["bedside"] for c in on[before:])
+    # A plain change of the lamp sends nothing
+    before = len(on)
+    hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"], "brightness": 10})
+    await hass.async_block_till_done()
+    assert len(on) == before

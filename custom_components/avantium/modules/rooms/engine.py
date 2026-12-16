@@ -176,7 +176,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         room = self.room()
         ids = tuple(sorted(
             eq.entity.entity_id
-            for kind in (Kind.PRESENCE, Kind.ILLUMINANCE)
+            for kind in (Kind.PRESENCE, Kind.ILLUMINANCE, Kind.LIGHT)
             for eq in (active_equipment(room, kind) if room else [])
         ))
         if ids == self._watched and self._unsub_states:
@@ -189,7 +189,18 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self._unsub_states = async_track_state_change_event(self.hass, ids, self._async_sensor_changed)
 
     @callback
-    def _async_sensor_changed(self, _event: Event) -> None:
+    def _async_sensor_changed(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id", "")
+        if entity_id.startswith("light."):
+            # A lamp back after a power cut or a reboot (a WLED strip restarts on
+            # its boot preset…) gets the room's light again.
+            old, new = event.data.get("old_state"), event.data.get("new_state")
+            back = (old is None or old.state in ("unavailable", "unknown")) and new is not None \
+                and new.state not in ("unavailable", "unknown")
+            if back and self.state["on"] and not self.transition:
+                self._log("decision", f"{new.name} de nouveau joignable : lumière de la pièce renvoyée")
+                self.hass.async_create_task(self.async_apply())
+            return
         self.evaluate()
 
     @callback
