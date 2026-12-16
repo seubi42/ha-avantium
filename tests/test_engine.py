@@ -194,6 +194,14 @@ async def test_theme_wled_scene(hass: HomeAssistant, house, entry, hass_ws_clien
     values = {c.data["entity_id"]: c.data["value"] for c in numbers}
     assert values.get(speed.entity_id) == expected[1]
     assert intensity.entity_id not in values if expected[2] == 160 else values[intensity.entity_id] == expected[2]
+    # Back to Naturel: the strip leaves its effect for Solid
+    hass.states.async_set(strip.entity_id, "on", {"supported_color_modes": ["rgb"], "effect": sent["effect"],
+                                                  "effect_list": ["Solid", "Fire 2012", "Fire Flicker"]})
+    before = len(on)
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="naturel")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done()
+    assert [c.data.get("effect") for c in on[before:] if c.data["entity_id"] == strip.entity_id][-1] == "Solid"
 
 
 async def test_simulated_white(hass: HomeAssistant, house, entry, hass_ws_client, hass_admin_user) -> None:

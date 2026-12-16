@@ -14,11 +14,12 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from ...core.color import simulated_white
-from ...core.themes import Lamp
+from ...core.themes import WLED, Lamp
 from ..themes.module import wled_sibling
 from .engine_const import PRELIGHT_S, MIN_GAP_S
 
 _LOGGER = logging.getLogger(__name__)
+WLED_SOLID = "Solid"
 
 
 class LampOutput:
@@ -87,6 +88,15 @@ class LampOutput:
         the previous one, only the latest is kept and sent when the gap is over.
         """
         entity = data.get("entity_id")
+        if domain == "light" and isinstance(entity, str) and service == "turn_on" and "effect" not in data:
+            # A WLED strip keeps playing its effect under a plain colour or white:
+            # back to Solid when Avantium no longer plays a WLED scene on it.
+            state = self.hass.states.get(entity)
+            current = state.attributes.get("effect") if state else None
+            if current and current != WLED_SOLID and (entry := er.async_get(self.hass).async_get(entity)) \
+                    and entry.platform == WLED and WLED_SOLID in (state.attributes.get("effect_list") or []):
+                data = {**data, "effect": WLED_SOLID}
+                self._effects.pop(entity, None)
         if domain == "light" and isinstance(entity, str):
             if service == "turn_on" and data.get("color_temp_kelvin"):
                 self._last_kelvin[entity] = int(data["color_temp_kelvin"])
