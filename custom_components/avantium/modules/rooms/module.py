@@ -145,8 +145,10 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "resume_covers", "reevaluate", "auto_power", "automations"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "resume_covers", "reevaluate", "auto_power", "automations", "set_my_appearance", "reset_my_appearance"}
     )
+    # Actions that act for the user who sends them: the websocket adds their id.
+    user_scoped_actions = frozenset({"set_my_appearance", "reset_my_appearance"})
 
     # Hardware limits of a room (white range): set in the room's hardware
     # configuration, so by administrators only.
@@ -193,6 +195,13 @@ class RoomsModule(AvantiumModule):
             self._appearance = validate_appearance({}, dict(stored.get("appearance") or {}))
         except ValueError:
             self._appearance = dict(APPEARANCE_DEFAULTS)
+        # Personal card style of each HA user who chose one (none = house style).
+        self._user_appearance = {}
+        for user_id, look in (stored.get("user_appearance") or {}).items():
+            try:
+                self._user_appearance[str(user_id)] = validate_appearance({}, dict(look or {}))
+            except ValueError:
+                continue
         if "custom" in stored:
             self._custom = {k: [g for g in v if g in PREF_GROUPS] for k, v in stored["custom"].items()}
         else:
@@ -750,6 +759,17 @@ class RoomsModule(AvantiumModule):
         elif action == "reset_appearance":
             self._appearance = dict(APPEARANCE_DEFAULTS)
             self._save()
+        elif action == "set_my_appearance":
+            user_id = changes.get("user_id")
+            if not user_id:
+                raise ValueError("Utilisateur inconnu")
+            # A first personal style starts from the house style.
+            base = self._user_appearance.get(user_id, self._appearance)
+            self._user_appearance[user_id] = validate_appearance(base, changes.get("changes", {}))
+            self._save()
+        elif action == "reset_my_appearance":
+            if self._user_appearance.pop(str(changes.get("user_id")), None) is not None:
+                self._save()
         elif action == "set_house_prefs":
             self.set_house_prefs(changes.get("changes", {}))
             for engine in self.engines.values():
@@ -947,7 +967,20 @@ class RoomsModule(AvantiumModule):
             "order": self._order, "hidden": self._hidden, "commands": self._commands,
             "house": self._house, "custom": self._custom,
             "appearance": self._appearance,
+            "user_appearance": self._user_appearance,
         })
+
+    def for_user(self, snapshot: dict[str, Any], user_id: str | None) -> dict[str, Any]:
+        """The snapshot as one user sees it: their own card style, if they chose one."""
+        own = self._user_appearance.get(user_id or "")
+        house = snapshot.get("appearance", dict(self._appearance))
+        return {
+            **snapshot,
+            "appearance_house": house,
+            "my_appearance": dict(own) if own else None,
+            "appearance_users": len(self._user_appearance),
+            "appearance": dict(own) if own else house,
+        }
 
     def command_mapping(self, area_id: str, entity_id: str) -> dict[str, str]:
         """Gestures chosen by hand for a control (the others use their default)."""

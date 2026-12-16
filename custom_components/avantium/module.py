@@ -27,6 +27,8 @@ class AvantiumModule(ABC):
     user_readable: bool = False
     #: ``changes["action"]`` values non-admin users may send (everyday use).
     user_actions: frozenset[str] = frozenset()
+    #: Actions done for the sender: the websocket adds ``changes["user_id"]``.
+    user_scoped_actions: frozenset[str] = frozenset()
 
     def allowed(self, is_admin: bool, changes: dict[str, Any] | None = None) -> bool:
         """Can this user read (``changes`` is None) or apply ``changes``?"""
@@ -59,6 +61,10 @@ class AvantiumModule(ABC):
     @abstractmethod
     async def async_update(self, changes: dict[str, Any]) -> dict[str, Any]:
         """Apply settings changes from the panel, return the new snapshot."""
+
+    def for_user(self, snapshot: dict[str, Any], user_id: str | None) -> dict[str, Any]:
+        """The snapshot as seen by one user (default: the same for everyone)."""
+        return snapshot
 
     def preview(self, changes: dict[str, Any]) -> dict[str, Any]:
         """Snapshot with unsaved changes applied (live preview in the panel)."""

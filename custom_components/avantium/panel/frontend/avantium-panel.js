@@ -128,6 +128,11 @@ class AvantiumPanel extends HTMLElement {
         nav a:hover { color: var(--primary-text-color); }
         nav a.active { color: var(--av-accent); background: color-mix(in srgb, var(--av-accent) 18%, transparent); font-weight: 500; }
         .page { max-width: 1100px; margin: 0 auto; padding: 12px 16px 16px; }
+        .look-dlg { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; background: rgba(0, 0, 0, .55); box-sizing: border-box; }
+        .look-dlg.open { display: flex; }
+        .look-box { width: min(1000px, 100%); padding: 18px 18px 22px; border-radius: 28px; background: var(--primary-background-color); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); box-sizing: border-box; }
+        .look-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+        .look-head h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
         .house { max-width: 1100px; margin: 0 auto; padding: 4px 16px 0; box-sizing: border-box; }
       </style>
       <header>
@@ -136,12 +141,17 @@ class AvantiumPanel extends HTMLElement {
         <h1>Avantium</h1>
         <span class="grow"></span>
         ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<button class="cfg ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" role="switch" aria-checked="${localStorage.getItem("avantium.config") === "1"}" aria-label="Configuration" title="Configuration : pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="${localStorage.getItem("avantium.config") === "1" ? "mdi:cog" : "mdi:cog-outline"}"></ha-icon></button>` : ""}
+        ${this._hass?.user?.is_admin ? "" : `<button class="cfg look" aria-label="Mon apparence" title="Mon apparence : le style de vos cartes Avantium (réglage personnel)"><ha-icon icon="mdi:palette-outline"></ha-icon></button>`}
       </header>
       <nav>
         ${this._tabs().map((t) => `<a href="${routeUrl(t.path)}" data-tab="${t.key}" class="${t.key === this._tab ? "active" : ""}">${t.label}</a>`).join("")}
       </nav>
       <div class="house"><avantium-house-bar></avantium-house-bar></div>
-      <div class="page"></div>`;
+      <div class="page"></div>
+      ${this._hass?.user?.is_admin ? "" : `<div class="look-dlg" role="dialog" aria-modal="true" aria-label="Mon apparence"><div class="look-box">
+        <div class="look-head"><ha-icon icon="mdi:palette-outline"></ha-icon><h2>Mon apparence</h2><button class="cfg look-close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <avantium-appearance-settings scope="me"></avantium-appearance-settings>
+      </div></div>`}`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
@@ -164,6 +174,18 @@ class AvantiumPanel extends HTMLElement {
       btn.querySelector("ha-icon").setAttribute("icon", on ? "mdi:cog" : "mdi:cog-outline");
       page.setConfigMode?.(on);
     });
+    // Users who are not admins set their own card style here (Général is for admins).
+    const dlg = this.shadowRoot.querySelector(".look-dlg");
+    if (dlg) {
+      const close = () => dlg.classList.remove("open");
+      this.shadowRoot.querySelector("button.look").addEventListener("click", () => {
+        dlg.querySelector("avantium-appearance-settings").hass = this._hass;
+        dlg.classList.add("open");
+      });
+      this.shadowRoot.querySelector("button.look-close").addEventListener("click", close);
+      dlg.addEventListener("click", (ev) => { if (ev.target === dlg) close(); });
+      dlg.addEventListener("keydown", (ev) => { if (ev.key === "Escape") close(); });
+    }
     page.route = this._rest || [];
     this._rest = null;
     page.hass = this._hass;

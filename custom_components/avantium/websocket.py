@@ -72,7 +72,7 @@ def ws_module_get(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         if not module.allowed(connection.user.is_admin):
             _unauthorized(connection, msg)
             return
-        connection.send_result(msg["id"], module.snapshot())
+        connection.send_result(msg["id"], module.for_user(module.snapshot(), connection.user.id))
 
 
 @websocket_api.websocket_command(
@@ -133,12 +133,16 @@ async def ws_module_update(hass: HomeAssistant, connection, msg: dict[str, Any])
         if not module.allowed(connection.user.is_admin, msg["changes"]):
             _unauthorized(connection, msg)
             return
+        changes = msg["changes"]
+        if changes.get("action") in module.user_scoped_actions:
+            # Always the sender's own id, never one sent by the client.
+            changes = {**changes, "user_id": connection.user.id}
         try:
-            result = await module.async_update(msg["changes"])
+            result = await module.async_update(changes)
         except ValueError as err:
             connection.send_error(msg["id"], "invalid", str(err))
             return
-        connection.send_result(msg["id"], result)
+        connection.send_result(msg["id"], module.for_user(result, connection.user.id) if isinstance(result, dict) else result)
 
 
 @websocket_api.require_admin

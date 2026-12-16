@@ -282,6 +282,36 @@ async def test_card_appearance(hass: HomeAssistant, house, entry, hass_ws_client
     assert msg["result"]["appearance"]["fond"] == "plein"
 
 
+async def test_personal_appearance(hass: HomeAssistant, house, entry, hass_ws_client, hass_read_only_access_token) -> None:
+    admin = await hass_ws_client(hass)
+    other = await hass_ws_client(hass, hass_read_only_access_token)
+    await _ws(admin, action="set_appearance", changes={"fond": "verre"})
+    # A user who is not an admin follows the house style until they choose their own.
+    await other.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    data = (await other.receive_json())["result"]
+    assert data["my_appearance"] is None and data["appearance"]["fond"] == "verre"
+    msg = await _ws(other, action="set_appearance", changes={"fond": "plein"})
+    assert not msg["success"]  # the house style stays with admins
+    # Their own style starts from the house style; the id sent by the client is ignored.
+    msg = await _ws(other, action="set_my_appearance", changes={"densite": "mural"}, user_id="someone-else")
+    assert msg["success"], msg
+    res = msg["result"]
+    assert res["my_appearance"]["densite"] == "mural" and res["my_appearance"]["fond"] == "verre"
+    assert res["appearance"] == res["my_appearance"] and res["appearance_house"]["densite"] == "confort"
+    assert res["appearance_users"] == 1
+    msg = await _ws(other, action="set_my_appearance", changes={"densite": "geant"})
+    assert not msg["success"]
+    # The admin still sees the house style, and changing it does not touch the personal one.
+    msg = await _ws(admin, action="set_appearance", changes={"forme": "net"})
+    assert msg["result"]["my_appearance"] is None and msg["result"]["appearance"]["forme"] == "net"
+    await other.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    data = (await other.receive_json())["result"]
+    assert data["appearance"]["forme"] == "pilule" and data["appearance"]["densite"] == "mural"
+    # Back to the house style.
+    msg = await _ws(other, action="reset_my_appearance")
+    assert msg["result"]["my_appearance"] is None and msg["result"]["appearance"]["forme"] == "net"
+
+
 async def test_house_defaults_and_custom_blocks(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
     prime, hub, _ids = house
     client = await hass_ws_client(hass)
