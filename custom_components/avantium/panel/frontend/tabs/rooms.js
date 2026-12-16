@@ -16,6 +16,7 @@ const { paintRanges, skeletonCards, emptyState } = await import(`../components/t
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
 const { PrefsMethods } = await import(`./rooms-prefs.js${V}`);
+await import(`./history.js${V}`);
 
 class AvantiumTabRooms extends HTMLElement {
   constructor() {
@@ -89,7 +90,7 @@ class AvantiumTabRooms extends HTMLElement {
       });
       this._load();
     } else if (this._showsCards()) {
-      this.shadowRoot.querySelectorAll("[data-card], avantium-tab-diagnostic").forEach((el) => { el.hass = hass; });
+      this.shadowRoot.querySelectorAll("[data-card], avantium-tab-diagnostic, avantium-room-history").forEach((el) => { el.hass = hass; });
       this._updateLive();
     }
     else if (this._view.name === "list" && !this._isConfig() && !this._busy) {
@@ -574,7 +575,7 @@ class AvantiumTabRooms extends HTMLElement {
     if (this._showsCards()) {
       this._hydrateCards();
       this._updateLive();
-      const diag = this.shadowRoot.querySelector("avantium-tab-diagnostic");
+      const diag = this.shadowRoot.querySelector("avantium-tab-diagnostic, avantium-room-history");
       if (diag) diag.hass = this._hass;
     }
     if (this._flash && !this._error) {
@@ -627,7 +628,7 @@ class AvantiumTabRooms extends HTMLElement {
   _gotoRoom(area) {
     const r = this._room(area);
     if (!r) return;
-    if (!r.managed && ["pilotage", "preferences", "cartes", "diagnostic"].includes(this._roomTab)) this._roomTab = this._isConfig() ? "configuration" : "pilotage";
+    if (!r.managed && ["pilotage", "preferences", "cartes", "diagnostic", "historique"].includes(this._roomTab)) this._roomTab = this._isConfig() ? "configuration" : "pilotage";
     this._profile = r.engine?.profile || "standard";
     this._showAll = false;
     this._openKinds = new Set();
@@ -640,6 +641,7 @@ class AvantiumTabRooms extends HTMLElement {
       ["pilotage", "mdi:gesture-tap-button", "Pilotage", true],
       ["configuration", "mdi:devices", "Matériel", cfg],
       ["preferences", "mdi:tune-variant", "Préférences", true],
+      ["historique", "mdi:history", "Historique", r.managed],
       ["cartes", "mdi:view-dashboard-edit-outline", "Cartes", cfg && r.managed],
       ["diagnostic", "mdi:stethoscope", "Diagnostic", cfg && r.managed],
     ].filter((t) => t[3]);
@@ -698,7 +700,7 @@ class AvantiumTabRooms extends HTMLElement {
           ${r.managed ? `<button class="btn danger" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'Avantium</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button>`}
         </div>
       </div>` : ""}
-      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
+      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "historique" && r.managed ? `<avantium-room-history area="${esc(r.area_id)}"></avantium-room-history>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
   }
 
 }

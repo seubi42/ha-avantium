@@ -23,6 +23,8 @@ propose un rôle pour chacun, et crée lui-même les étiquettes manquantes.
 | **Habitudes de la semaine** | Planning de présence et de sommeil, utile sans capteur ou en secours d'un capteur. |
 | **Cartes** | Cartes Lovelace façon Bubble Card (`custom:avantium-room-card`, `-power-`, `-presence-`, `-dimmer-`, `-lights-`, `-ambiance-`, `-covers-card`), en mode détaillé ou compact. Style réglable : un style « Maison » dans Général › Apparence (forme, fond, couleur d'accent, densité jusqu'au mode Mural), que chaque carte peut passer « Sur mesure » dans son éditeur ; sous-boutons au choix sur la pilule de la pièce. |
 | **Diagnostic** | Dans la fiche de chaque pièce (mode Configuration) : pourquoi elle fait ce qu'elle fait, ce que le moteur voit, lampes réelles contre cibles, dernières commandes, journal. |
+| **Historique** | Sous-onglet de chaque pièce, pour tous : « pourquoi la lumière a fait ça ». Chaque décision avec qui a agi (automatique, à la main, commande murale), la présence, la luminosité et la lumière donnée. Gardé 48 h, même après un redémarrage. |
+| **Sauvegarde** | Onglet admin : un fichier .json avec tous les réglages (pièces gérées et rôles des équipements compris), restauration en choisissant les parties, annulable une fois. |
 | **Plan** | Dessin de la maison (murs, pièces reliées aux pièces HA, fenêtres et portes) dans l'onglet Plan, plein écran. Carte `custom:avantium-plan-card` : les pièces s'allument avec leur vraie couleur, les volets et portes sont des témoins, un appui sur une pièce ouvre sa carte Avantium. |
 
 Le panneau **Avantium** (barre latérale) est ouvert à tous pour l'usage des

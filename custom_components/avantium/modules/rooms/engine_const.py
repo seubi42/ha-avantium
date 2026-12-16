@@ -16,7 +16,9 @@ CIRCADIAN_TRANSITION_S = 30
 SIMULATION_TRANSITION_S = 1  # while the hour is simulated, follow it quickly
 FOLLOW_GAP_S = 1.0  # natural-light updates: at most one per lamp per second (Zigbee)
 TRANSITION_TICK = timedelta(seconds=20)  # one command per lamp per tick during bedtime / wake-up
-JOURNAL_MAX = 60  # decisions kept per room for the Diagnostic tab
+JOURNAL_MAX = 200  # decisions kept per room (Historique and Diagnostic)
+JOURNAL_KEEP = timedelta(hours=48)  # older lines are dropped at start-up
+JOURNAL_SAVE_DELAY_S = 30  # the journal file is written at most this often
 COMMANDS_MAX = 15  # last light commands kept per room
 PRELIGHT_S = 0.6  # an off lamp is first lit at 1/255 in the right colour, then raised
 PRELIGHT_FADE_S = 1  # soft rise to its level, once the colour is right

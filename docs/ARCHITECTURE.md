@@ -311,9 +311,25 @@ Sous-onglet « Diagnostic » de la fiche d'une pièce (mode Configuration, admin
 - décision et raison, phase (Standard, coucher, sommeil, réveil), mode, ambiance, profil ;
 - entrées : présence et sa source (capteur, main, planning, secours), lux contre le seuil, habitudes de la semaine, minuterie en cours, prochain réveil ;
 - lampes : état réel à côté de la cible calculée (écart signalé, lampe indisponible en rouge) ;
-- capteurs bruts, 15 dernières commandes `light.*` (avec les refus de HA), journal des 60 dernières décisions.
+- capteurs bruts, 15 dernières commandes `light.*` (avec les refus de HA), journal des 200 dernières décisions.
 
-Le journal est alimenté par `_journal()`, appelé à chaque notification du moteur : il compare l'état (allumé, mode, ambiance, profil, sommeil, transition, raison) au précédent et note chaque différence. Rien n'est persisté. Action : `clear_journal`.
+Le journal est alimenté par `_journal()`, appelé à chaque notification du moteur : il compare l'état (allumé, mode, ambiance, profil, sommeil, transition, raison) au précédent et note chaque différence. Action : `clear_journal`.
+
+## Historique
+
+Sous-onglet « Historique » de la fiche d'une pièce gérée, pour **tous les utilisateurs** (`panel/frontend/tabs/history.js`, commande websocket `avantium/room/history`, lecture seule). Il montre le même journal que le Diagnostic, en langage clair, groupé par jour, filtrable (Lumière, Modes, Volets).
+
+- Chaque ligne (`RoomReport._log`) porte un contexte `ctx` : ce que le moteur voyait à ce moment, calculé sans jamais lever d'erreur : `on`, `control`, `presence` et `source`, `lux` et `threshold`, `level`, `ambiance`, `kelvin` (si allumé), `sleep`, et `who` (`auto`, `user`, `geste` quand une commande murale agit : `RoomCommands` pose `engine._via`).
+- Persistance : `.storage/avantium.journal`, séparé des réglages (il change souvent et ne fait pas partie d'une sauvegarde). Écrit au plus toutes les 30 s et à l'arrêt ; relu au démarrage en gardant 48 h (`JOURNAL_KEEP`), 200 lignes par pièce (`JOURNAL_MAX`). Un fichier abîmé est ignoré.
+
+## Sauvegarde
+
+Onglet « Sauvegarde » (admin), module `modules/backup` (aucune entité) :
+
+- `export` : fichier JSON `{"format": "avantium-backup", "format_version": 1, "version", "exported_at", "summary", "sections"}`. `sections` reprend les parties du store (`rooms`, `natural_light`, `themes`, `plan` ; les réglages jamais modifiés sont écrits avec leurs valeurs par défaut) plus `labels` : pièces gérées, chambres et rôles des équipements, qui vivent dans les étiquettes HA.
+- `inspect` : vérifie le fichier (`check_backup`, message clair sinon) et résume ce qu'il contient, avec les pièces absentes de ce Home Assistant.
+- `restore` (`parts` au choix ; les étiquettes suivent la partie Pièces) : les réglages actuels sont mis de côté (`.storage/avantium.backup_previous`), le store est réécrit puis **gelé** (`AvantiumStore.async_replace` : les modules encore en marche ne peuvent plus écrire par-dessus), les étiquettes sont reposées (`RoomsModule.restore_labels`, entités et pièces absentes ignorées et listées), puis l'entrée est rechargée.
+- `undo` : remet les réglages mis de côté, une fois.
 
 ## Robustesse
 
@@ -330,8 +346,8 @@ Le journal est alimenté par `_journal()`, appelé à chaque notification du mot
 ## Sécurité
 
 - Le panneau est visible par tous : l'onglet Pièces est l'écran d'utilisation.
-  Lumière naturelle, Diagnostic et le mode « Configuration » sont réservés aux
-  administrateurs.
+  Lumière naturelle, Diagnostic, Sauvegarde et le mode « Configuration » sont
+  réservés aux administrateurs. L'Historique d'une pièce est lisible par tous.
 - Le filtrage est fait **côté serveur** (`websocket.py`) : chaque module
   déclare ce qu'un non-admin peut lire (`user_readable`) et les actions qu'il
   peut envoyer (`user_actions`). Pièces : lecture, variateur, préférences,

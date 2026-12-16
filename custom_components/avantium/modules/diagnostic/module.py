@@ -63,6 +63,8 @@ class DiagnosticModule(AvantiumModule):
                 if changes.get("area_id") in (None, area_id):
                     engine.journal.clear()
                     engine.commands.clear()
+            if rooms_module is not None:
+                rooms_module.journal_changed()
         else:
             raise ValueError(f"Action inconnue : {action}")
         return self.snapshot()

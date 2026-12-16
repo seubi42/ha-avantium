@@ -281,7 +281,7 @@ export class UsageMethods {
 
   /** Views built from Avantium cards (they need hass and hydration). */
   _showsCards() {
-    return this._view.name === "room" && ["pilotage", "cartes", "diagnostic"].includes(this._roomTab);
+    return this._view.name === "room" && ["pilotage", "cartes", "diagnostic", "historique"].includes(this._roomTab);
   }
 
   // ----- pilotage (live, direct commands to the equipment)

@@ -15,6 +15,9 @@ from .engine_const import NATUREL, BLANC
 
 _LOGGER = logging.getLogger(__name__)
 
+# How a change is worded in the journal, after who caused it.
+WHO = {"user": "à la main", "auto": "automatique", "geste": "par une commande"}
+
 
 class RoomReport:
     """What the room tells the panel: journal, Diagnostic, snapshot."""
@@ -23,7 +26,46 @@ class RoomReport:
         entry = {"at": dt_util.now().isoformat(), "kind": kind, "text": text}
         if self.module.simulating():
             entry["sim"] = self._now().strftime("%H:%M")
+        ctx = self._context()
+        if ctx:
+            entry["ctx"] = ctx
         self.journal.appendleft(entry)
+        self.module.journal_changed()
+
+    def _context(self) -> dict[str, Any]:
+        """What the engine saw when it decided: the "why" shown in the Historique.
+
+        Never raises: a journal line must not break a decision (the room may be
+        half set up, e.g. while recovering after a restart).
+        """
+        try:
+            ctx: dict[str, Any] = {"on": bool(self.state["on"]), "control": self.state["control"]}
+            presence = self.presence()
+            if presence is not None:
+                ctx["presence"] = presence
+                ctx["source"] = self.source
+            lux = self.lux()
+            if lux is not None:
+                ctx["lux"] = round(lux)
+                ctx["threshold"] = self.prefs()["lux_threshold"]
+            if self.state["on"]:
+                ctx["level"] = round(self.level())
+                ctx["ambiance"] = self._ambiance_name(self.state["ambiance"])
+                if (kelvin := self.applied_kelvin()) is not None:
+                    ctx["kelvin"] = round(kelvin)
+            if self.profile() is Profile.SLEEP:
+                ctx["sleep"] = True
+            ctx["who"] = self._who()
+            return ctx
+        except Exception:  # noqa: BLE001 - a journal line is best effort
+            _LOGGER.debug("Journal context unavailable in %s", self.area_id, exc_info=True)
+            return {}
+
+    def _who(self) -> str:
+        """Who caused the change: auto, user (panel, dashboard, HA) or a physical control."""
+        if getattr(self, "_via", None):
+            return self._via
+        return self._last_source
 
     def _journal(self) -> None:
         """Log what changed since the last notification (state and reason)."""
@@ -37,7 +79,7 @@ class RoomReport:
         if last is None:
             self._log("start", f"Démarrage du moteur · {self.reason}")
             return
-        who = {"user": "à la main", "auto": "automatique"}.get(self._last_source, self._last_source)
+        who = WHO.get(self._who(), self._who())
         if sig["transition"] != last["transition"]:
             if sig["transition"] == "bedtime":
                 self._log("phase", "Début du coucher naturel")

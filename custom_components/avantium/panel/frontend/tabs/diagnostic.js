@@ -209,7 +209,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
             </div>`).join("") : `<div class="empty small">Rien pour l'instant.</div>`}</div>
         </div>
       </div>
-      <p class="hint">Actualisé toutes les 2 secondes. Le journal et les commandes repartent de zéro au redémarrage de Home Assistant.</p>`;
+      <p class="hint">Actualisé toutes les 2 secondes. Le journal est gardé 48 h, même après un redémarrage (sous-onglet Historique) ; les commandes repartent de zéro.</p>`;
   }
 
   _fact(icon, title, value, detail, tone) {

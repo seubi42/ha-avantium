@@ -103,6 +103,7 @@ class RoomCommands:
     async def _run_dim(self) -> None:
         """Send the notches received so far as one change, then the ones that came meanwhile."""
         engine = self.engine
+        engine._via = "geste"
         try:
             while self._dim_steps:
                 steps, self._dim_steps = self._dim_steps, 0
@@ -115,11 +116,13 @@ class RoomCommands:
         except (ValueError, KeyError) as err:
             engine._log("commande", f"Variateur impossible : {err}")
         finally:
+            engine._via = None
             self._dimming = False
             self._dim_steps = 0
 
     async def _run(self, action: str) -> None:
         engine = self.engine
+        engine._via = "geste"
         try:
             if action == "none":
                 return
@@ -160,6 +163,8 @@ class RoomCommands:
         except (ValueError, KeyError) as err:
             engine._log("commande", f"Action « {action} » impossible : {err}")
             _LOGGER.debug("Command %s failed in %s: %s", action, engine.area_id, err)
+        finally:
+            engine._via = None
 
     def snapshot(self) -> dict[str, Any]:
         return {

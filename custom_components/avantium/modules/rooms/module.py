@@ -25,6 +25,7 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ...const import DOMAIN
@@ -64,11 +65,15 @@ from ...core.room_light import (
 )
 from ...module import AvantiumModule
 from .engine import RoomEngine
-from .engine_const import BLANC, NATUREL
+from .engine_const import BLANC, JOURNAL_KEEP, JOURNAL_MAX, JOURNAL_SAVE_DELAY_S, NATUREL
 
 CURVE_STEP = 5  # dimmer step of the distribution preview, in %
 DEFAULT_REFERENCE_K = 4000
 RECENT_MAX = 4  # recent ambiances kept per room
+# Journal of every room's decisions, apart from the settings: it changes often
+# and is not part of a backup (.storage/avantium.journal).
+JOURNAL_STORE_KEY = f"{DOMAIN}.journal"
+JOURNAL_STORE_VERSION = 1
 
 # Look of the dashboard cards ("Apparence", Général tab): the house style every
 # card follows unless its editor says "Sur mesure".
@@ -168,6 +173,8 @@ class RoomsModule(AvantiumModule):
         self._hidden: dict[str, list[str]] = {}  # ambiances a room does not offer
         self._schedules: dict[str, schedule.Schedule] = {}
         self._engine_state: dict[str, dict[str, Any]] = {}
+        self._journal_store: Store[dict[str, Any]] = Store(self.hass, JOURNAL_STORE_VERSION, JOURNAL_STORE_KEY)
+        self._stored_journal: dict[str, list[dict[str, Any]]] = {}
         self.engines: dict[str, RoomEngine] = {}
         self._room_entities: dict[str, list[Entity]] = {}
         self._rooms: list[Room] | None = None
@@ -203,6 +210,7 @@ class RoomsModule(AvantiumModule):
             for area, per in (stored.get("commands") or {}).items() if isinstance(per, dict)
         }
         self._engine_state = dict(stored.get("state", {}))
+        await self._load_journal()
         for event_type in _REGISTRY_EVENTS:
             self._unsubs.append(self.hass.bus.async_listen(event_type, self._async_registry_changed))
         natural = self.runtime.modules.get("natural_light")
@@ -378,6 +386,53 @@ class RoomsModule(AvantiumModule):
     def notify(self) -> None:
         self._notify()
 
+    # ------------------------------------------------------------ journal
+    async def _load_journal(self) -> None:
+        """Last 48 h of each room's decisions, as saved before the restart."""
+        try:
+            data = await self._journal_store.async_load() or {}
+        except Exception:  # noqa: BLE001 - a broken journal file must not stop the rooms
+            data = {}
+        limit = dt_util.now() - JOURNAL_KEEP
+        self._stored_journal = {}
+        rooms = data.get("rooms") if isinstance(data, dict) else None
+        for area_id, entries in (rooms.items() if isinstance(rooms, dict) else []):
+            kept = []
+            for entry in entries if isinstance(entries, list) else []:
+                at = dt_util.parse_datetime(entry.get("at", "")) if isinstance(entry, dict) else None
+                if at is not None and at >= limit and isinstance(entry.get("text"), str):
+                    kept.append(entry)
+            if kept:
+                self._stored_journal[area_id] = kept[:JOURNAL_MAX]
+
+    def stored_journal(self, area_id: str) -> list[dict[str, Any]]:
+        """Saved journal of a room (newest first), handed once to its new engine."""
+        return self._stored_journal.pop(area_id, [])
+
+    def _journal_data(self) -> dict[str, Any]:
+        rooms = {area_id: list(engine.journal) for area_id, engine in self.engines.items() if engine.journal}
+        # A room whose engine is not running (yet) keeps its saved lines.
+        for area_id, entries in self._stored_journal.items():
+            rooms.setdefault(area_id, entries)
+        return {"rooms": rooms}
+
+    def journal_changed(self) -> None:
+        """A journal line was added (or the journal cleared): save it soon."""
+        self._journal_store.async_delay_save(self._journal_data, JOURNAL_SAVE_DELAY_S)
+
+    def history(self, area_id: str) -> dict[str, Any]:
+        """The room's Historique: what happened and why, newest first (every user)."""
+        engine = self._engine(area_id)
+        area = ar.async_get(self.hass).async_get_area(area_id)
+        return {
+            "area_id": area_id,
+            "name": area.name if area else area_id,
+            "now": dt_util.now().isoformat(),
+            "simulating": self.simulating(),
+            "keep_hours": int(JOURNAL_KEEP.total_seconds() // 3600),
+            "entries": list(engine.journal),
+        }
+
     def _engine(self, area_id: str) -> RoomEngine:
         engine = self.engines.get(area_id)
         if engine is None:
@@ -390,6 +445,7 @@ class RoomsModule(AvantiumModule):
         self._unsubs.clear()
         for engine in self.engines.values():
             engine.async_stop()
+        await self._journal_store.async_save(self._journal_data())
         self.engines.clear()
         self._listeners.clear()
 
@@ -518,6 +574,50 @@ class RoomsModule(AvantiumModule):
             ent_reg.async_update_entity(entity_id, area_id=area_id)
         self._set_entity_role(entity_id, role)
         self._rooms = None
+
+    # ------------------------------------------------------------- backup
+    def labels_backup(self) -> dict[str, Any]:
+        """Managed rooms, bedrooms and equipment roles: they live in HA labels, not in the store."""
+        areas: dict[str, dict[str, bool]] = {}
+        for area in ar.async_get(self.hass).async_list_areas():
+            flags = {key: bool(set(area.labels) & LABELS_BY_KEY[key].ids) for key in ("managed", "bedroom")}
+            if any(flags.values()):
+                areas[area.id] = flags
+        entities: dict[str, str] = {}
+        role_specs = [spec for spec in LABELS if spec.key not in ("managed", "bedroom")]
+        for entry in er.async_get(self.hass).entities.values():
+            if not entry.labels & _ROLE_LABEL_IDS:
+                continue
+            spec = next((sp for sp in role_specs if entry.labels & sp.ids), None)
+            if spec is not None:
+                entities[entry.entity_id] = str(spec.key)
+        return {"areas": areas, "entities": entities}
+
+    def restore_labels(self, data: dict[str, Any]) -> dict[str, list[str]]:
+        """Put the labels of a backup back; what this house does not have is skipped and listed."""
+        areas = data.get("areas") if isinstance(data.get("areas"), dict) else {}
+        entities = data.get("entities") if isinstance(data.get("entities"), dict) else {}
+        area_reg = ar.async_get(self.hass)
+        missing: dict[str, list[str]] = {"areas": [], "entities": []}
+        for area in area_reg.async_list_areas():
+            flags = areas.get(area.id) or {}
+            for key in ("managed", "bedroom"):
+                self._set_area_label(area.id, key, bool(flags.get(key)))
+        missing["areas"] = [a for a in areas if area_reg.async_get_area(a) is None]
+        ent_reg = er.async_get(self.hass)
+        for entry in list(ent_reg.entities.values()):
+            if entry.labels & _ROLE_LABEL_IDS and entry.entity_id not in entities:
+                self._set_entity_role(entry.entity_id, None)
+        for entity_id, role in entities.items():
+            if ent_reg.async_get(entity_id) is None:
+                missing["entities"].append(entity_id)
+                continue
+            try:
+                self._set_entity_role(entity_id, role)
+            except ValueError:
+                missing["entities"].append(entity_id)
+        self._rooms = None
+        return missing
 
     # -------------------------------------------------------------- updates
     async def async_update(self, changes: dict[str, Any]) -> dict[str, Any]:

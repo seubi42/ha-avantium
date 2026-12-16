@@ -98,8 +98,11 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._t_points: list[LampPoint] = []
         self._t_dark = False  # wake-up in an empty room: no light, only the exit from Sommeil
         self._unsub_transition: CALLBACK_TYPE | None = None
-        # Diagnostic: what the engine decided, and what it sent (not persisted).
-        self.journal: deque[dict[str, Any]] = deque(maxlen=JOURNAL_MAX)
+        # Diagnostic: what the engine decided, and what it sent.
+        # The journal survives a restart (rooms module, avantium.journal): kept
+        # for the room's Historique, for every user.
+        self.journal: deque[dict[str, Any]] = deque(module.stored_journal(area_id), maxlen=JOURNAL_MAX)
+        self._via: str | None = None  # "geste" while a physical control acts
         self.commands: deque[dict[str, Any]] = deque(maxlen=COMMANDS_MAX)
         self.commands_total = 0
         self.commands_failed = 0

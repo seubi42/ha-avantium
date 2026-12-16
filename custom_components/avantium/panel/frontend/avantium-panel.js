@@ -12,6 +12,7 @@ await import(`./tabs/rooms.js${V}`);
 await import(`./tabs/themes.js${V}`);
 await import(`./tabs/diagnostic.js${V}`);
 await import(`./tabs/plan.js${V}`);
+await import(`./tabs/backup.js${V}`);
 
 // Pièces is the everyday screen, open to every user; the rest is for admins.
 const TABS = [
@@ -19,6 +20,7 @@ const TABS = [
   { key: "natural-light", path: "general", label: "Général", element: "avantium-tab-natural-light", admin: true },
   { key: "themes", path: "ambiances", label: "Ambiances", element: "avantium-tab-themes", admin: true },
   { key: "plan", path: "plan", label: "Plan", element: "avantium-tab-plan", admin: true },
+  { key: "backup", path: "sauvegarde", label: "Sauvegarde", element: "avantium-tab-backup", admin: true },
 ];
 const { routeParts, routeUrl, navigate, wantsNewTab } = await import(`./components/route.js${new URL(import.meta.url).search}`);
 

@@ -30,6 +30,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_module_subscribe)
     websocket_api.async_register_command(hass, ws_module_update)
     websocket_api.async_register_command(hass, ws_module_preview)
+    websocket_api.async_register_command(hass, ws_room_history)
 
 
 def _unauthorized(connection, msg) -> None:
@@ -158,3 +159,21 @@ def ws_module_preview(hass: HomeAssistant, connection, msg: dict[str, Any]) -> N
             connection.send_error(msg["id"], "invalid", str(err))
             return
         connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "avantium/room/history", vol.Required("area_id"): str}
+)
+@callback
+def ws_room_history(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """A room's Historique ("pourquoi la lumière a fait ça"), for every user."""
+    module = _module(hass, connection, {**msg, "module": "rooms"})
+    if module is None:
+        return
+    if not module.allowed(connection.user.is_admin):
+        _unauthorized(connection, msg)
+        return
+    try:
+        connection.send_result(msg["id"], module.history(msg["area_id"]))
+    except ValueError as err:
+        connection.send_error(msg["id"], "not_managed", str(err))
