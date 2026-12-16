@@ -7,7 +7,7 @@ from typing import Final
 from homeassistant.const import Platform
 
 DOMAIN: Final = "avantium"
-VERSION: Final = "0.41.2"
+VERSION: Final = "0.42.0"
 
 PLATFORMS: Final = [Platform.BUTTON, Platform.LIGHT, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
@@ -19,7 +19,7 @@ SAVE_DELAY_S: Final = 2.0
 # Admin panel.
 PANEL_URL_PATH: Final = "avantium"
 PANEL_TITLE: Final = "Avantium"
-PANEL_ICON: Final = "mdi:home-lightbulb-outline"
+PANEL_ICON: Final = "avantium:logo"  # panel/frontend/cards/avantium-icons.js
 PANEL_ELEMENT: Final = "avantium-panel"
 STATIC_URL: Final = "/avantium_static"
 

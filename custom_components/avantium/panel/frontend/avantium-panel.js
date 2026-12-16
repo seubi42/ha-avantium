@@ -6,6 +6,7 @@
  * cache token as this file, so a deploy is always picked up by the browser.
  */
 const V = new URL(import.meta.url).search;
+await import(`./cards/avantium-icons.js${V}`);
 await import(`./components/theme.js${V}`);
 await import(`./tabs/natural-light.js${V}`);
 await import(`./tabs/rooms.js${V}`);
@@ -137,7 +138,7 @@ class AvantiumPanel extends HTMLElement {
       </style>
       <header>
         <ha-menu-button></ha-menu-button>
-        <span class="logo version" title="Avantium v${version}"><ha-icon icon="mdi:home-lightbulb-outline"></ha-icon></span>
+        <span class="logo version" title="Avantium v${version}"><ha-icon icon="avantium:logo"></ha-icon></span>
         <h1>Avantium</h1>
         <span class="grow"></span>
         ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<button class="cfg ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" role="switch" aria-checked="${localStorage.getItem("avantium.config") === "1"}" aria-label="Configuration" title="Configuration : pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="${localStorage.getItem("avantium.config") === "1" ? "mdi:cog" : "mdi:cog-outline"}"></ha-icon></button>` : ""}
