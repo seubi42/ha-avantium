@@ -1,0 +1,164 @@
+"""Ambiances supplied with Avantium (the ``themes`` module seeds them).
+
+Each one follows the same recipe:
+
+* **rgb**: a palette for any colour lamp, with a slow cross-fade (one
+  command per lamp per period at most, kind to Zigbee);
+* **white**: white-only lamps stay warm, or go off when white would spoil it;
+* **models**: Govee lamps play their own scenes in random rotation. Scene
+  names come from Seb's lamps (specs/govee/data: H6022 and H1270 through the
+  cloud API, H60A6 from the app catalogue). A name a lamp does not have is
+  simply skipped, so a rule never breaks a lamp.
+
+Ids are stable: they are stored in rooms (order, hidden list) and in the
+list of ambiances already proposed (new ones are added once, never again
+after a delete).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def _amb(theme_id: str, name: str, icon: str, color: str, colors: list[str], period: int,
+         white: int | None, h6022: list[str], h1270: list[str], h60a6: list[str],
+         rotate: int = 10, animate: bool = True) -> dict[str, Any]:
+    models = [
+        {"model": model, "effects": effects, "rotate_min": rotate}
+        for model, effects in (("H6022", h6022), ("H1270", h1270), ("H60A6", h60a6))
+        if effects
+    ]
+    return {
+        "id": theme_id, "name": name, "icon": icon, "color": color, "enabled": True,
+        "rgb": {"colors": colors, "animate": animate, "period_s": period},
+        "white": {"kelvin": white or 2700, "off": white is None},
+        "models": models,
+    }
+
+
+DEFAULT_THEMES: list[dict[str, Any]] = [
+    # --- the first four (kept as they were)
+    _amb("spatial", "Spatial", "mdi:rocket-launch-outline", "#7c4dff",
+         ["#5b2cff", "#9c4dff", "#2a1b80"], 90, None,
+         ["Venus", "Uranus", "Jupiter", "Milky Way"],
+         ["Space", "Nebula", "Milky Way", "Planet", "Vast Cosmos"], [], rotate=10),
+    _amb("cheminee", "Cheminée", "mdi:fireplace", "#ff7a1a",
+         ["#ff6a00", "#ff8f1f", "#c43d00"], 60, 2000,
+         ["Fire"], ["Fire", "Flame", "Winter Cottage"], [], rotate=20),
+    _amb("miami", "Miami", "mdi:palm-tree", "#ff2d95",
+         ["#ff2d95", "#00e5ff", "#ff8a3d", "#8a2be2", "#ffd23f"], 30, None,
+         ["Aurora", "Sunset Glow", "Rainbow", "Dreamlike"],
+         ["Neon City", "Cyber", "Sunset Beach", "Aurora", "Dance Party"], [], rotate=2),
+    _amb("ocean", "Océan", "mdi:waves", "#1e88e5",
+         ["#0077be", "#00a3cc", "#004e7c"], 90, None,
+         ["Ocean", "Wave", "Lake"], ["Ocean", "Waterfall", "River", "Jellyfish"], ["Ocean", "Wave"], rotate=15),
+    # --- nature
+    _amb("foret", "Forêt", "mdi:forest", "#43a047",
+         ["#2e7d32", "#66bb6a", "#9ccc65", "#1b5e20"], 120, 2700,
+         ["Forest", "Mountain Forest", "Firefly"], ["Forest", "Grassland", "Hills"],
+         ["Forest", "Firefly", "Grassland"], rotate=15),
+    _amb("aurore_boreale", "Aurore boréale", "mdi:shimmer", "#26c6da",
+         ["#00e5a0", "#26c6da", "#7c4dff", "#1de9b6"], 60, None,
+         ["Aurora", "Sky"], ["Aurora", "Glacier", "Snowy Mountain"], ["Aurora"], rotate=10),
+    _amb("riviere", "Rivière", "mdi:waterfall", "#29b6f6",
+         ["#4fc3f7", "#0288d1", "#80deea", "#26a69a"], 90, 4000,
+         ["Lake", "Wave"], ["Waterfall", "River", "Lotus Pond"], ["Clear lake", "Stream", "Wave"], rotate=15),
+    _amb("ciel_nuages", "Ciel et nuages", "mdi:weather-partly-cloudy", "#90caf9",
+         ["#90caf9", "#e3f2fd", "#64b5f6", "#bbdefb"], 150, 5000,
+         ["Sky", "Dreamlike", "Dreamland"],
+         ["Cumulus", "Cirrocumulus", "Altocumulus", "Floating Mist"],
+         ["Colorful Clouds", "Blue Sky & White Clouds", "Skyline"], rotate=20),
+    _amb("desert", "Désert", "mdi:cactus", "#e0a050",
+         ["#e6a04f", "#c96a2b", "#f3cf8a", "#a0522d"], 120, 2700,
+         ["Desert", "Karst Cave"], ["Desert", "Delicate Arch", "The Pyramids", "Sunlit Golden Mountain"],
+         ["Desert"], rotate=20),
+    _amb("volcan", "Volcan", "mdi:volcano-outline", "#e53935",
+         ["#d50000", "#ff3d00", "#ff9100", "#5d1000"], 45, None,
+         ["Fire"], ["Solar flare", "Fire", "Flame"], ["Volcano"], rotate=10),
+    _amb("aquarium", "Aquarium", "mdi:fishbowl-outline", "#00acc1",
+         ["#00838f", "#00bcd4", "#ff8a65", "#004d60"], 90, None,
+         ["Fish tank", "Goldfish"], ["Goldfish", "Jellyfish"], ["Clear lake", "Stream"], rotate=15),
+    # --- times of day and weather
+    _amb("lever_soleil", "Lever de soleil", "mdi:weather-sunset-up", "#ffb74d",
+         ["#ff8a65", "#ffb74d", "#ffe0b2", "#ff7043"], 180, 3000,
+         ["Sunrise", "Morning"], ["Sunrise", "Morning", "Morning Mist"], ["Sunrise", "Morning"], rotate=20),
+    _amb("coucher_soleil", "Coucher de soleil", "mdi:weather-sunset-down", "#ff7043",
+         ["#ff5722", "#ff9800", "#e91e63", "#7b1fa2"], 120, 2200,
+         ["Sunset", "Sunset Glow"], ["Sunset", "Sunset Glow", "Sunset Tide", "Sunset Beach"],
+         ["Sunset", "Sunset Glow", "Sunset B", "Twilight", "Dusk"], rotate=15),
+    _amb("nuit_etoilee", "Nuit étoilée", "mdi:star-shooting-outline", "#3949ab",
+         ["#1a237e", "#3949ab", "#5c6bc0", "#0d1b4c"], 150, None,
+         ["Starry Sky", "Night", "Firefly"], ["Starry Night", "Night", "Moonlight Sprinkles"], ["Night"], rotate=20),
+    _amb("pluie", "Jour de pluie", "mdi:weather-pouring", "#78909c",
+         ["#546e7a", "#78909c", "#4fc3f7", "#37474f"], 120, 4000,
+         ["Raining"], ["Rain", "Sprinkle", "Sunny Rain", "Heavy Rain"], ["Cloudy Day", "Thick Fog"], rotate=20),
+    _amb("orage", "Orage", "mdi:weather-lightning-rainy", "#5c6bc0",
+         ["#283593", "#5c6bc0", "#b0bec5", "#1a1f4c"], 30, None,
+         ["Raining"], ["Thunderstorm", "Cumulonimbus", "Heavy Rain"], ["Lightning"], rotate=5),
+    # --- seasons
+    _amb("printemps", "Printemps", "mdi:flower", "#f48fb1",
+         ["#f8bbd0", "#aed581", "#fff59d", "#f48fb1"], 120, 3500,
+         ["Spring", "Cherry blossoms", "Falling Petals", "Spring Wind"], ["Spring", "Flower Field", "Lotus Pond"],
+         ["Spring", "Dandelion", "Flower Field"], rotate=15),
+    _amb("ete", "Été", "mdi:sunglasses", "#ffca28",
+         ["#ffca28", "#ff7043", "#29b6f6", "#ffee58"], 90, 4000,
+         ["Summer"], ["Summer", "Sunny Beach", "Sunshine", "Sunny"], ["Summer", "Sunny", "Green Wheat Field"], rotate=15),
+    _amb("automne", "Automne", "mdi:leaf-maple", "#ef6c00",
+         ["#bf360c", "#ef6c00", "#ffb300", "#6d4c41"], 120, 2400,
+         ["Fall"], ["Fall", "Falling Leaves"], ["Fall", "Cornfield", "Haystack", "Rustling leaves"], rotate=15),
+    _amb("hiver", "Hiver", "mdi:snowflake", "#81d4fa",
+         ["#e1f5fe", "#81d4fa", "#b3e5fc", "#4fc3f7"], 150, 5000,
+         ["Winter", "Snow flake", "Snow House"], ["Winter", "Accumulated Snow", "Snowy Mountain", "Winter Cottage"],
+         ["Winter"], rotate=15),
+    # --- moods
+    _amb("zen", "Zen", "mdi:meditation", "#81c784",
+         ["#a5d6a7", "#80cbc4", "#c5e1a5"], 240, 2700,
+         ["Breathe", "Healing", "Soothing"], ["Meditation", "Soothing", "Peaceful", "Slow Edge"],
+         ["Meditation", "Relax", "Peaceful", "Soothing"], rotate=30),
+    _amb("cocooning", "Cocooning", "mdi:coffee-outline", "#ffab70",
+         ["#ff9e57", "#ffcc80", "#d9825b"], 300, 2200,
+         ["Leisure", "Accompany", "Dreamland"], ["Winter Cottage", "Beachside Cottage", "Peaceful"],
+         ["Mild", "Care", "Herbal", "Sweet"], rotate=30),
+    _amb("romantique", "Romantique", "mdi:heart-outline", "#e91e63",
+         ["#e91e63", "#ad1457", "#ff80ab", "#7b1fa2"], 120, 2200,
+         ["Valentine's Day", "Heartbeat", "Mother's Hug"], ["Romantic", "Mother's Bloom"],
+         ["Valentine's Day", "Unspoken Love", "Passion", "Mother's Hug"], rotate=15),
+    _amb("cinema", "Cinéma", "mdi:movie-open-outline", "#3f51b5",
+         ["#1a237e", "#311b92", "#0d47a1"], 300, None,
+         ["Mysterious", "Night"], ["Night", "Mysterious"], ["Night", "Blue"], rotate=60),
+    _amb("veilleuse", "Veilleuse", "mdi:lightbulb-night-outline", "#ff8f00",
+         ["#ff6f00", "#ff8f00"], 600, 1800,
+         ["Night Light"], ["Night"], ["Night Light"], rotate=120, animate=False),
+    # --- party
+    _amb("fete", "Fête", "mdi:party-popper", "#ff4081",
+         ["#ff4081", "#7c4dff", "#00e5ff", "#ffea00", "#76ff03"], 30, None,
+         ["Joyful", "Graffiti", "Swing", "Rubik's Cube"], ["Party", "Dance Party", "Carnival", "Fireworks"],
+         ["Carnival", "Graffiti", "Rainbow Circle"], rotate=3),
+    _amb("neon", "Néon", "mdi:city-variant-outline", "#d500f9",
+         ["#d500f9", "#00e5ff", "#ff1744", "#651fff"], 45, None,
+         ["Interlaced", "Gradient", "Smudge"], ["Cyber", "Neon City", "Greedy Snake", "Rings"],
+         ["Color Split", "Ribbon"], rotate=5),
+    _amb("arc_en_ciel", "Arc-en-ciel", "mdi:looks", "#ab47bc",
+         ["#f44336", "#ff9800", "#ffeb3b", "#4caf50", "#2196f3", "#9c27b0"], 45, None,
+         ["Rainbow", "Gradient"], ["Rainbow"], ["Rainbow", "Rainbow Circle"], rotate=10),
+    # --- holidays
+    _amb("noel", "Noël", "mdi:pine-tree", "#c62828",
+         ["#c62828", "#2e7d32", "#ffd54f", "#ffffff"], 60, 2400,
+         ["Christmas", "Classic Christmas", "Christmas Tree", "Christmas Baubles", "Christmas Eve",
+          "Christmas Wreath", "Gingerbread Man", "Christmas Stocking", "Santa Claus", "Snow House"],
+         ["Christmas", "Christmas B", "Christmas Bell", "Driving Santa", "Christmas Wreath", "Christmas Gift", "Gift Box"],
+         ["Christmas", "Christmas B"], rotate=10),
+    _amb("sucre_orge", "Sucre d'orge", "mdi:candycane", "#ef5350",
+         ["#e53935", "#ffffff", "#ef9a9a"], 45, 3000,
+         ["Candy Cane", "Candy Cane B", "Christmas Stripe", "Christmas Stripe B", "Christmas Stripe C", "Christmas Stripe D"],
+         ["Candy Cane"], ["Christmas B"], rotate=10),
+    _amb("halloween", "Halloween", "mdi:halloween", "#ff6d00",
+         ["#ff6d00", "#6a1b9a", "#76ff03", "#311b92"], 45, None,
+         ["Halloween", "Ghost", "Grim Graveyard", "Poison", "Lightning Bats", "Halloween Witches", "Pumpkin Spice"],
+         ["Halloween", "Pumpkin"], ["Halloween", "Halloween B"], rotate=5),
+    _amb("paques", "Pâques", "mdi:egg-easter", "#ce93d8",
+         ["#ce93d8", "#fff59d", "#a5d6a7", "#81d4fa", "#f8bbd0"], 90, 3500,
+         ["Easter Egg", "Spring"], ["Easter Egg", "Spring"], ["Easter", "Spring"], rotate=15),
+]
+
+DEFAULT_IDS: list[str] = [t["id"] for t in DEFAULT_THEMES]

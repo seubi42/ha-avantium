@@ -14,7 +14,7 @@ export class PrefsMethods {
     const value = r.prefs[key];
     return `<div class="pref" data-out>
       <div class="pref-head"><label>${label}</label><output>${formatPref(key, value)}</output></div>
-      <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-do="pref" data-key="${key}" aria-label="${esc(label)}">
+      <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-do="pref" data-key="${key}" aria-label="${esc(label)}"${/kelvin$|_k$/.test(key) ? ` style="--track:${kelvinGradient(min, max)}"` : ""}>
       <div class="hint">${helpText(hint)}</div>
     </div>`;
   }
@@ -220,7 +220,7 @@ export class PrefsMethods {
   _rangeSlider(p, key, label) {
     return `<div class="pref" data-out>
       <div class="pref-head"><label>${label}</label><output>${formatPref(key, p[key])}</output></div>
-      <input type="range" min="1500" max="6500" step="50" value="${p[key]}" data-do="white-range" data-key="${key}">
+      <input type="range" min="1500" max="6500" step="50" value="${p[key]}" data-do="white-range" data-key="${key}" style="--track:${kelvinGradient(1500, 6500)}">
     </div>`;
   }
 
@@ -261,17 +261,22 @@ export class PrefsMethods {
     const list = this._orderedAmbiances(r);
     if (!list.length) return "";
     const custom = (r.ambiance_order || []).length > 0;
+    const hidden = new Set(r.ambiance_hidden || []);
+    let shownIndex = 0;
+    const rank = list.map((a) => (hidden.has(a.id) ? -1 : shownIndex++));
     return `<div class="card">
       <div class="kind-head"><ha-icon icon="mdi:sort"></ha-icon><h2>Ordre des ambiances</h2><button class="reset-btn" data-do="reset-order" ${custom ? "" : "disabled"} title="${custom ? "Revenir à l'ordre du catalogue et aux ambiances récentes" : "Déjà l'ordre par défaut"}"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button></div>
       <p class="subtitle">${custom
         ? "Glissez pour réordonner. Les 5 premières s'affichent sur la carte de la pièce, les autres sont dans « Autres »."
-        : "Par défaut, la carte montre Naturel, Blanc et vos ambiances récentes. Glissez une ambiance pour fixer votre propre ordre : les 5 premières s'afficheront sur la carte."}</p>
+        : "Par défaut, la carte montre Naturel, Blanc et vos ambiances récentes. Glissez une ambiance pour fixer votre propre ordre : les 5 premières s'afficheront sur la carte."}
+        L'œil masque une ambiance pour cette pièce : elle n'apparaît plus dans ses cartes ni dans « ambiance suivante ».</p>
       <div class="order-list">${list.map((a, i) => `
-        <div class="order-row ${custom && i < 5 ? "fav" : ""}" data-id="${esc(a.id)}" style="--c:${esc(a.color || "#888")}">
+        <div class="order-row ${custom && rank[i] >= 0 && rank[i] < 5 ? "fav" : ""} ${hidden.has(a.id) ? "hidden-amb" : ""}" data-id="${esc(a.id)}" style="--c:${esc(a.color || "#888")}">
           <span class="grip" title="Glisser pour déplacer"><ha-icon icon="mdi:drag-vertical"></ha-icon></span>
           <span class="order-icon"><ha-icon icon="${esc(a.icon || "mdi:creation-outline")}"></ha-icon></span>
           <span class="order-name">${esc(a.name)}</span>
-          ${custom && i < 5 ? `<span class="order-tag">Sur la carte</span>` : ""}
+          ${hidden.has(a.id) ? `<span class="order-tag">Masquée</span>` : custom && rank[i] < 5 ? `<span class="order-tag">Sur la carte</span>` : ""}
+          <button class="order-btn eye" data-do="amb-hide" data-id="${esc(a.id)}" aria-pressed="${hidden.has(a.id)}" title="${hidden.has(a.id) ? "Proposer cette ambiance dans la pièce" : "Masquer cette ambiance pour la pièce"}" aria-label="${hidden.has(a.id) ? "Afficher" : "Masquer"} ${esc(a.name)}"><ha-icon icon="${hidden.has(a.id) ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></button>
           <button class="order-btn" data-do="order-move" data-id="${esc(a.id)}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Monter"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
           <button class="order-btn" data-do="order-move" data-id="${esc(a.id)}" data-dir="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Descendre"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
         </div>`).join("")}</div>

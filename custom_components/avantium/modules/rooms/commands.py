@@ -133,7 +133,7 @@ class RoomCommands:
             elif action == "off":
                 await engine.async_turn_off()
             elif action == "ambiance_next":
-                ids = [a["id"] for a in engine.module.ambiances()]
+                ids = [a["id"] for a in engine.module.ambiances(engine.area_id, engine.state.get("ambiance"))]
                 await engine.async_set(ambiance=rules.next_ambiance(engine.state.get("ambiance", ids[0]), ids))
                 if not engine.state["on"]:
                     await engine.async_turn_on()

@@ -38,8 +38,8 @@ const span = (ms) => {
 /** Card look: the house style (Général › Apparence) unless the card is "Sur mesure". */
 export const APPEARANCE = {
   forme: [["pilule", "Pilule", "Tout en arrondi, l'esprit Bubble Card"], ["doux", "Doux", "Coins arrondis à 16 px"], ["net", "Net", "Coins à 8 px, plus technique"]],
-  fond: [["plein", "Plein", "La surface des cartes du thème"], ["verre", "Verre", "Translucide : l'image de fond du tableau transparaît"], ["teinte", "Teinté", "Toute la carte prend la couleur de la lumière"]],
-  accent: [["lumiere", "Lumière réelle", "La couleur envoyée aux lampes"], ["ambiance", "Ambiance", "La couleur du thème choisi"], ["fixe", "Fixe", "Une couleur choisie"]],
+  fond: [["plein", "Plein", "La surface des cartes du thème Home Assistant"], ["verre", "Verre", "Translucide : l'image de fond du tableau transparaît"], ["teinte", "Teinté", "Toute la carte prend la couleur de la lumière"]],
+  accent: [["lumiere", "Lumière réelle", "La couleur envoyée aux lampes"], ["ambiance", "Ambiance", "La couleur de l'ambiance choisie"], ["fixe", "Fixe", "Une couleur choisie"]],
   densite: [["confort", "Confort", "56 px, la taille par défaut"], ["compact", "Compact", "44 px, plus de cartes à l'écran"], ["mural", "Mural", "72 px, pour une tablette au mur"]],
 };
 const LOOK_DEFAULTS = { forme: "pilule", fond: "plein", accent: "lumiere", densite: "confort", couleur: "#ffb547" };
@@ -584,7 +584,9 @@ class AvantiumCard extends HTMLElement {
 
   // ----- ambiance: tiles (detailed) or a pill opening every ambiance (compact)
   _tiles(r) {
-    const catalogue = this._store.data.ambiances || [];
+    // Ambiances hidden for this room are left out (the active one always stays).
+    const hidden = new Set((r.ambiance_hidden || []).filter((id) => id !== r.engine.ambiance));
+    const catalogue = (this._store.data.ambiances || []).filter((a) => !hidden.has(a.id));
     const byId = Object.fromEntries(catalogue.map((a) => [a.id, a]));
     // Order: the room's own (Préférences › Ordre des ambiances), else the catalogue's.
     // Fixed either way, so a tap never moves the tile under the finger.
@@ -645,7 +647,7 @@ class AvantiumCard extends HTMLElement {
     const t = this._tiles(r);
     const list = all ? t.list : t.rest;
     const custom = (r.ambiance_order || []).length;
-    return [`<ha-icon icon="mdi:creation-outline"></ha-icon>`, all ? "Ambiances" : "Autres ambiances", custom ? "Dans l'ordre choisi pour la pièce" : "Un thème choisi rejoint les récents de la pièce",
+    return [`<ha-icon icon="mdi:creation-outline"></ha-icon>`, all ? "Ambiances" : "Autres ambiances", custom ? "Dans l'ordre choisi pour la pièce" : "Une ambiance choisie rejoint les récentes de la pièce",
       `<div class="tiles">${list.map((a) => this._tile(a, a.id === r.engine.ambiance, r)).join("")}</div>${all ? this._ambianceExtras(r) : ""}`];
   }
 
@@ -915,7 +917,7 @@ const define = (name, block, title, description) => {
 
 define("avantium-room-card", "room", "Pièce", "Toute la pièce (détaillé) ou une pilule variateur avec marche (compact).");
 define("avantium-power-card", "power", "Marche", "Allumer, éteindre, Auto ou Manuel, et pourquoi.");
-define("avantium-ambiance-card", "ambiance", "Ambiance", "Naturel, Blanc et les thèmes Avantium.");
+define("avantium-ambiance-card", "ambiance", "Ambiance", "Naturel, Blanc et les ambiances Avantium.");
 define("avantium-dimmer-card", "dimmer", "Variateur", "Le variateur de la pièce : puissance par lampe et température.");
 define("avantium-presence-card", "presence", "Présence", "Présence, luminosité, et choix manuel ou planning sans capteur.");
 define("avantium-lights-card", "lights", "Lampes", "Les lampes de la pièce, une par une.");

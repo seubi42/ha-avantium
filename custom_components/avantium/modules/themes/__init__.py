@@ -1,4 +1,4 @@
-"""Themes module ("Thèmes"): the global list of animated ambiances."""
+"""Themes module (shown as "Ambiances"): the global list of animated ambiances."""
 
 from .module import ThemesModule
 

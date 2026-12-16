@@ -1,5 +1,5 @@
 /**
- * "Thèmes" tab (admin): the global list of animated ambiances.
+ * "Ambiances" tab (admin, module "themes"): the global list of animated ambiances.
  *
  *  list    one card per theme · order · new theme · restore defaults
  *  editor  identity (name, icon, colour)
@@ -69,8 +69,14 @@ class AvantiumTabThemes extends HTMLElement {
       window.removeEventListener("pointercancel", up);
       row.classList.remove("dragging");
       this._dragging = false;
-      const from = this._data.themes.findIndex((t) => t.id === row.dataset.id);
-      const to = [...list.querySelectorAll(".trow[data-id]")].indexOf(row);
+      // Two lists (proposed / not proposed): the list's slots in the full order keep their place.
+      const all = this._data.themes.map((t) => t.id);
+      const mine = [...list.querySelectorAll(".trow[data-id]")].map((x) => x.dataset.id);
+      const slots = new Set(mine);
+      let k = 0;
+      const order = all.map((id) => (slots.has(id) ? mine[k++] : id));
+      const from = all.indexOf(row.dataset.id);
+      const to = order.indexOf(row.dataset.id);
       if (from !== to) this._moveSteps(row.dataset.id, from, to);
       else this._render();
     };
@@ -146,7 +152,7 @@ class AvantiumTabThemes extends HTMLElement {
         this.scrollIntoView?.({ block: "start" });
         break;
       case "new":
-        this._draft = { name: "", icon: "mdi:palette-outline", color: "#e91e63", rgb: { colors: ["#e91e63", "#9c27b0"], animate: true, period_s: 90 }, white: { kelvin: 2700, off: false }, models: [] };
+        this._draft = { enabled: true, name: "", icon: "mdi:palette-outline", color: "#e91e63", rgb: { colors: ["#e91e63", "#9c27b0"], animate: true, period_s: 90 }, white: { kelvin: 2700, off: false }, models: [] };
         this._filters = {};
         this._confirmDelete = false;
         this._flash = "";
@@ -157,17 +163,26 @@ class AvantiumTabThemes extends HTMLElement {
         this._render();
         break;
       case "save":
-        this._act({ action: "save_theme", theme: d }, "Thème enregistré", () => { this._draft = null; });
+        this._act({ action: "save_theme", theme: d }, "Ambiance enregistrée", () => { this._draft = null; });
         break;
       case "delete":
         if (!this._confirmDelete) { this._confirmDelete = true; this._render(); break; }
-        this._act({ action: "delete_theme", id: d.id }, "Thème supprimé", () => { this._draft = null; });
+        this._act({ action: "delete_theme", id: d.id }, "Ambiance supprimée", () => { this._draft = null; });
         break;
       case "move":
         this._act({ action: "move_theme", id, down: el.dataset.down === "1" });
         break;
+      case "enable": {
+        const t = this._data.themes.find((x) => x.id === id);
+        const enable = t?.enabled === false;
+        this._act({ action: "enable_theme", id, enabled: enable }, enable ? `${t.name} proposée dans les pièces` : `${t.name} retirée des pièces`);
+        break;
+      }
+      case "enable-all":
+        this._act({ action: "enable_all", enabled: el.dataset.value === "1" }, el.dataset.value === "1" ? "Toutes les ambiances sont proposées" : "Ambiances retirées des pièces");
+        break;
       case "restore":
-        this._act({ action: "restore_defaults" }, "Thèmes par défaut rétablis");
+        this._act({ action: "restore_defaults" }, "Ambiances fournies rétablies");
         break;
       case "color-preset":
         d.color = el.dataset.color;
@@ -254,7 +269,7 @@ class AvantiumTabThemes extends HTMLElement {
   // ---------------------------------------------------------------- render
   _render() {
     if (this._dragging) return;
-    const body = !this._data ? (this._error ? emptyState("mdi:alert-circle-outline", "Impossible de charger les thèmes", this._error) : `<div class="theme-list">${[1, 2, 3].map(() => `<div class="trow sk-row"><span class="sk" style="width:40px;height:40px;border-radius:50%"></span><span class="sk" style="height:12px;flex:1;max-width:240px"></span></div>`).join("")}</div>`) : this._draft ? this._renderEditor() : this._renderList();
+    const body = !this._data ? (this._error ? emptyState("mdi:alert-circle-outline", "Impossible de charger les ambiances", this._error) : `<div class="theme-list">${[1, 2, 3].map(() => `<div class="trow sk-row"><span class="sk" style="width:40px;height:40px;border-radius:50%"></span><span class="sk" style="height:12px;flex:1;max-width:240px"></span></div>`).join("")}</div>`) : this._draft ? this._renderEditor() : this._renderList();
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${body}</div>
       <div class="toast ${this._error && this._data ? "error-toast" : ""} ${(this._error && this._data) || this._flash ? "show" : ""}">${esc((this._data && this._error) || this._flash || "")}</div>`;
@@ -283,30 +298,43 @@ class AvantiumTabThemes extends HTMLElement {
     return parts.join(" · ");
   }
 
+  _row(t) {
+    const off = t.enabled === false;
+    return `<div class="trow ${off ? "off" : ""}" data-id="${esc(t.id)}" style="--c:${esc(t.color)};--grad:linear-gradient(90deg, ${t.rgb.colors.map(esc).join(", ")}${t.rgb.colors.length === 1 ? `, ${esc(t.rgb.colors[0])}` : ""})">
+      <button class="grip" data-id="${esc(t.id)}" title="Glisser pour changer l'ordre" aria-label="Déplacer ${esc(t.name)} (flèches haut et bas)"><ha-icon icon="mdi:drag-vertical"></ha-icon></button>
+      <button class="trow-main" data-do="edit" data-id="${esc(t.id)}" title="${esc(this._summary(t))}">
+        <span class="theme-icon"><ha-icon icon="${esc(t.icon)}"></ha-icon></span>
+        <span class="trow-text"><b>${esc(t.name)}</b><small>${esc(this._plain(t))}</small></span>
+        <span class="trow-pal"></span>
+      </button>
+      <button class="switch ${off ? "" : "on"}" data-do="enable" data-id="${esc(t.id)}" role="switch" aria-checked="${!off}" title="${off ? "Proposer cette ambiance dans les pièces" : "Ne plus proposer cette ambiance"}" aria-label="${esc(t.name)} : proposée dans les pièces"><i></i></button>
+    </div>`;
+  }
+
   _renderList() {
     const { themes, families } = this._data;
+    const on = themes.filter((t) => t.enabled !== false);
+    const off = themes.filter((t) => t.enabled === false);
     return `
       <div class="card intro">
-        <div class="intro-head"><ha-icon icon="mdi:palette-swatch-variant"></ha-icon><div><h2>Thèmes d'ambiance</h2>
-        <p class="subtitle">Un thème se règle une seule fois ici, puis chaque pièce peut le choisir dans son Pilotage. Il dit quoi faire de chaque type de lampe : les lampes à effets jouent leurs scènes natives en rotation, les lampes couleur prennent une palette qui évolue doucement, les lampes blanches restent chaudes ou s'éteignent.</p></div></div>
+        <div class="intro-head"><ha-icon icon="mdi:palette-swatch-variant"></ha-icon><div><h2>Ambiances</h2>
+        <p class="subtitle">Une ambiance se règle une seule fois ici, puis chaque pièce peut la choisir dans son Pilotage. Elle dit quoi faire de chaque type de lampe : les lampes à effets jouent leurs scènes natives en rotation, les lampes couleur prennent une palette qui évolue doucement, les lampes blanches restent chaudes ou s'éteignent.</p></div></div>
         <div class="detected"><ha-icon icon="mdi:creation-outline"></ha-icon>${families.length
           ? `Lampes à effets dans Home Assistant : ${families.map((f) => `<b>${esc(f.model)}</b> (${f.lamps.length}${f.managed ? "" : ", hors pièce gérée"})`).join(", ")}`
-          : "Aucune lampe à effets dans Home Assistant : les thèmes utiliseront les palettes de couleur."}</div>
+          : "Aucune lampe à effets dans Home Assistant : les ambiances utiliseront les palettes de couleur."}</div>
       </div>
-      <div class="list-head"><span class="small muted">Glissez la poignée pour changer l'ordre (ou flèches haut et bas du clavier) : c'est l'ordre proposé dans les pièces.</span></div>
+      <div class="list-head">
+        <div><b>Proposées dans les pièces</b> <span class="count">${on.length}</span>
+        <div class="small muted">L'interrupteur retire une ambiance des pièces sans la supprimer. Glissez la poignée pour l'ordre (ou flèches haut et bas).</div></div>
+        <div class="bulk">${off.length ? `<button class="btn ghost" data-do="enable-all" data-value="1">Tout proposer</button>` : ""}${on.length ? `<button class="btn ghost" data-do="enable-all" data-value="0">Tout retirer</button>` : ""}</div>
+      </div>
       <div class="theme-list">
-        ${themes.map((t) => `<div class="trow" data-id="${esc(t.id)}" style="--c:${esc(t.color)};--grad:linear-gradient(90deg, ${t.rgb.colors.map(esc).join(", ")}${t.rgb.colors.length === 1 ? `, ${esc(t.rgb.colors[0])}` : ""})">
-          <button class="grip" data-id="${esc(t.id)}" title="Glisser pour changer l'ordre" aria-label="Déplacer ${esc(t.name)} (flèches haut et bas)"><ha-icon icon="mdi:drag-vertical"></ha-icon></button>
-          <button class="trow-main" data-do="edit" data-id="${esc(t.id)}" title="${esc(this._summary(t))}">
-            <span class="theme-icon"><ha-icon icon="${esc(t.icon)}"></ha-icon></span>
-            <span class="trow-text"><b>${esc(t.name)}</b><small>${esc(this._plain(t))}</small></span>
-            <span class="trow-pal"></span>
-            <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
-          </button>
-        </div>`).join("")}
-        <button class="trow new" data-do="new"><span class="theme-icon"><ha-icon icon="mdi:plus"></ha-icon></span><span class="trow-text"><b>Nouveau thème</b><small>Nom, couleur, palette et scènes</small></span></button>
+        ${on.map((t) => this._row(t)).join("") || `<div class="empty small">Aucune ambiance proposée : les pièces n'ont que Naturel et Blanc.</div>`}
+        <button class="trow new" data-do="new"><span class="theme-icon"><ha-icon icon="mdi:plus"></ha-icon></span><span class="trow-text"><b>Nouvelle ambiance</b><small>Nom, couleur, palette et scènes</small></span></button>
       </div>
-      <div class="foot"><button class="btn ghost" data-do="restore"><ha-icon icon="mdi:restore"></ha-icon>Restaurer les thèmes par défaut</button><span class="small muted">Rajoute les thèmes fournis (Spatial, Cheminée, Miami, Océan) qui manquent, sans toucher aux vôtres.</span></div>`;
+      ${off.length ? `<div class="list-head off-head"><div><b>Non proposées</b> <span class="count">${off.length}</span><div class="small muted">Gardées avec leurs réglages, prêtes à revenir d'un geste.</div></div></div>
+      <div class="theme-list">${off.map((t) => this._row(t)).join("")}</div>` : ""}
+      <div class="foot"><button class="btn ghost" data-do="restore"><ha-icon icon="mdi:restore"></ha-icon>Restaurer les ambiances fournies</button><span class="small muted">Rajoute les ${this._data.defaults.length} ambiances fournies avec Avantium qui manquent, sans toucher aux vôtres.</span></div>`;
   }
 
   _renderEditor() {
@@ -315,7 +343,7 @@ class AvantiumTabThemes extends HTMLElement {
     const known = new Set(families.map((f) => f.model));
     const orphan = d.models.filter((r) => !known.has(r.model));
     return `<div class="editor" style="--c:${esc(d.color)}">
-      <div class="editor-bar"><button class="btn ghost" data-do="cancel"><ha-icon icon="mdi:arrow-left"></ha-icon>Thèmes</button><h2>${d.id ? `Modifier « ${esc(d.name)} »` : "Nouveau thème"}</h2></div>
+      <div class="editor-bar"><button class="btn ghost" data-do="cancel"><ha-icon icon="mdi:arrow-left"></ha-icon>Ambiances</button><h2>${d.id ? `Modifier « ${esc(d.name)} »` : "Nouvelle ambiance"}</h2></div>
 
       <div class="card">
         <div class="kind-head"><ha-icon icon="mdi:card-account-details-outline"></ha-icon><h2>Identité</h2></div>
@@ -326,7 +354,7 @@ class AvantiumTabThemes extends HTMLElement {
             <label class="field"><span>Nom</span><input type="text" maxlength="40" data-field="name" value="${esc(d.name)}" placeholder="Ex. Forêt, Cinéma, Noël…"></label>
             <label class="field"><span>Icône <small>(nom Material Design, ex. mdi:forest)</small></span><input type="text" data-field="icon" value="${esc(d.icon)}"></label>
             <div class="presets">${ICON_PRESETS.map((i) => `<button class="icon-btn preset ${i === d.icon ? "active" : ""}" data-do="icon-preset" data-icon="${i}" title="${i}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}</div>
-            <div class="field"><span>Couleur du thème</span><div class="presets">${COLOR_PRESETS.map((c) => `<button class="color-preset ${c === d.color ? "active" : ""}" data-do="color-preset" data-color="${c}" style="background:${c}"></button>`).join("")}<label class="color-pick" title="Autre couleur"><input type="color" data-field="color" value="${esc(d.color)}"><ha-icon icon="mdi:eyedropper-variant"></ha-icon></label></div></div>
+            <div class="field"><span>Couleur de l'ambiance</span><div class="presets">${COLOR_PRESETS.map((c) => `<button class="color-preset ${c === d.color ? "active" : ""}" data-do="color-preset" data-color="${c}" style="background:${c}"></button>`).join("")}<label class="color-pick" title="Autre couleur"><input type="color" data-field="color" value="${esc(d.color)}"><ha-icon icon="mdi:eyedropper-variant"></ha-icon></label></div></div>
           </div>
         </div>
       </div>
@@ -346,7 +374,7 @@ class AvantiumTabThemes extends HTMLElement {
       <div class="card">
         <div class="kind-head"><ha-icon icon="mdi:lightbulb-outline"></ha-icon><h2>Lampes blanches</h2></div>
         <p class="subtitle">Les lampes qui ne savent faire que du blanc.</p>
-        <label class="toggle"><input type="checkbox" data-field="white-off" ${d.white.off ? "checked" : ""}><span>Les éteindre pendant ce thème<small>Utile quand le blanc casserait l'ambiance (Spatial, Océan…).</small></span></label>
+        <label class="toggle"><input type="checkbox" data-field="white-off" ${d.white.off ? "checked" : ""}><span>Les éteindre pendant cette ambiance<small>Utile quand le blanc casserait l'ambiance (Spatial, Océan…).</small></span></label>
         ${d.white.off ? "" : `<div class="pref"><div class="pref-head"><label>Température</label><output>${d.white.kelvin} K</output></div>
           <input type="range" min="1500" max="6500" step="100" value="${d.white.kelvin}" data-field="kelvin" style="--track:${kelvinGradient(1500, 6500)}">
           <div class="hint">Un blanc chaud (2000 à 2700 K) accompagne bien la plupart des ambiances.</div></div>`}
@@ -354,7 +382,7 @@ class AvantiumTabThemes extends HTMLElement {
 
       <div class="card">
         <div class="kind-head"><ha-icon icon="mdi:creation-outline"></ha-icon><h2>Lampes à effets</h2></div>
-        <p class="subtitle">Pour les lampes qui ont leurs propres scènes (Govee…). Choisissez les scènes du thème : Avantium en tire une au hasard, puis en change à l'intervalle choisi. Sans scène choisie, la lampe suit la palette couleur.</p>
+        <p class="subtitle">Pour les lampes qui ont leurs propres scènes (Govee…). Choisissez les scènes de l'ambiance : Avantium en tire une au hasard, puis en change à l'intervalle choisi. Sans scène choisie, la lampe suit la palette couleur.</p>
         ${families.length ? families.map((f) => this._family(f)).join("") : `<div class="empty small">Aucune lampe à effets détectée dans les pièces gérées.</div>`}
         ${orphan.map((r) => `<div class="family orphan"><div class="family-head"><b>${esc(r.model)}</b><span class="chip">Modèle absent de Home Assistant</span><button class="btn ghost small-btn" data-do="clear-model" data-model="${esc(r.model)}">Retirer la règle</button></div>
           <div class="fx-list">${r.effects.map((e) => `<button class="fx on" data-do="effect" data-model="${esc(r.model)}" data-effect="${esc(e)}" title="Retirer">${esc(e)}</button>`).join("")}</div>
@@ -380,7 +408,7 @@ class AvantiumTabThemes extends HTMLElement {
     return `<div class="family">
       <div class="family-head"><div><b>${esc(f.model)}</b>${f.manufacturer ? ` <span class="muted small">${esc(f.manufacturer)}</span>` : ""}
         <div class="small muted">${f.lamps.map((l) => `${esc(l.name)} · ${where(l)}`).join(" / ")}</div>
-        ${f.managed ? "" : `<div class="small warn">Pas encore dans une pièce gérée : le thème est prêt, il s'appliquera dès que la lampe sera dans une pièce Avantium.</div>`}</div>
+        ${f.managed ? "" : `<div class="small warn">Pas encore dans une pièce gérée : l'ambiance est prête, il s'appliquera dès que la lampe sera dans une pièce Avantium.</div>`}</div>
         <span class="chip ${rule.effects.length ? "on" : ""}">${rule.effects.length ? `${rule.effects.length} scène${rule.effects.length > 1 ? "s" : ""}` : "Palette couleur"}</span></div>
       <input class="filter" type="search" placeholder="Chercher parmi les ${f.effects.length} scènes…" data-field="filter" data-model="${esc(f.model)}" value="${esc(this._filters[f.model] || "")}">
       <div class="fx-list">${effects.map((e) => `<button class="fx ${chosen.has(norm(e)) ? "on" : ""}" data-do="effect" data-model="${esc(f.model)}" data-effect="${esc(e)}" ${q && !norm(e).includes(q) ? "hidden" : ""}>${esc(clean(e))}</button>`).join("")}</div>
@@ -400,7 +428,19 @@ const STYLES = `
   .detected { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary-text-color); padding: 10px 14px; border-radius: 14px; background: var(--av-soft); }
   .detected ha-icon { --mdc-icon-size: 18px; color: var(--avantium-simulation, #ce93d8); }
   .detected b { color: var(--primary-text-color); font-weight: 500; }
-  .list-head { margin: 4px 4px 8px; }
+  .list-head { margin: 4px 4px 10px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .list-head b { font-size: 15px; font-weight: 600; }
+  .list-head .small { margin-top: 2px; }
+  .off-head { margin-top: 28px; }
+  .count { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--av-soft); color: var(--secondary-text-color); box-sizing: border-box; }
+  .bulk { display: flex; gap: 4px; flex-wrap: wrap; }
+  .trow.off { background: color-mix(in srgb, var(--card-background-color) 55%, transparent); }
+  .trow.off .theme-icon, .trow.off .trow-text, .trow.off .trow-pal { opacity: .5; filter: saturate(.4); }
+  .switch { all: unset; cursor: pointer; flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; background: var(--av-soft2); transition: background .2s; margin: 0 6px 0 4px; }
+  .switch i { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: left .2s; }
+  .switch.on { background: var(--c, var(--av-accent)); }
+  .switch.on i { left: 22px; }
+  .switch:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 2px; }
   .theme-list { display: flex; flex-direction: column; gap: 8px; }
   .trow { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 6px 8px 6px 4px; border-radius: 22px; user-select: none;
     background: linear-gradient(120deg, color-mix(in srgb, var(--c) 16%, transparent), transparent 55%), var(--card-background-color); transition: background .2s; }
@@ -414,7 +454,7 @@ const STYLES = `
   .trow-text small { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .trow-pal { flex: none; width: 64px; height: 10px; border-radius: 5px; background: var(--grad); }
   .trow .chev { color: var(--secondary-text-color); flex: none; }
-  @media (max-width: 480px) { .trow-pal { width: 36px; } }
+  @media (max-width: 480px) { .trow-pal { display: none; } .trow-text small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
   .trow.new { all: unset; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 14px 6px 44px; border-radius: 22px; background: color-mix(in srgb, var(--card-background-color) 55%, transparent); color: var(--secondary-text-color); }
   .trow.new:hover { background: var(--card-background-color); color: var(--primary-text-color); }
   .trow.new .theme-icon { --c: var(--av-accent); }

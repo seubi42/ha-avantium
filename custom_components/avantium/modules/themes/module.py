@@ -15,7 +15,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.entity import Entity
 
 from ...const import DOMAIN
-from ...core.themes import DEFAULT_THEMES, validate_theme
+from ...core.themes import DEFAULT_IDS, DEFAULT_THEMES, validate_theme
 from ...module import AvantiumModule
 
 
@@ -30,6 +30,16 @@ class ThemesModule(AvantiumModule):
     async def async_start(self) -> None:
         stored = self.runtime.store.section(self.key)
         self.themes = stored.get("themes") if "themes" in stored else copy.deepcopy(DEFAULT_THEMES)
+        for theme in self.themes:
+            theme.setdefault("enabled", True)
+        # Ambiances supplied by a newer version are proposed once (never again after a delete).
+        seeded = set(stored.get("seeded") or ({t["id"] for t in self.themes} if "themes" in stored else DEFAULT_IDS))
+        ids = {t["id"] for t in self.themes}
+        added = [copy.deepcopy(t) for t in DEFAULT_THEMES if t["id"] not in seeded and t["id"] not in ids]
+        self.themes.extend(added)
+        self._seeded = sorted(seeded | set(DEFAULT_IDS))
+        if added or "seeded" not in stored:
+            self.runtime.store.save_section(self.key, {"themes": self.themes, "seeded": self._seeded})
         if (rooms := self.runtime.modules.get("rooms")) is not None:
             self._listeners.append(rooms.themes_changed)
 
@@ -43,11 +53,15 @@ class ThemesModule(AvantiumModule):
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener) if listener in self._listeners else None
 
+    def enabled(self) -> list[dict[str, Any]]:
+        """Ambiances offered in the rooms (the disabled ones are kept, hidden)."""
+        return [t for t in self.themes if t.get("enabled", True)]
+
     def get(self, theme_id: str) -> dict[str, Any] | None:
         return next((t for t in self.themes if t["id"] == theme_id), None)
 
     def _save(self) -> None:
-        self.runtime.store.save_section(self.key, {"themes": self.themes})
+        self.runtime.store.save_section(self.key, {"themes": self.themes, "seeded": self._seeded})
         for listener in list(self._listeners):
             listener()
 
@@ -57,19 +71,27 @@ class ThemesModule(AvantiumModule):
             data = changes.get("theme") or {}
             existing = {t["id"] for t in self.themes if t["id"] != data.get("id")}
             if data.get("id") and not self.get(data["id"]):
-                raise ValueError("Thème inconnu")
+                raise ValueError("Ambiance inconnue")
             theme = validate_theme(data, existing)
             index = next((i for i, t in enumerate(self.themes) if t["id"] == theme["id"]), None)
             if index is None:
                 self.themes.append(theme)
             else:
                 self.themes[index] = theme
+        elif action == "enable_theme":
+            theme = self.get(changes.get("id", ""))
+            if theme is None:
+                raise ValueError("Ambiance inconnue")
+            theme["enabled"] = bool(changes.get("enabled", True))
+        elif action == "enable_all":
+            for theme in self.themes:
+                theme["enabled"] = bool(changes.get("enabled", True))
         elif action == "delete_theme":
             self.themes = [t for t in self.themes if t["id"] != changes.get("id")]
         elif action == "move_theme":
             theme = self.get(changes.get("id", ""))
             if theme is None:
-                raise ValueError("Thème inconnu")
+                raise ValueError("Ambiance inconnue")
             index = self.themes.index(theme)
             target = max(0, min(len(self.themes) - 1, index + (1 if changes.get("down") else -1)))
             self.themes.insert(target, self.themes.pop(index))
@@ -126,4 +148,4 @@ class ThemesModule(AvantiumModule):
         return sorted(groups.values(), key=lambda g: (not g["managed"], g["model"]))
 
     def snapshot(self) -> dict[str, Any]:
-        return {"themes": self.themes, "families": self.families(), "defaults": [t["id"] for t in DEFAULT_THEMES]}
+        return {"themes": self.themes, "families": self.families(), "defaults": DEFAULT_IDS}

@@ -1,4 +1,4 @@
-"""Themes ("ambiances animées"): what each kind of lamp does in a theme.
+"""Themes (shown as "ambiances" in the interface): what each kind of lamp does in a theme.
 
 A theme is global (configured once) and applied by every room with the lamps
 it has. It holds one rule per *family* of lamp:
@@ -20,50 +20,13 @@ import re
 import unicodedata
 from typing import Any
 
+from .theme_defaults import DEFAULT_IDS, DEFAULT_THEMES  # noqa: F401  (re-exported)
+
 MIN_PERIOD_S = 30
 MAX_PERIOD_S = 3600
 MIN_ROTATE_MIN = 1
 MAX_ROTATE_MIN = 240
 COLOR_MODES = {"hs", "rgb", "rgbw", "rgbww", "xy"}
-
-DEFAULT_THEMES: list[dict[str, Any]] = [
-    {
-        "id": "spatial", "name": "Spatial", "icon": "mdi:rocket-launch-outline", "color": "#7c4dff",
-        "rgb": {"colors": ["#5b2cff", "#9c4dff", "#2a1b80"], "animate": True, "period_s": 90},
-        "white": {"kelvin": 2700, "off": True},
-        "models": [
-            {"model": "H6022", "effects": ["Venus", "Uranus", "Jupiter", "Milky Way"], "rotate_min": 10},
-            {"model": "H1270", "effects": ["Space", "Nebula", "Milky Way", "Planet", "Vast Cosmos"], "rotate_min": 15},
-        ],
-    },
-    {
-        "id": "cheminee", "name": "Cheminée", "icon": "mdi:fireplace", "color": "#ff7a1a",
-        "rgb": {"colors": ["#ff6a00", "#ff8f1f", "#c43d00"], "animate": True, "period_s": 60},
-        "white": {"kelvin": 2000, "off": False},
-        "models": [
-            {"model": "H6022", "effects": ["Fire"], "rotate_min": 30},
-            {"model": "H1270", "effects": ["Fire", "Flame", "Winter Cottage"], "rotate_min": 20},
-        ],
-    },
-    {
-        "id": "miami", "name": "Miami", "icon": "mdi:palm-tree", "color": "#ff2d95",
-        "rgb": {"colors": ["#ff2d95", "#00e5ff", "#ff8a3d", "#8a2be2", "#ffd23f"], "animate": True, "period_s": 30},
-        "white": {"kelvin": 2700, "off": True},
-        "models": [
-            {"model": "H6022", "effects": ["Aurora", "Sunset Glow", "Rainbow", "Dreamlike"], "rotate_min": 2},
-            {"model": "H1270", "effects": ["Neon City", "Cyber", "Sunset Beach", "Aurora", "Dance Party"], "rotate_min": 2},
-        ],
-    },
-    {
-        "id": "ocean", "name": "Océan", "icon": "mdi:waves", "color": "#1e88e5",
-        "rgb": {"colors": ["#0077be", "#00a3cc", "#004e7c"], "animate": True, "period_s": 90},
-        "white": {"kelvin": 4000, "off": True},
-        "models": [
-            {"model": "H6022", "effects": ["Ocean", "Wave", "Lake"], "rotate_min": 15},
-            {"model": "H1270", "effects": ["Ocean", "Waterfall", "River", "Jellyfish"], "rotate_min": 15},
-        ],
-    },
-]
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -93,7 +56,7 @@ def validate_theme(data: dict[str, Any], existing_ids: set[str]) -> dict[str, An
     """Clean a theme sent by the panel, or raise ValueError."""
     name = str(data.get("name", "")).strip()
     if not name or len(name) > 40:
-        raise ValueError("Le thème doit avoir un nom (40 caractères au plus)")
+        raise ValueError("L'ambiance doit avoir un nom (40 caractères au plus)")
     color = str(data.get("color", "#7c4dff"))
     if not _HEX.match(color):
         raise ValueError("Couleur invalide (format #rrggbb)")
@@ -131,7 +94,8 @@ def validate_theme(data: dict[str, Any], existing_ids: set[str]) -> dict[str, An
             "effects": effects,
             "rotate_min": _number(rule.get("rotate_min", 10), MIN_ROTATE_MIN, MAX_ROTATE_MIN, "La rotation"),
         })
-    return {"id": theme_id, "name": name, "icon": icon, "color": color, "rgb": rgb, "white": white, "models": models}
+    return {"id": theme_id, "name": name, "icon": icon, "color": color, "enabled": bool(data.get("enabled", True)),
+            "rgb": rgb, "white": white, "models": models}
 
 
 @dataclass(frozen=True, slots=True)

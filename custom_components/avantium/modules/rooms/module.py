@@ -139,7 +139,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "cover", "resume_covers", "reevaluate", "auto_power", "automations"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "resume_covers", "reevaluate", "auto_power", "automations"}
     )
 
     # Hardware limits of a room (white range): set in the room's hardware
@@ -165,6 +165,7 @@ class RoomsModule(AvantiumModule):
         self._presence: dict[str, bool | str] = {}  # manual override: True / False / "planning" (none = sensor)
         self._recent: dict[str, list[str]] = {}  # last ambiances chosen per room, newest first
         self._order: dict[str, list[str]] = {}  # ambiance order chosen per room (dashboard tiles)
+        self._hidden: dict[str, list[str]] = {}  # ambiances a room does not offer
         self._schedules: dict[str, schedule.Schedule] = {}
         self._engine_state: dict[str, dict[str, Any]] = {}
         self.engines: dict[str, RoomEngine] = {}
@@ -196,6 +197,7 @@ class RoomsModule(AvantiumModule):
         self._recent = {k: list(v)[:RECENT_MAX] for k, v in (stored.get("recent") or {}).items()}
         self._schedules = {k: schedule.validate(v) for k, v in (stored.get("schedules") or {}).items()}
         self._order = {k: [str(i) for i in v] for k, v in (stored.get("order") or {}).items() if v}
+        self._hidden = {k: [str(i) for i in v] for k, v in (stored.get("hidden") or {}).items() if v}
         self._commands: dict[str, dict[str, dict[str, str]]] = {
             area: {eid: dict(m) for eid, m in per.items() if isinstance(m, dict)}
             for area, per in (stored.get("commands") or {}).items() if isinstance(per, dict)
@@ -639,6 +641,20 @@ class RoomsModule(AvantiumModule):
                 self._order.pop(area_id, None)
             self._save()
             self._notify()
+        elif action == "set_ambiance_hidden":
+            area_id = self._room(changes["area_id"]).area.id
+            hidden = changes.get("hidden") or []
+            if not isinstance(hidden, list) or not all(isinstance(i, str) for i in hidden):
+                raise ValueError("hidden doit être une liste d'identifiants d'ambiance")
+            hidden = list(dict.fromkeys(hidden))[:64]
+            if len([a for a in self.ambiances() if a["id"] not in hidden]) < 1:
+                raise ValueError("Gardez au moins une ambiance pour la pièce")
+            if hidden:
+                self._hidden[area_id] = hidden
+            else:
+                self._hidden.pop(area_id, None)
+            self._save()
+            self._notify()
         elif action == "sleep":
             room = self._room(changes["area_id"])
             engine = self._engine(room.area.id)
@@ -760,7 +776,7 @@ class RoomsModule(AvantiumModule):
         """A deleted area leaves nothing behind (its engine stops in _sync_engines)."""
         if not area_id:
             return
-        for store in (self._validated, self._prefs, self._custom, self._presence, self._engine_state, self._schedules, self._recent, self._order):
+        for store in (self._validated, self._prefs, self._custom, self._presence, self._engine_state, self._schedules, self._recent, self._order, self._hidden):
             store.pop(area_id, None)
         self._save()
 
@@ -773,7 +789,7 @@ class RoomsModule(AvantiumModule):
             "validated": self._validated, "prefs": self._prefs,
             "presence": self._presence, "state": self._engine_state,
             "schedules": self._schedules, "recent": self._recent,
-            "order": self._order, "commands": self._commands,
+            "order": self._order, "hidden": self._hidden, "commands": self._commands,
             "house": self._house, "custom": self._custom,
             "appearance": self._appearance,
         })
@@ -835,9 +851,26 @@ class RoomsModule(AvantiumModule):
             },
         }
 
-    def ambiances(self) -> list[dict[str, Any]]:
+    def ambiances(self, area_id: str | None = None, keep: str | None = None) -> list[dict[str, Any]]:
+        """Naturel, Blanc and the enabled global ambiances.
+
+        With ``area_id``: without the ones this room hides, in its own order;
+        ``keep`` (the room's current ambiance) stays listed even when hidden.
+        """
         themes_module = self.runtime.modules.get("themes")
-        themes = themes_module.themes if themes_module else []
+        themes = themes_module.enabled() if themes_module else []
+        if keep and themes_module and keep not in {t["id"] for t in themes} and (current := themes_module.get(keep)):
+            themes = [*themes, current]  # disabled since the room chose it: still shown as current
+        listed = self._all_ambiances(themes)
+        if area_id is None:
+            return listed
+        hidden = set(self._hidden.get(area_id, [])) - {keep}
+        order = {aid: i for i, aid in enumerate(self._order.get(area_id, []))}
+        shown = [a for a in listed if a["id"] not in hidden]
+        return sorted(shown, key=lambda a: order.get(a["id"], len(order))) or listed
+
+    @staticmethod
+    def _all_ambiances(themes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [
             {"id": NATUREL, "name": "Naturel", "icon": "mdi:white-balance-sunny", "color": "#ffcc80",
              "palette": ["#ff9e4f", "#ffcc80", "#fff1dc", "#dfe9ff"]},
@@ -877,6 +910,7 @@ class RoomsModule(AvantiumModule):
             "manual_presence": self._presence.get(room.area.id),
             "recent_ambiances": self._recent.get(room.area.id, []),
             "ambiance_order": self._order.get(room.area.id, []),
+            "ambiance_hidden": self._hidden.get(room.area.id, []),
             "schedule": self.schedule(room.area.id),
             "schedule_saved": self.has_schedule(room.area.id),
             "schedule_now": schedule.status(self.schedule(room.area.id), dt_util.now()),

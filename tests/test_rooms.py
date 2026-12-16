@@ -228,6 +228,22 @@ async def test_ambiance_order(hass: HomeAssistant, house, entry, hass_ws_client)
     assert not msg["success"]
 
 
+async def test_ambiance_hidden(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    prime, _hub, _ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    msg = await _ws(client, action="set_ambiance_hidden", area_id=prime.id, hidden=["miami", "miami", "blanc"])
+    assert msg["success"], msg
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["ambiance_hidden"] == ["miami", "blanc"]
+    every = [a["id"] for a in msg["result"]["ambiances"]]
+    msg = await _ws(client, action="set_ambiance_hidden", area_id=prime.id, hidden=every)
+    assert not msg["success"]  # at least one ambiance stays
+    msg = await _ws(client, action="set_ambiance_hidden", area_id=prime.id, hidden=[])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["ambiance_hidden"] == []
+
+
 async def test_assign_entity_from_another_room(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
     prime, hub, ids = house
     client = await hass_ws_client(hass)

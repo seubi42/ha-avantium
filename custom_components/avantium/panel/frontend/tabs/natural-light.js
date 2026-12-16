@@ -228,6 +228,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .shapes button { all: unset; cursor: pointer; flex: 1; min-width: 120px; padding: 12px 14px; border-radius: 16px; background: var(--av-soft); font-size: 13px; }
         .shapes button small { display: block; color: var(--secondary-text-color); font-size: 11px; margin-top: 2px; }
         .shapes button.active { background: color-mix(in srgb, var(--av-accent) 18%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--av-accent) 70%, transparent); }
+        .curve-tools { display: flex; align-items: center; gap: 12px 16px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
+        .curve-tools .btn[disabled] { opacity: .4; }
         details summary { cursor: pointer; color: var(--secondary-text-color); font-size: 13px; margin: 4px 0 14px; }
         .curve-settings { transition: opacity .3s; }
         :host([mode=manuel]) .curve-settings { opacity: .45; }
@@ -320,7 +322,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
       <details class="card accordion curve-settings">
         <summary><ha-icon icon="mdi:tune-vertical"></ha-icon><div class="grow"><h2>Réglages de la courbe</h2><span class="subtitle" style="margin:0">Températures de nuit et de midi, décalages, forme de la courbe.</span></div><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></summary>
         <div class="acc-body">
-        <p class="subtitle">La courbe se redessine pendant que vous déplacez un curseur ; la valeur est enregistrée quand vous le relâchez.</p>
+        <div class="curve-tools"><p class="subtitle" style="margin:0">La courbe se redessine pendant que vous déplacez un curseur ; la valeur est enregistrée quand vous le relâchez.</p>
+          <button class="btn curve-defaults" title="Températures, décalages, forme et réglages avancés reprennent les valeurs d'origine"><ha-icon icon="mdi:restore"></ha-icon>Valeurs par défaut</button></div>
         <div class="manual-note">Utilisés en mode automatique. Vous pouvez les préparer pendant que la lumière est en manuel.</div>
         <div class="grid">${CURVE_SLIDERS.map(sliderRow).join("")}</div>
         <h3 style="font-size:14px;font-weight:500;margin:22px 0 10px">Forme de la courbe</h3>
@@ -422,6 +425,18 @@ class AvantiumTabNaturalLight extends HTMLElement {
     this.shadowRoot.querySelectorAll(".shapes button").forEach((btn) =>
       btn.addEventListener("click", () => this._apply({ shape: btn.dataset.shape })),
     );
+    this.shadowRoot.querySelector(".curve-defaults").addEventListener("click", () => {
+      const changes = this._curveDefaults();
+      if (Object.keys(changes).length) this._apply(changes).then(() => this._flash("Courbe remise aux valeurs par défaut"));
+    });
+  }
+
+  /** Curve settings that differ from their default value (mode and manual temperature excluded). */
+  _curveDefaults() {
+    const d = this._data?.defaults || {};
+    const s = this._data?.settings || {};
+    const keys = [...CURVE_SLIDERS, ...ADVANCED].map(([k]) => k).concat("shape");
+    return Object.fromEntries(keys.filter((k) => d[k] !== undefined && d[k] !== s[k]).map((k) => [k, d[k]]));
   }
 
   // ---------------------------------------------------------------- render
@@ -505,12 +520,16 @@ class AvantiumTabNaturalLight extends HTMLElement {
       const input = row.querySelector("input");
       Object.assign(input, { min: limit.min, max: limit.max, step: limit.step });
       input.value = s[key];
+      // A temperature: the track shows the real colours, from warm to cold.
+      if (limit.unit === "K" && key.endsWith("_kelvin")) input.style.setProperty("--track", kelvinGradient(limit.min, limit.max));
       row.querySelector("output").textContent = formatValue(key, s[key]);
     });
     this.shadowRoot.querySelectorAll(".shapes button").forEach((btn) =>
       btn.classList.toggle("active", btn.dataset.shape === s.shape),
     );
 
+    const reset = $(".curve-defaults");
+    if (reset && !isPreview) reset.disabled = !Object.keys(this._curveDefaults()).length;
     this._chart.data = data;
     paintRanges(this.shadowRoot);
     if (data.error) this._setError(data.error);

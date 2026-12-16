@@ -177,9 +177,18 @@ async def test_themes_module(hass: HomeAssistant, entry, hass_ws_client, hass_ad
         await client.send_json_auto_id({"type": "avantium/module/update", "module": "themes", "changes": changes})
         return await client.receive_json()
 
-    msg = await ws(action="save_theme", theme={"name": "Forêt", "icon": "mdi:pine-tree", "color": "#2e7d32",
+    msg = await ws(action="save_theme", theme={"name": "Jardin", "icon": "mdi:flower", "color": "#2e7d32",
                                                "rgb": {"colors": ["#1b5e20", "#66bb6a"]}})
-    assert msg["success"] and [t["id"] for t in msg["result"]["themes"]][-1] == "foret"
+    assert msg["success"] and [t["id"] for t in msg["result"]["themes"]][-1] == "jardin"
+    assert len(msg["result"]["defaults"]) >= 30
+    # Disabled ambiances stay stored but leave the rooms' list.
+    msg = await ws(action="enable_theme", id="miami", enabled=False)
+    assert next(t for t in msg["result"]["themes"] if t["id"] == "miami")["enabled"] is False
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    ids = [a["id"] for a in (await client.receive_json())["result"]["ambiances"]]
+    assert "miami" not in ids and "spatial" in ids
+    msg = await ws(action="enable_all", enabled=True)
+    assert all(t["enabled"] for t in msg["result"]["themes"])
     msg = await ws(action="delete_theme", id="spatial")
     assert "spatial" not in [t["id"] for t in msg["result"]["themes"]]
     msg = await ws(action="restore_defaults")

@@ -17,7 +17,7 @@ await import(`./tabs/plan.js${V}`);
 const TABS = [
   { key: "rooms", path: "pieces", label: "Pièces", element: "avantium-tab-rooms" },
   { key: "natural-light", path: "general", label: "Général", element: "avantium-tab-natural-light", admin: true },
-  { key: "themes", path: "themes", label: "Thèmes", element: "avantium-tab-themes", admin: true },
+  { key: "themes", path: "ambiances", label: "Ambiances", element: "avantium-tab-themes", admin: true },
   { key: "plan", path: "plan", label: "Plan", element: "avantium-tab-plan", admin: true },
 ];
 const { routeParts, routeUrl, navigate, wantsNewTab } = await import(`./components/route.js${new URL(import.meta.url).search}`);
@@ -41,7 +41,7 @@ class AvantiumPanel extends HTMLElement {
   _applyRoute() {
     if (!this._hass) return;
     const [first, ...rest] = routeParts();
-    const tab = this._tabs().find((t) => t.path === first) || this._tabs()[0];
+    const tab = this._tabs().find((t) => t.path === (first === "themes" ? "ambiances" : first)) || this._tabs()[0];
     const page = this.shadowRoot.querySelector(".page > *");
     if (tab.key !== this._tab || !page) {
       this._tab = tab.key;

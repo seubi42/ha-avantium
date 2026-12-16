@@ -57,6 +57,9 @@ class AvantiumTabRooms extends HTMLElement {
       if (ev.button === 1 && ev.target.closest('[data-do="open"], [data-do="room-tab"]')) ev.preventDefault(); // no autoscroll
     });
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    this.shadowRoot.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && this._roomMenu) { this._roomMenu = false; this._render(); this.shadowRoot.querySelector(".room-pick")?.focus(); }
+    });
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this._brush = "presence"; // schedule painting layer
     // Power curves: saved when a gesture ends; no redraw while a point is dragged.
@@ -161,7 +164,18 @@ class AvantiumTabRooms extends HTMLElement {
         break;
       }
       case "goto-room":
-        if (area) this._gotoRoom(area);
+        this._roomMenu = false;
+        if (area && area !== this._view.area) this._gotoRoom(area);
+        else this._render();
+        break;
+      case "room-menu":
+        this._roomMenu = !this._roomMenu;
+        this._render();
+        if (this._roomMenu) this.shadowRoot.querySelector(".rm-item.current")?.scrollIntoView({ block: "nearest" });
+        break;
+      case "room-menu-close":
+        this._roomMenu = false;
+        this._render();
         break;
       case "all-off":
         this._allOff();
@@ -255,6 +269,15 @@ class AvantiumTabRooms extends HTMLElement {
         if (i < 0 || j < 0 || j >= order.length) break;
         [order[i], order[j]] = [order[j], order[i]];
         this._savePref("auto_power_order", order);
+        break;
+      }
+      case "amb-hide": {
+        const r = this._room(this._view.area);
+        const hidden = new Set(r?.ambiance_hidden || []);
+        const hide = !hidden.has(el.dataset.id);
+        if (hide) hidden.add(el.dataset.id); else hidden.delete(el.dataset.id);
+        const name = (this._data.ambiances || []).find((x) => x.id === el.dataset.id)?.name || "Ambiance";
+        this._act({ action: "set_ambiance_hidden", area_id: this._view.area, hidden: [...hidden] }, hide ? `${name} masquée pour la pièce` : `${name} de nouveau proposée`);
         break;
       }
       case "reset-order":
@@ -424,8 +447,6 @@ class AvantiumTabRooms extends HTMLElement {
         this._flash = `Modèle « ${t.name} » appliqué : vérifiez puis enregistrez`;
         this._render();
       }
-    } else if (action === "pick-room") {
-      this._gotoRoom(el.value);
     } else if (action === "config-mode") {
       this._config = el.checked;
       localStorage.setItem("avantium.config", el.checked ? "1" : "0");
@@ -613,6 +634,36 @@ class AvantiumTabRooms extends HTMLElement {
     this._go({ name: "room", area });
   }
 
+  /** Sub-tabs of a room, in the header on the right (own row on a narrow screen). */
+  _subtabs(r, cfg) {
+    const tabs = [
+      ["pilotage", "mdi:gesture-tap-button", "Pilotage", true],
+      ["configuration", "mdi:devices", "Matériel", cfg],
+      ["preferences", "mdi:tune-variant", "Préférences", true],
+      ["cartes", "mdi:view-dashboard-edit-outline", "Cartes", cfg && r.managed],
+      ["diagnostic", "mdi:stethoscope", "Diagnostic", cfg && r.managed],
+    ].filter((t) => t[3]);
+    return `<nav class="subtabs in-head ${tabs.length > 3 ? "many" : ""}" role="tablist">${tabs.map(([key, icon, label]) =>
+      `<button role="tab" data-do="room-tab" data-tab="${key}" class="${this._roomTab === key ? "active" : ""}" aria-selected="${this._roomTab === key}" title="${label}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`).join("")}</nav>`;
+  }
+
+  /** Room menu: every room as a large row, easy to tap. */
+  _roomMenuHtml(list, current) {
+    return `<div class="room-menu-scrim" data-do="room-menu-close"></div>
+      <div class="room-menu" role="menu" aria-label="Pièces">
+        <div class="rm-title">Pièces</div>
+        <div class="rm-list">${list.map((x) => {
+          const glow = roomGlow(x, this._data);
+          const on = x.area_id === current.area_id;
+          return `<button class="rm-item ${on ? "current" : ""}" role="menuitem" data-do="goto-room" data-area="${esc(x.area_id)}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"}">
+            <span class="rm-icon ${glow ? "lit" : ""}"><ha-icon icon="${esc(x.icon || (x.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"))}"></ha-icon></span>
+            <span class="rm-text"><b>${esc(x.name)}</b><small>${x.managed ? this._roomLine(x) : "Non gérée"}</small></span>
+            ${on ? `<ha-icon class="rm-check" icon="mdi:check"></ha-icon>` : ""}
+          </button>`;
+        }).join("")}</div>
+      </div>`;
+  }
+
   _renderRoom() {
     const r = this._room(this._view.area);
     if (!r) return `<a class="back" data-do="back"><ha-icon icon="mdi:arrow-left"></ha-icon>Toutes les pièces</a>${emptyState("mdi:home-remove-outline", "Pièce introuvable", "Cette pièce n'existe plus dans Home Assistant.")}`;
@@ -632,10 +683,11 @@ class AvantiumTabRooms extends HTMLElement {
         <button class="rh-btn" data-do="back" title="Toutes les pièces" aria-label="Toutes les pièces"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
         <span class="rh-icon ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"}"><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"))}"></ha-icon></span>
         <div class="rh-text">
-          <label class="room-pick" title="Changer de pièce"><h2>${esc(r.name)}</h2><ha-icon icon="mdi:chevron-down"></ha-icon>
-            <select data-do="pick-room" aria-label="Changer de pièce">${list.map((x) => `<option value="${esc(x.area_id)}" ${x.area_id === r.area_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+          <button class="room-pick ${this._roomMenu ? "open" : ""}" data-do="room-menu" aria-haspopup="menu" aria-expanded="${this._roomMenu ? "true" : "false"}" title="Changer de pièce"><h2>${esc(r.name)}</h2><ha-icon icon="mdi:chevron-down"></ha-icon></button>
           <span class="rh-line">${this._roomLine(r)}</span>
+          ${this._roomMenu ? this._roomMenuHtml(list, r) : ""}
         </div>
+        ${this._subtabs(r, cfg)}
         <button class="rh-btn small" data-do="goto-room" data-area="${esc(prev?.area_id || "")}" ${prev ? `title="${esc(prev.name)}"` : "disabled"} aria-label="Pièce précédente"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
         <button class="rh-btn small" data-do="goto-room" data-area="${esc(next?.area_id || "")}" ${next ? `title="${esc(next.name)}"` : "disabled"} aria-label="Pièce suivante"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </div>
@@ -646,13 +698,6 @@ class AvantiumTabRooms extends HTMLElement {
           ${r.managed ? `<button class="btn danger" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'Avantium</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button>`}
         </div>
       </div>` : ""}
-      <nav class="subtabs">
-        <button data-do="room-tab" data-tab="pilotage" class="${this._roomTab === "pilotage" ? "active" : ""}"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Pilotage</button>
-        ${cfg ? `<button data-do="room-tab" data-tab="configuration" class="${this._roomTab === "configuration" ? "active" : ""}"><ha-icon icon="mdi:devices"></ha-icon>Configuration matérielle</button>` : ""}
-        <button data-do="room-tab" data-tab="preferences" class="${this._roomTab === "preferences" ? "active" : ""}"><ha-icon icon="mdi:tune-variant"></ha-icon>Préférences</button>
-        ${cfg && r.managed ? `<button data-do="room-tab" data-tab="cartes" class="${this._roomTab === "cartes" ? "active" : ""}"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon>Cartes</button>` : ""}
-        ${cfg && r.managed ? `<button data-do="room-tab" data-tab="diagnostic" class="${this._roomTab === "diagnostic" ? "active" : ""}"><ha-icon icon="mdi:stethoscope"></ha-icon>Diagnostic</button>` : ""}
-      </nav>
       ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
   }
 

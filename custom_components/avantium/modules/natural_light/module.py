@@ -292,6 +292,7 @@ class NaturalLightModule(AvantiumModule):
         return {
             "preview": preview,
             "settings": settings.to_dict(),
+            "defaults": NaturalLightSettings().to_dict(),
             "limits": {
                 key: {"min": lim.minimum, "max": lim.maximum, "step": lim.step, "unit": lim.unit}
                 for key, lim in LIMITS.items()

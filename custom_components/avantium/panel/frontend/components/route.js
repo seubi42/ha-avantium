@@ -1,7 +1,7 @@
 /**
  * Avantium's URLs, so every tab can be bookmarked, reloaded or opened in a new
  * browser tab (middle click, Ctrl+click):
- *   /<panel>/pieces[/<area_id>[/<sub-tab>]] · /<panel>/general[/<sub-tab>] · /<panel>/themes · /<panel>/plan
+ *   /<panel>/pieces[/<area_id>[/<sub-tab>]] · /<panel>/general[/<sub-tab>] · /<panel>/ambiances · /<panel>/plan
  */
 const base = () => `/${location.pathname.split("/")[1] || "avantium"}`;
 

@@ -143,11 +143,11 @@ class AmbianceSelect(_RoomEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return [a["name"] for a in self.module.ambiances()]
+        return [a["name"] for a in self.module.ambiances(self.engine.area_id, self.engine.state["ambiance"])]
 
     @property
     def current_option(self) -> str | None:
-        return next((a["name"] for a in self.module.ambiances() if a["id"] == self.engine.state["ambiance"]), None)
+        return next((a["name"] for a in self.module.ambiances(self.engine.area_id, self.engine.state["ambiance"]) if a["id"] == self.engine.state["ambiance"]), None)
 
     async def async_select_option(self, option: str) -> None:
         ambiance = next((a["id"] for a in self.module.ambiances() if a["name"] == option), None)
