@@ -33,7 +33,7 @@ from homeassistant.util import dt as dt_util
 
 from ...core.discovery import Kind, Room, active_equipment
 from ...core.room_light import Profile, normal_order, source_power
-from ...core.themes import family, model_rule, plan, waiting_color
+from ...core.themes import family, model_rule, plan, waiting_color, wled_scenes
 from ...core.transitions import LampPoint
 
 from .commands import RoomCommands
@@ -506,7 +506,15 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                 if attrs is None:
                     await self._call("turn_off", {"entity_id": entity_id})
                     continue
-                if attrs.get("effect"):
+                if "wled" in attrs:
+                    wled = attrs.pop("wled")
+                    self._effects[entity_id] = attrs["effect"]
+                    self._next_effect[entity_id] = dt_util.utcnow() + timedelta(minutes=theme["wled"]["rotate_min"])
+                    # Effect first, then its palette / speed / intensity (local, fast).
+                    await self._call("turn_on", {**data, **attrs})
+                    await self._wled_controls(entity_id, wled)
+                    continue
+                elif attrs.get("effect"):
                     state = self.hass.states.get(entity_id)
                     running = state is not None and state.state == "on" and state.attributes.get("effect") == attrs["effect"]
                     self._effects[entity_id] = attrs["effect"]
@@ -590,6 +598,14 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             if kind == "rgb" and advance:
                 attrs = plan(theme, lamp, index, self._step)
                 await self._call("turn_on", {"entity_id": entity_id, **attrs, "transition": round(period * 0.8)})
+            elif kind == "wled" and now >= self._next_effect.get(entity_id, now):
+                attrs = plan(theme, lamp, index, self._step, self._effects.get(entity_id), self._rng)
+                wled = attrs.pop("wled")
+                self._next_effect[entity_id] = now + timedelta(minutes=theme["wled"]["rotate_min"])
+                if len(wled_scenes(theme, lamp)) > 1:  # a single scene keeps playing
+                    self._effects[entity_id] = attrs["effect"]
+                    await self._call("turn_on", {"entity_id": entity_id, **attrs})
+                    await self._wled_controls(entity_id, wled)
             elif kind == "model" and now >= self._next_effect.get(entity_id, now):
                 attrs = plan(theme, lamp, index, self._step, self._effects.get(entity_id), self._rng)
                 self._effects[entity_id] = attrs["effect"]

@@ -15,7 +15,8 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.entity import Entity
 
 from ...const import DOMAIN
-from ...core.themes import DEFAULT_IDS, DEFAULT_THEMES, validate_theme
+from ...core.theme_defaults import wled_rule
+from ...core.themes import DEFAULT_IDS, DEFAULT_THEMES, WLED, validate_theme
 from ...module import AvantiumModule
 
 
@@ -30,15 +31,20 @@ class ThemesModule(AvantiumModule):
     async def async_start(self) -> None:
         stored = self.runtime.store.section(self.key)
         self.themes = stored.get("themes") if "themes" in stored else copy.deepcopy(DEFAULT_THEMES)
+        migrated = False
         for theme in self.themes:
             theme.setdefault("enabled", True)
+            if "wled" not in theme:  # before v0.38: supplied ambiances get their WLED scenes
+                rotate = next((r["rotate_min"] for r in theme.get("models", [])), 10)
+                theme["wled"] = wled_rule(theme["id"], rotate)
+                migrated = True
         # Ambiances supplied by a newer version are proposed once (never again after a delete).
         seeded = set(stored.get("seeded") or ({t["id"] for t in self.themes} if "themes" in stored else DEFAULT_IDS))
         ids = {t["id"] for t in self.themes}
         added = [copy.deepcopy(t) for t in DEFAULT_THEMES if t["id"] not in seeded and t["id"] not in ids]
         self.themes.extend(added)
         self._seeded = sorted(seeded | set(DEFAULT_IDS))
-        if added or "seeded" not in stored:
+        if added or migrated or "seeded" not in stored:
             self.runtime.store.save_section(self.key, {"themes": self.themes, "seeded": self._seeded})
         if (rooms := self.runtime.modules.get("rooms")) is not None:
             self._listeners.append(rooms.themes_changed)
@@ -123,8 +129,8 @@ class ThemesModule(AvantiumModule):
         for state in self.hass.states.async_all("light"):
             effects = list(state.attributes.get("effect_list") or [])
             entry = ent_reg.async_get(state.entity_id)
-            if not effects or entry is None or entry.platform == DOMAIN or not entry.device_id:
-                continue  # groups and Avantium's own lights have no model
+            if not effects or entry is None or entry.platform in (DOMAIN, WLED) or not entry.device_id:
+                continue  # groups and Avantium's own lights have no model; WLED has its own rule
             device = dev_reg.async_get(entry.device_id)
             if device is None or not device.model:
                 continue
@@ -147,5 +153,59 @@ class ThemesModule(AvantiumModule):
             })
         return sorted(groups.values(), key=lambda g: (not g["managed"], g["model"]))
 
+    def wled(self) -> dict[str, Any]:
+        """WLED strips in HA, with the effects and palettes they offer.
+
+        Effects come from the light, palettes from the strip's palette select
+        (unique id ``<mac>_palette_<segment>``, as the HA integration names it).
+        """
+        ent_reg = er.async_get(self.hass)
+        area_reg = ar.async_get(self.hass)
+        rooms = self.runtime.modules.get("rooms")
+        managed = {
+            eq.entity.entity_id
+            for room in (rooms.managed_rooms() if rooms else [])
+            for eq in room.equipment
+            if not eq.classification.excluded
+        }
+        lamps: list[dict[str, Any]] = []
+        effects: list[str] = []
+        palettes: list[str] = []
+        for state in self.hass.states.async_all("light"):
+            entry = ent_reg.async_get(state.entity_id)
+            if entry is None or entry.platform != WLED or not state.attributes.get("effect_list"):
+                continue  # the main light of a multi-segment strip has no effect
+            for effect in state.attributes["effect_list"]:
+                if effect not in effects:
+                    effects.append(effect)
+            if select := wled_sibling(self.hass, state.entity_id, "palette"):
+                sel = self.hass.states.get(select)
+                for option in (sel.attributes.get("options") or []) if sel else []:
+                    if option not in palettes:
+                        palettes.append(option)
+            area_id = entry.area_id
+            if not area_id and entry.device_id:
+                device = dr.async_get(self.hass).async_get(entry.device_id)
+                area_id = device.area_id if device else None
+            area = area_reg.async_get_area(area_id) if area_id else None
+            lamps.append({"entity_id": state.entity_id, "name": state.name,
+                          "room": area.name if area else None, "managed": state.entity_id in managed})
+        return {"lamps": lamps, "effects": effects, "palettes": palettes}
+
     def snapshot(self) -> dict[str, Any]:
-        return {"themes": self.themes, "families": self.families(), "defaults": DEFAULT_IDS}
+        return {"themes": self.themes, "families": self.families(), "wled": self.wled(), "defaults": DEFAULT_IDS}
+
+
+def wled_sibling(hass, entity_id: str, key: str) -> str | None:
+    """Entity of a WLED segment's palette / speed / intensity, or None.
+
+    The HA integration names the segment light ``<mac>_<segment>`` and its
+    controls ``<mac>_<key>_<segment>`` (key: palette, speed, intensity).
+    """
+    ent_reg = er.async_get(hass)
+    entry = ent_reg.async_get(entity_id)
+    if entry is None or entry.platform != WLED or "_" not in (entry.unique_id or ""):
+        return None
+    mac, _, segment = entry.unique_id.rpartition("_")
+    domain = "select" if key == "palette" else "number"
+    return ent_reg.async_get_entity_id(domain, WLED, f"{mac}_{key}_{segment}")

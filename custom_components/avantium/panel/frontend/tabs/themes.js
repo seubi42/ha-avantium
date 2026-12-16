@@ -7,6 +7,8 @@
  *          lampes blanches fixed white or off
  *          lampes à effets one rule per detected model: native effects in
  *                          random rotation every N minutes
+ *          rubans WLED     native WLED scenes (effect + palette + speed +
+ *                          intensity) in random rotation
  *
  * A theme is configured once and every room applies it with the lamps it
  * has. The server validates and stores; this file only edits a draft.
@@ -145,6 +147,7 @@ class AvantiumTabThemes extends HTMLElement {
     switch (action) {
       case "edit":
         this._draft = structuredClone(this._data.themes.find((t) => t.id === id));
+        this._draft.wled ??= { scenes: [], rotate_min: 10 };
         this._filters = {};
         this._confirmDelete = false;
         this._flash = "";
@@ -152,7 +155,7 @@ class AvantiumTabThemes extends HTMLElement {
         this.scrollIntoView?.({ block: "start" });
         break;
       case "new":
-        this._draft = { enabled: true, name: "", icon: "mdi:palette-outline", color: "#e91e63", rgb: { colors: ["#e91e63", "#9c27b0"], animate: true, period_s: 90 }, white: { kelvin: 2700, off: false }, models: [] };
+        this._draft = { enabled: true, name: "", icon: "mdi:palette-outline", color: "#e91e63", rgb: { colors: ["#e91e63", "#9c27b0"], animate: true, period_s: 90 }, white: { kelvin: 2700, off: false }, models: [], wled: { scenes: [], rotate_min: 10 } };
         this._filters = {};
         this._confirmDelete = false;
         this._flash = "";
@@ -208,6 +211,16 @@ class AvantiumTabThemes extends HTMLElement {
         this._render();
         break;
       }
+      case "wled-add": {
+        const fx = this._data.wled?.effects || [];
+        d.wled.scenes.push({ effect: fx.includes("Colorwaves") ? "Colorwaves" : fx[1] || fx[0] || "Colorwaves", palette: "Default", speed: 128, intensity: 128 });
+        this._render();
+        break;
+      }
+      case "wled-remove":
+        d.wled.scenes.splice(Number(index), 1);
+        this._render();
+        break;
       case "clear-model":
         d.models = d.models.filter((r) => r.model !== model);
         this._render();
@@ -228,6 +241,9 @@ class AvantiumTabThemes extends HTMLElement {
     else if (f === "period") { d.rgb.period_s = Number(el.value); el.closest(".pref").querySelector("output").textContent = fmtPeriod(d.rgb.period_s); this._paintPreview(); }
     else if (f === "kelvin") { d.white.kelvin = Number(el.value); el.closest(".pref").querySelector("output").textContent = `${d.white.kelvin} K`; }
     else if (f === "rotate") { this._rule(el.dataset.model, true).rotate_min = Number(el.value); el.closest(".pref").querySelector("output").textContent = `${el.value} min`; }
+    else if (f === "wled-effect" || f === "wled-palette") { d.wled.scenes[Number(el.dataset.index)][f.slice(5)] = el.value.trim(); }
+    else if (f === "wled-speed" || f === "wled-intensity") { d.wled.scenes[Number(el.dataset.index)][f.slice(5)] = Number(el.value); el.closest(".mini").querySelector("output").textContent = el.value; }
+    else if (f === "wled-rotate") { d.wled.rotate_min = Number(el.value); el.closest(".pref").querySelector("output").textContent = `${el.value} min`; }
     else if (f === "filter") {
       this._filters[el.dataset.model] = el.value;
       const q = norm(el.value);
@@ -286,6 +302,7 @@ class AvantiumTabThemes extends HTMLElement {
     parts.push(`${t.rgb.colors.length} couleur${t.rgb.colors.length > 1 ? "s" : ""}${t.rgb.animate ? `, fondu toutes les ${fmtPeriod(t.rgb.period_s)}` : ", fixes"}`);
     parts.push(t.white.off ? "blancs éteints" : `blancs à ${t.white.kelvin} K`);
     if (t.models.length) parts.push(`${t.models.length} modèle${t.models.length > 1 ? "s" : ""} à effets`);
+    if (t.wled?.scenes.length) parts.push(`${t.wled.scenes.length} scène${t.wled.scenes.length > 1 ? "s" : ""} WLED`);
     return parts.join(" · ");
   }
 
@@ -295,6 +312,7 @@ class AvantiumTabThemes extends HTMLElement {
     const pace = !t.rgb.animate ? "couleurs fixes" : t.rgb.period_s <= 45 ? "fondu rapide" : t.rgb.period_s <= 150 ? "fondu doux" : "fondu lent";
     const parts = [`${n} couleur${n > 1 ? "s" : ""} · ${pace}`, t.white.off ? "blancs éteints" : t.white.kelvin <= 3000 ? "blancs chauds" : "blancs neutres"];
     if (t.models.length) parts.push(`scènes sur ${t.models.length} modèle${t.models.length > 1 ? "s" : ""}`);
+    if (t.wled?.scenes.length && this._data.wled?.lamps.length) parts.push("WLED");
     return parts.join(" · ");
   }
 
@@ -322,6 +340,7 @@ class AvantiumTabThemes extends HTMLElement {
         <div class="detected"><ha-icon icon="mdi:creation-outline"></ha-icon>${families.length
           ? `Lampes à effets dans Home Assistant : ${families.map((f) => `<b>${esc(f.model)}</b> (${f.lamps.length}${f.managed ? "" : ", hors pièce gérée"})`).join(", ")}`
           : "Aucune lampe à effets dans Home Assistant : les ambiances utiliseront les palettes de couleur."}</div>
+        ${this._data.wled?.lamps.length ? `<div class="detected"><ha-icon icon="mdi:led-strip-variant"></ha-icon>Rubans WLED : ${this._data.wled.lamps.map((l) => `<b>${esc(l.name)}</b>${l.managed ? "" : " (hors pièce gérée)"}`).join(", ")}</div>` : ""}
       </div>
       <div class="list-head">
         <div><b>Proposées dans les pièces</b> <span class="count">${on.length}</span>
@@ -390,6 +409,8 @@ class AvantiumTabThemes extends HTMLElement {
           <p class="small muted">Aucune lampe de ce modèle dans Home Assistant pour l'instant : la règle est conservée pour le jour où il sera installé.</p></div>`).join("")}
       </div>
 
+      ${this._wledCard()}
+
       <div class="actions">
         ${d.id ? `<button class="btn danger" data-do="delete">${this._confirmDelete ? "Confirmer la suppression" : `<ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer`}</button>` : ""}
         <span class="spacer"></span>
@@ -397,6 +418,38 @@ class AvantiumTabThemes extends HTMLElement {
         <button class="btn primary" data-do="save" ${d.name?.trim() ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>Enregistrer</button>
       </div>
     </div>`;
+  }
+
+  /** WLED strips: native scenes (effect + palette + speed + intensity). */
+  _wledCard() {
+    const d = this._draft;
+    const w = this._data.wled || { lamps: [], effects: [], palettes: [] };
+    const fx = new Set(w.effects.map(norm));
+    const pal = new Set(w.palettes.map(norm));
+    const where = (l) => (l.managed ? esc(l.room) : l.room ? `${esc(l.room)} (pièce non gérée)` : "sans pièce");
+    const scene = (s, i) => `<div class="wscene">
+        <div class="wscene-top">
+          <label class="field"><span>Effet${w.effects.length && !fx.has(norm(s.effect)) ? ` <b class="warn">absent de vos WLED</b>` : ""}</span><input type="text" list="wled-fx" data-field="wled-effect" data-index="${i}" value="${esc(s.effect)}"></label>
+          <label class="field"><span>Palette${w.palettes.length && s.palette && !pal.has(norm(s.palette)) ? ` <b class="warn">inconnue</b>` : ""}</span><input type="text" list="wled-pal" data-field="wled-palette" data-index="${i}" value="${esc(s.palette || "")}" placeholder="Inchangée"></label>
+          <button class="icon-btn" data-do="wled-remove" data-index="${i}" title="Retirer cette scène"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        <div class="wscene-sliders">
+          <div class="mini"><div class="pref-head"><label>Vitesse</label><output>${s.speed ?? 128}</output></div><input type="range" min="0" max="255" value="${s.speed ?? 128}" data-field="wled-speed" data-index="${i}"></div>
+          <div class="mini"><div class="pref-head"><label>Intensité</label><output>${s.intensity ?? 128}</output></div><input type="range" min="0" max="255" value="${s.intensity ?? 128}" data-field="wled-intensity" data-index="${i}"></div>
+        </div>
+      </div>`;
+    return `<div class="card">
+        <div class="kind-head"><ha-icon icon="mdi:led-strip-variant"></ha-icon><h2>Rubans WLED</h2></div>
+        <p class="subtitle">Les rubans pilotés par l'intégration WLED jouent des scènes natives : un effet, une palette WLED, une vitesse et une intensité. Avantium en tire une au hasard et en change à l'intervalle choisi. Les effets qui utilisent une seule couleur (Respiration, Bougie, Uni…) prennent la palette couleur de l'ambiance. Sans scène, le ruban suit la palette couleur.</p>
+        ${w.lamps.length ? `<div class="small muted">${w.lamps.map((l) => `${esc(l.name)} · ${where(l)}`).join(" / ")}</div>` : `<div class="small muted">Aucun ruban WLED dans Home Assistant pour l'instant : les scènes sont prêtes pour le jour où il sera installé.</div>`}
+        <datalist id="wled-fx">${w.effects.map((e) => `<option value="${esc(e)}">`).join("")}</datalist>
+        <datalist id="wled-pal">${w.palettes.map((p) => `<option value="${esc(p)}">`).join("")}</datalist>
+        ${d.wled.scenes.map(scene).join("")}
+        ${d.wled.scenes.length < 12 ? `<button class="btn ghost" data-do="wled-add"><ha-icon icon="mdi:plus"></ha-icon>Ajouter une scène WLED</button>` : ""}
+        ${d.wled.scenes.length > 1 ? `<div class="pref"><div class="pref-head"><label>Changer de scène toutes les</label><output>${d.wled.rotate_min} min</output></div>
+          <input type="range" min="1" max="120" step="1" value="${d.wled.rotate_min}" data-field="wled-rotate">
+          <div class="hint">Au hasard parmi les scènes, jamais deux fois de suite le même effet.</div></div>` : ""}
+      </div>`;
   }
 
   _family(f) {
@@ -516,6 +569,13 @@ const STYLES = `
   .fx:hover { color: var(--primary-text-color); }
   .fx.on { background: color-mix(in srgb, var(--c) 24%, transparent); box-shadow: inset 0 0 0 1.5px var(--c); color: var(--primary-text-color); }
   .fx[hidden] { display: none; }
+  .wscene { background: var(--av-soft); border-radius: 18px; padding: 12px 14px; margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+  .wscene-top { display: flex; gap: 10px; align-items: flex-end; }
+  .wscene-top .field { flex: 1; min-width: 0; }
+  .wscene-top input { width: 100%; box-sizing: border-box; background: var(--card-background-color); }
+  .wscene-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+  .mini input[type=range] { width: 100%; --av-fill: color-mix(in srgb, var(--c, var(--av-accent)) 55%, transparent); }
+  @media (max-width: 480px) { .wscene-sliders { grid-template-columns: 1fr; } }
   .fx.static { cursor: default; }
   .warn { color: var(--avantium-warning, #ffb74d); margin-top: 4px; }
   .orphan { opacity: .7; }

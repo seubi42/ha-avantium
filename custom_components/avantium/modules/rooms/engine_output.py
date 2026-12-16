@@ -14,6 +14,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from ...core.themes import Lamp
+from ..themes.module import wled_sibling
 from .engine_const import PRELIGHT_S, MIN_GAP_S
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,7 +33,31 @@ class LampOutput:
             model=device.model if device else None,
             color_modes=frozenset(attrs.get("supported_color_modes") or []),
             effects=tuple(attrs.get("effect_list") or []),
+            platform=entry.platform if entry else None,
         )
+
+    async def _wled_controls(self, entity_id: str, wanted: dict[str, Any]) -> None:
+        """Palette, speed and intensity of a WLED scene, on the strip's sibling
+        entities. Only what differs is sent; a palette the strip lacks is skipped."""
+        palette = wanted.get("palette")
+        if palette and (select := wled_sibling(self.hass, entity_id, "palette")):
+            state = self.hass.states.get(select)
+            options = (state.attributes.get("options") or []) if state else []
+            if state is not None and palette in options and state.state != palette:
+                await self.call_service("select", "select_option", {"entity_id": select, "option": palette})
+        for key in ("speed", "intensity"):
+            value = wanted.get(key)
+            if value is None or not (number := wled_sibling(self.hass, entity_id, key)):
+                continue
+            state = self.hass.states.get(number)
+            if state is None or state.state in ("unavailable", "unknown"):
+                continue
+            try:
+                same = round(float(state.state)) == value
+            except ValueError:
+                same = False
+            if not same:
+                await self.call_service("number", "set_value", {"entity_id": number, "value": value})
 
     async def _call(self, service: str, data: dict[str, Any]) -> None:
         await self.call_service("light", service, data)

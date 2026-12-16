@@ -5,6 +5,10 @@ Each one follows the same recipe:
 * **rgb**: a palette for any colour lamp, with a slow cross-fade (one
   command per lamp per period at most, kind to Zigbee);
 * **white**: white-only lamps stay warm, or go off when white would spoil it;
+* **wled**: WLED strips play native WLED scenes (effect + palette + speed +
+  intensity) in random rotation. Names are WLED's own (FX.cpp and
+  JSON_palette_names): 1D effects only, no 2D matrix or audio-reactive ones.
+  An effect missing from an older WLED is skipped, like a Govee scene;
 * **models**: Govee lamps play their own scenes in random rotation. Scene
   names come from Seb's lamps (specs/govee/data: H6022 and H1270 through the
   cloud API, H60A6 from the app catalogue). A name a lamp does not have is
@@ -18,6 +22,53 @@ after a delete).
 from __future__ import annotations
 
 from typing import Any
+
+# WLED scenes per ambiance: (effect, palette, speed, intensity).
+# "Default" palette = the effect's own; effects such as Breathe, Candle, Solid
+# or Halloween Eyes use the primary colour, which Avantium takes from the
+# ambiance's palette.
+WLED_SCENES: dict[str, list[tuple[str, str, int, int]]] = {
+    "spatial": [("Twinklefox", "Semi Blue", 60, 140), ("Noise Pal", "Atlantica", 40, 128), ("Meteor", "Semi Blue", 60, 128)],
+    "cheminee": [("Fire 2012", "Fire", 110, 160), ("Fire Flicker", "Lava", 80, 128), ("Candle Multi", "Fire", 96, 200)],
+    "miami": [("Colorwaves", "Retro Clown", 120, 128), ("Pride 2015", "Orange & Teal", 100, 128), ("Dancing Shadows", "Magred", 90, 128)],
+    "ocean": [("Pacifica", "Ocean", 80, 128), ("Colorwaves", "Ocean", 60, 128), ("Ripple", "Atlantica", 60, 100)],
+    "foret": [("Noise Pal", "Forest", 40, 128), ("Fairytwinkle", "Rivendell", 60, 128), ("Colortwinkles", "Forest", 60, 128)],
+    "aurore_boreale": [("Aurora", "Aurora", 60, 128), ("Colorwaves", "Aurora 2", 40, 128), ("Flow", "Aurora", 40, 128)],
+    "riviere": [("Lake", "Breeze", 60, 128), ("Flow", "Ocean", 50, 128), ("Pacifica", "Ocean", 50, 128)],
+    "ciel_nuages": [("Color Clouds", "Breeze", 40, 128), ("Noise Pal", "Cloud", 30, 128), ("Lake", "Cloud", 40, 128)],
+    "desert": [("Noise Pal", "Orangery", 30, 128), ("Flow", "Yellowout", 30, 128), ("Colorwaves", "Autumn", 40, 128)],
+    "volcan": [("Fire 2012", "Lava", 160, 200), ("Fire Flicker", "Lava", 120, 160), ("Meteor", "Lava", 100, 160)],
+    "aquarium": [("Pacifica", "Ocean", 70, 128), ("Ripple", "Atlantica", 80, 128), ("Dancing Shadows", "Ocean", 60, 128)],
+    "lever_soleil": [("Colorwaves", "Sunset 2", 30, 128), ("Flow", "Orangery", 30, 100), ("Noise Pal", "Yellowout", 25, 128)],
+    "coucher_soleil": [("Colorwaves", "Sunset", 40, 128), ("Noise Pal", "Sunset 2", 30, 128), ("Palette", "Sunset", 30, 128)],
+    "nuit_etoilee": [("Twinklefox", "April Night", 50, 128), ("Twinklecat", "Semi Blue", 50, 128), ("Fairytwinkle", "Atlantica", 40, 100)],
+    "pluie": [("Rain", "Breeze", 100, 128), ("Drip", "Ocean", 80, 100), ("Ripple", "Semi Blue", 60, 128)],
+    "orage": [("Lightning", "Default", 140, 200), ("Rain", "Semi Blue", 160, 160)],
+    "printemps": [("Fairytwinkle", "Sakura", 60, 128), ("Colortwinkles", "Pastel", 60, 128), ("Noise Pal", "Sakura", 40, 128)],
+    "ete": [("Colorwaves", "Beach", 80, 128), ("Ripple", "Beach", 80, 128), ("Palette", "Splash", 60, 128)],
+    "automne": [("Noise Pal", "Autumn", 40, 128), ("Colortwinkles", "Autumn", 50, 128), ("Flow", "Autumn", 30, 128)],
+    "hiver": [("Twinklefox", "Icefire", 50, 128), ("Colortwinkles", "Icefire", 50, 128), ("Noise Pal", "Icefire", 30, 128)],
+    "zen": [("Breathe", "Default", 30, 128), ("Noise Pal", "Rivendell", 20, 128), ("Palette", "Landscape", 20, 128)],
+    "cocooning": [("Candle", "Default", 60, 100), ("Noise Pal", "Orangery", 15, 128)],
+    "romantique": [("Candle Multi", "Magred", 80, 128), ("Colorwaves", "Pink Candy", 40, 128), ("Breathe", "Default", 40, 128)],
+    "cinema": [("Solid", "Default", 128, 128), ("Noise Pal", "Semi Blue", 10, 128)],
+    "veilleuse": [("Candle", "Default", 40, 80)],
+    "fete": [("Fireworks", "Party", 128, 128), ("Juggle", "Party", 128, 128), ("Popcorn", "Party", 128, 128), ("Bpm", "Party", 128, 128)],
+    "neon": [("Scanner Dual", "Magenta", 128, 128), ("Colorwaves", "Hult 64", 80, 128), ("Sinelon Dual", "Cyane", 128, 128)],
+    "arc_en_ciel": [("Pride 2015", "Rainbow", 80, 128), ("Colorloop", "Default", 60, 128), ("Palette", "Rainbow", 60, 128)],
+    "noel": [("Twinklefox", "Jul", 60, 128), ("Xmas Twinkle", "Jul", 60, 128), ("Running", "Jul", 40, 128), ("Fairytwinkle", "Grintage", 60, 128)],
+    "sucre_orge": [("Running", "Rewhi", 80, 128), ("Saw", "Rewhi", 60, 128), ("Twinklefox", "Rewhi", 60, 128)],
+    "halloween": [("Halloween Eyes", "Default", 128, 128), ("Candle Multi", "Orangery", 100, 180), ("Colortwinkles", "Toxy Reaf", 80, 128)],
+    "paques": [("Colortwinkles", "Pastel", 60, 128), ("Fairytwinkle", "Fairy Reaf", 60, 128), ("Palette", "Pastel", 30, 128)],
+}
+
+
+def wled_rule(theme_id: str, rotate: int = 10) -> dict[str, Any]:
+    """WLED rule supplied for an ambiance (empty for an unknown id)."""
+    return {
+        "scenes": [{"effect": e, "palette": p, "speed": s, "intensity": i} for e, p, s, i in WLED_SCENES.get(theme_id, [])],
+        "rotate_min": rotate,
+    }
 
 
 def _amb(theme_id: str, name: str, icon: str, color: str, colors: list[str], period: int,
@@ -33,6 +84,7 @@ def _amb(theme_id: str, name: str, icon: str, color: str, colors: list[str], per
         "rgb": {"colors": colors, "animate": animate, "period_s": period},
         "white": {"kelvin": white or 2700, "off": white is None},
         "models": models,
+        "wled": wled_rule(theme_id, rotate),
     }
 
 

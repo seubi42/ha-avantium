@@ -151,6 +151,51 @@ async def test_theme_effects_and_palette(hass: HomeAssistant, house, entry, hass
     assert any("rgb_color" in c.data and "transition" in c.data for c in on[before:])
 
 
+async def test_theme_wled_scene(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    selects = async_mock_service(hass, "select", "select_option")
+    numbers = async_mock_service(hass, "number", "set_value")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    reg = er.async_get(hass)
+    cfg = reg.async_get(ids["bedside"]).config_entry_id
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=cfg, identifiers={("wled", "aabbcc")}, manufacturer="WLED", model="FOSS"
+    )
+    strip = reg.async_get_or_create("light", "wled", "aabbcc_0", device_id=device.id,
+                                    suggested_object_id="strip", original_name="Strip")
+    reg.async_update_entity(strip.entity_id, area_id=prime.id)
+    palette = reg.async_get_or_create("select", "wled", "aabbcc_palette_0", device_id=device.id,
+                                      suggested_object_id="strip_palette")
+    speed = reg.async_get_or_create("number", "wled", "aabbcc_speed_0", device_id=device.id,
+                                    suggested_object_id="strip_speed")
+    intensity = reg.async_get_or_create("number", "wled", "aabbcc_intensity_0", device_id=device.id,
+                                        suggested_object_id="strip_intensity")
+    hass.states.async_set(strip.entity_id, "off", {"supported_color_modes": ["rgb"],
+                                                   "effect_list": ["Solid", "Fire 2012", "Fire Flicker"]})
+    hass.states.async_set(palette.entity_id, "Default", {"options": ["Default", "Fire", "Lava"]})
+    hass.states.async_set(speed.entity_id, "128")
+    hass.states.async_set(intensity.entity_id, "160")
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": strip.entity_id, "role": "ambient"}])
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "themes"})
+    found = (await client.receive_json())["result"]
+    assert found["wled"]["lamps"][0]["entity_id"] == strip.entity_id
+    assert "Lava" in found["wled"]["palettes"] and not found["families"]
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="cheminee")
+    msg = await _ws(client, action="power", area_id=prime.id, on=True)
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    sent = [c.data for c in on if c.data["entity_id"] == strip.entity_id][-1]
+    assert sent["effect"] in ("Fire 2012", "Fire Flicker")
+    expected = {"Fire 2012": ("Fire", 110, 160), "Fire Flicker": ("Lava", 80, 128)}[sent["effect"]]
+    assert [c.data for c in selects] == [{"entity_id": palette.entity_id, "option": expected[0]}]
+    values = {c.data["entity_id"]: c.data["value"] for c in numbers}
+    assert values.get(speed.entity_id) == expected[1]
+    assert intensity.entity_id not in values if expected[2] == 160 else values[intensity.entity_id] == expected[2]
+
+
 async def test_non_admin_can_use_room(hass: HomeAssistant, house, entry, hass_ws_client, hass_admin_user) -> None:
     async_mock_service(hass, "light", "turn_on")
     client = await hass_ws_client(hass)
