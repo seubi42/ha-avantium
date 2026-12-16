@@ -53,21 +53,18 @@ export const STYLES = `
   .temp-preview { margin: 14px 0 6px; }
   .temp-bar { position: relative; height: 16px; border-radius: 8px; }
   .wr-chart { display: grid; gap: 8px; margin: 10px 0 14px; }
-  .wr-row { display: grid; grid-template-columns: minmax(110px, 180px) 1fr 130px; align-items: center; gap: 12px; font-size: 13px; }
+  .wr-row { display: grid; grid-template-columns: minmax(110px, 180px) 1fr 150px; align-items: center; gap: 12px; font-size: 13px; }
   .wr-name { display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wr-name i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
   .wr-name b { font-weight: 500; }
   .wr-track { position: relative; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
   .wr-span { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; background: var(--c); }
   .wr-room { position: absolute; top: -3px; bottom: -3px; border-radius: 7px; border: 2px solid #fff; box-shadow: 0 0 6px rgba(0,0,0,.6); }
-  .wsim { margin: -2px 0 6px 18px; padding: 10px 12px; border-radius: 14px; background: var(--av-soft); display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: flex-start; font-size: 13px; }
-  .wsim-toggle { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; flex: 1 1 260px; }
-  .wsim-toggle input { margin-top: 3px; accent-color: var(--av-accent); }
-  .wsim-toggle span { display: flex; flex-direction: column; gap: 2px; }
-  .wsim-toggle b { font-weight: 500; }
-  .wsim small { color: var(--secondary-text-color); font-size: 12px; }
-  .wsim-led { display: flex; flex-direction: column; gap: 4px; flex: 0 1 220px; }
-  .wsim-led select { font: inherit; color: var(--primary-text-color); background: var(--card-background-color); border: none; border-radius: 10px; padding: 7px 10px; }
+  .wsim-inline { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .wsim-inline input { margin: 0; accent-color: var(--av-accent); }
+  .wsim-inline ha-icon { --mdc-icon-size: 15px; opacity: .7; }
+  .wsim-led { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: -4px 0 2px; font-size: 12px; color: var(--secondary-text-color); }
+  .wsim-led select { font: inherit; color: var(--primary-text-color); background: var(--av-soft); border: none; border-radius: 8px; padding: 4px 8px; }
   .wr-val { font-size: 12px; color: var(--secondary-text-color); text-align: right; }
   .wr-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 6px; }
   .wr-btn { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
