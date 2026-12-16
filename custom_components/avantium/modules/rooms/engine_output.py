@@ -13,6 +13,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
+from ...core.color import simulated_white
 from ...core.themes import Lamp
 from ..themes.module import wled_sibling
 from .engine_const import PRELIGHT_S, MIN_GAP_S
@@ -89,6 +90,12 @@ class LampOutput:
         if domain == "light" and isinstance(entity, str):
             if service == "turn_on" and data.get("color_temp_kelvin"):
                 self._last_kelvin[entity] = int(data["color_temp_kelvin"])
+                led = self.module.white_sim(self.area_id, entity)
+                if led is not None:  # simulated white: the temperature becomes a channel mix
+                    state = self.hass.states.get(entity)
+                    rgbw = bool(state and "rgbw" in (state.attributes.get("supported_color_modes") or []))
+                    data = {k: v for k, v in data.items() if k != "color_temp_kelvin"}
+                    data.update(simulated_white(self._last_kelvin[entity], led, rgbw))
             elif service == "turn_on" and (data.get("effect") or data.get("rgb_color") or data.get("hs_color")):
                 self._last_kelvin.pop(entity, None)
         # Timed steps (bedtime, wake-up, natural light) are already paced by their tick.

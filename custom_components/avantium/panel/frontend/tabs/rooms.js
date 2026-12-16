@@ -415,6 +415,11 @@ class AvantiumTabRooms extends HTMLElement {
       this._service("light", "turn_on", { entity_id: entity, color_temp_kelvin: Number(el.value) });
     } else if (action === "position") {
       this._service("cover", "set_cover_position", { entity_id: entity, position: Number(el.value) });
+    } else if (action === "white-sim") {
+      const rgbw = (this._hass.states[entity]?.attributes.supported_color_modes || []).includes("rgbw");
+      this._act({ action: "set_white_sim", area_id: this._view.area, entity_id: entity, enabled: el.checked, white_led_k: rgbw ? 4000 : 0 }, el.checked ? "Blanc simulé activé" : "Blanc simulé désactivé");
+    } else if (action === "white-sim-led") {
+      this._act({ action: "set_white_sim", area_id: this._view.area, entity_id: entity, enabled: true, white_led_k: Number(el.value) }, "LED blanche enregistrée");
     } else if (action === "room-dimmer") {
       this._act({ action: "dimmer", area_id: this._view.area, level: Number(el.value), profile: this._profile }, `Variateur à ${el.value} %`);
     } else if (action === "custom") {

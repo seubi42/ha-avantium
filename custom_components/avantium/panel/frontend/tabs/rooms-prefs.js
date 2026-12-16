@@ -180,6 +180,7 @@ export class PrefsMethods {
   _lampRanges(lights) {
     return lights.map((e, i) => {
       const a = this._hass.states[e.entity_id]?.attributes || {};
+      if (e.white_sim !== null && e.white_sim !== undefined) return { e, i, min: 1800, max: 6500, sim: true };
       const ok = (a.supported_color_modes || []).includes("color_temp") && a.min_color_temp_kelvin && a.max_color_temp_kelvin;
       return { e, i, min: ok ? a.min_color_temp_kelvin : null, max: ok ? a.max_color_temp_kelvin : null };
     });
@@ -204,7 +205,7 @@ export class PrefsMethods {
       <p class="subtitle">Les températures envoyées aux lampes de la pièce restent dans cette plage, quelle que soit l'ambiance (Naturel, Blanc, Sommeil, réveil). Chaque lampe reste aussi bornée à ses propres limites.</p>
       <div class="wr-chart">
         <div class="wr-row"><span class="wr-name"><b>Pièce</b></span><div class="wr-track" style="background:${kelvinGradient(SCALE[0], SCALE[1])}"><span class="wr-room" style="left:${pos(p.range_min_k)}%;width:${Math.max(0.8, pos(p.range_max_k) - pos(p.range_min_k))}%"></span></div><span class="wr-val">${p.range_min_k} – ${p.range_max_k} K</span></div>
-        ${ranges.map((x) => `<div class="wr-row"><span class="wr-name"><i style="background:${PALETTE[x.i % PALETTE.length]}"></i>${esc(x.e.name)}</span><div class="wr-track">${x.min ? span(x.min, x.max, PALETTE[x.i % PALETTE.length]) : ""}</div><span class="wr-val">${x.min ? `${x.min} – ${x.max} K` : "pas de blanc réglable"}</span></div>`).join("")}
+        ${ranges.map((x) => `<div class="wr-row"><span class="wr-name"><i style="background:${PALETTE[x.i % PALETTE.length]}"></i>${esc(x.e.name)}</span><div class="wr-track">${x.min ? span(x.min, x.max, PALETTE[x.i % PALETTE.length]) : ""}</div><span class="wr-val">${x.sim ? `${x.min} – ${x.max} K · simulé` : x.min ? `${x.min} – ${x.max} K` : "pas de blanc réglable"}</span></div>${this._whiteSimRow(x)}`).join("")}
       </div>
       <div class="wr-presets">
         <button class="wr-btn ${isCommon ? "on" : ""}" data-do="white-range-set" ${common ? `data-min="${common[0]}" data-max="${common[1]}"` : "disabled"} title="${esc(commonHint)}"><ha-icon icon="mdi:set-center"></ha-icon><span><b>Plage commune</b><small>Conseillée · ${esc(commonHint)}</small></span></button>
@@ -214,6 +215,23 @@ export class PrefsMethods {
         ${this._rangeSlider(p, "range_min_k", "Minimum (le plus chaud)")}
         ${this._rangeSlider(p, "range_max_k", "Maximum (le plus froid)")}
       </div>
+    </div>`;
+  }
+
+  /** Colour lamp without adjustable white: optional simulated white (mix of its channels). */
+  _whiteSimRow(x) {
+    const e = x.e;
+    if (!e.white_sim_capable) return "";
+    const on = x.sim;
+    const leds = [[2700, "Chaude 2700 K"], [3000, "Chaude 3000 K"], [4000, "Neutre 4000 K"], [5000, "Neutre 5000 K"], [6500, "Froide 6500 K"]];
+    return `<div class="wsim ${on ? "on" : ""}">
+      <label class="wsim-toggle"><input type="checkbox" data-do="white-sim" data-entity="${esc(e.entity_id)}" ${on ? "checked" : ""}><span><b>Blanc simulé</b><small>${on
+        ? (e.rgbw ? "La LED blanche du ruban donne l'essentiel de la lumière ; le rouge, le vert et le bleu corrigent vers la température voulue." : "La température est reproduite avec le rouge, le vert et le bleu : le blanc le plus juste que la lampe peut donner.")
+        : "Mode de compatibilité : la lampe suit les blancs de la pièce (Naturel, Blanc, Sommeil, réveil) en mélangeant ses couleurs."}</small></span></label>
+      ${on && e.rgbw ? `<label class="wsim-led"><span>LED blanche du ruban</span><select data-do="white-sim-led" data-entity="${esc(e.entity_id)}">
+        <option value="0" ${e.white_sim === 0 ? "selected" : ""}>Ne pas l'utiliser (RGB seul)</option>
+        ${leds.map(([k, label]) => `<option value="${k}" ${e.white_sim === k ? "selected" : ""}>${label}</option>`).join("")}
+      </select><small>Indiquée sur le ruban (WW ≈ 3000 K, NW ≈ 4000 K, CW ≈ 6500 K).</small></label>` : ""}
     </div>`;
   }
 

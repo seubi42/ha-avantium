@@ -216,7 +216,9 @@ class SleepWake:
             }
             state = self.hass.states.get(point.entity_id)
             modes = (state.attributes.get("supported_color_modes") or []) if state else []
-            if point.kelvin and "color_temp" in modes:
+            if point.kelvin and "color_temp" not in modes and self.module.white_sim(self.area_id, point.entity_id) is not None:
+                data["color_temp_kelvin"] = clamp_kelvin(point.kelvin, self.prefs())  # mixed in call_service
+            elif point.kelvin and "color_temp" in modes:
                 kelvin = clamp_kelvin(point.kelvin, self.prefs())
                 low = state.attributes.get("min_color_temp_kelvin") or kelvin
                 high = state.attributes.get("max_color_temp_kelvin") or kelvin

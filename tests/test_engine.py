@@ -196,6 +196,33 @@ async def test_theme_wled_scene(hass: HomeAssistant, house, entry, hass_ws_clien
     assert intensity.entity_id not in values if expected[2] == 160 else values[intensity.entity_id] == expected[2]
 
 
+async def test_simulated_white(hass: HomeAssistant, house, entry, hass_ws_client, hass_admin_user) -> None:
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    # The room lamp becomes an RGBW strip without adjustable white
+    hass.states.async_set(ids["bedside"], "off", {"supported_color_modes": ["rgbw"]})
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    room = next(r for r in (await client.receive_json())["result"]["rooms"] if r["area_id"] == prime.id)
+    lamp = next(e for e in room["equipment"] if e["entity_id"] == ids["bedside"])
+    assert lamp["white_sim_capable"] and lamp["white_sim"] is None and lamp["rgbw"]
+    msg = await _ws(client, action="set_white_sim", area_id=prime.id, entity_id=ids["bedside"], white_led_k=3000)
+    assert msg["success"], msg
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert next(e for e in room["equipment"] if e["entity_id"] == ids["bedside"])["white_sim"] == 3000
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    await hass.async_block_till_done()
+    sent = [c.data for c in on if c.data["entity_id"] == ids["bedside"]]
+    assert sent and all("color_temp_kelvin" not in d for d in sent)
+    assert any(len(d.get("rgbw_color", [])) == 4 for d in sent)
+    assert not (await _ws(client, action="set_white_sim", area_id=prime.id, entity_id=ids["bedside"], white_led_k=1234))["success"]
+    # Hardware setting: administrators only
+    hass_admin_user.groups = []
+    user = await hass_ws_client(hass)
+    assert not (await _ws(user, action="set_white_sim", area_id=prime.id, entity_id=ids["bedside"], enabled=False))["success"]
+
+
 async def test_non_admin_can_use_room(hass: HomeAssistant, house, entry, hass_ws_client, hass_admin_user) -> None:
     async_mock_service(hass, "light", "turn_on")
     client = await hass_ws_client(hass)

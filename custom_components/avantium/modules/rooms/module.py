@@ -48,6 +48,7 @@ from ...core.discovery import (
 )
 from ...core import schedule
 from ...core.commands import validate_mapping
+from ...core.color import SIMULATED_RANGE, WHITE_LED_CHOICES
 from ...core.room_light import (
     GROUP_OF,
     PREF_DEFAULTS,
@@ -365,8 +366,8 @@ class RoomsModule(AvantiumModule):
             if key in GROUP_OF:
                 self._make_custom(area_id, GROUP_OF[key])
         current = self._prefs.get(area_id, {})
-        values = validate_prefs({k: v for k, v in current.items() if k != "zones"}, changes)
-        self._prefs[area_id] = {**values, "zones": current.get("zones", {})}
+        values = validate_prefs({k: v for k, v in current.items() if k not in ("zones", "white_sim")}, changes)
+        self._prefs[area_id] = {**values, "zones": current.get("zones", {}), "white_sim": current.get("white_sim", {})}
         self._save()
         if engine := self.engines.get(area_id):
             engine.evaluate()
@@ -663,6 +664,22 @@ class RoomsModule(AvantiumModule):
                 zone = validate_zone(changes["ratio"], changes["threshold"])
                 zones.setdefault(eq.entity.registry_id, {})[str(profile)] = [zone.ratio, zone.threshold]
             self._save()
+        elif action == "set_white_sim":
+            # Hardware: a colour lamp without adjustable white shows the room's
+            # temperatures by mixing its channels (admin only).
+            room = self._room(changes["area_id"])
+            eq = self._equipment(room, changes["entity_id"])
+            sims = self._prefs.setdefault(room.area.id, {}).setdefault("white_sim", {})
+            if not changes.get("enabled", True):
+                sims.pop(eq.entity.registry_id, None)
+            else:
+                if not white_sim_capable(self.hass.states.get(eq.entity.entity_id)):
+                    raise ValueError("Cette lampe a déjà un blanc réglable, ou pas de couleur")
+                led = changes.get("white_led_k", 0)
+                if led not in WHITE_LED_CHOICES:
+                    raise ValueError("LED blanche : 0 (aucune), 2700, 3000, 4000, 5000 ou 6500 K")
+                sims[eq.entity.registry_id] = led
+            self._save()
         elif action == "dimmer":
             room = self._room(changes["area_id"])
             level = changes.get("level")
@@ -798,7 +815,7 @@ class RoomsModule(AvantiumModule):
             raise ValueError(f"Action inconnue : {action}")
         self._rooms = None
         self._sync_engines()
-        if action in ("set_prefs", "set_custom", "reset_prefs", "set_zone", "reset_zone") and (engine := self.engines.get(changes["area_id"])):
+        if action in ("set_prefs", "set_custom", "reset_prefs", "set_zone", "reset_zone", "set_white_sim") and (engine := self.engines.get(changes["area_id"])):
             await engine.async_apply()
             engine.evaluate()
         self._notify()
@@ -814,7 +831,7 @@ class RoomsModule(AvantiumModule):
     def prefs(self, area_id: str) -> dict[str, Any]:
         stored = self._prefs.get(area_id, {})
         custom = self._custom.get(area_id, [])
-        own = {k: v for k, v in stored.items() if k != "zones" and (k not in GROUP_OF or GROUP_OF[k] in custom)}
+        own = {k: v for k, v in stored.items() if k not in ("zones", "white_sim") and (k not in GROUP_OF or GROUP_OF[k] in custom)}
         return {**self.house_prefs(), **own}
 
     def _zone(self, area_id: str, eq: Equipment, profile: Profile):
@@ -857,6 +874,8 @@ class RoomsModule(AvantiumModule):
                 low = attrs.get("min_color_temp_kelvin") or kelvin
                 high = attrs.get("max_color_temp_kelvin") or kelvin
                 lamp_k = max(low, min(high, kelvin))
+            elif self.white_sim(room.area.id, eq.entity.entity_id) is not None:
+                lamp_k = max(SIMULATED_RANGE[0], min(SIMULATED_RANGE[1], kelvin))
             targets.append({
                 "entity_id": eq.entity.entity_id,
                 "power": round(power, 2),
@@ -867,10 +886,28 @@ class RoomsModule(AvantiumModule):
 
     def white_common(self, room: Room) -> list[int] | None:
         """White range every active lamp of the room can show (None: none, or no overlap)."""
-        attrs = [state.attributes for eq in active_equipment(room, Kind.LIGHT)
+        attrs = [self._white_attrs(room.area.id, eq.entity.entity_id, state.attributes)
+                 for eq in active_equipment(room, Kind.LIGHT)
                  if (state := self.hass.states.get(eq.entity.entity_id))]
         common = common_range(lamp_ranges(attrs))
         return list(common) if common else None
+
+    def white_sim(self, area_id: str, entity_id: str) -> int | None:
+        """White LED temperature of a lamp in simulated white (0: RGB only), None when off."""
+        entry = er.async_get(self.hass).async_get(entity_id)
+        if entry is None:
+            return None
+        led = self._prefs.get(area_id, {}).get("white_sim", {}).get(entry.id)
+        if led is None or not white_sim_capable(self.hass.states.get(entity_id)):
+            return None
+        return led
+
+    def _white_attrs(self, area_id: str, entity_id: str, attrs: Any) -> Any:
+        """A lamp in simulated white counts as a white lamp of SIMULATED_RANGE."""
+        if self.white_sim(area_id, entity_id) is None:
+            return attrs
+        return {"supported_color_modes": ["color_temp"],
+                "min_color_temp_kelvin": SIMULATED_RANGE[0], "max_color_temp_kelvin": SIMULATED_RANGE[1]}
 
     def _purge(self, area_id: str | None) -> None:
         """A deleted area leaves nothing behind (its engine stops in _sync_engines)."""
@@ -1052,6 +1089,9 @@ class RoomsModule(AvantiumModule):
             "available": eq.entity.available,
             "state": state.state if state else None,
             "zone": zone,
+            "white_sim": self.white_sim(room.area.id, eq.entity.entity_id),
+            "white_sim_capable": white_sim_capable(state),
+            "rgbw": bool(state and "rgbw" in (state.attributes.get("supported_color_modes") or [])),
         }
 
     # -------------------------------------------------------------- entities
@@ -1061,3 +1101,9 @@ class RoomsModule(AvantiumModule):
 
             self._entities = build_entities(self)
         return self._entities.get(platform, [])
+
+
+def white_sim_capable(state: Any) -> bool:
+    """A colour lamp without adjustable white: simulated white is possible."""
+    modes = set((state.attributes.get("supported_color_modes") or []) if state else [])
+    return "color_temp" not in modes and bool(modes & {"hs", "rgb", "rgbw", "rgbww", "xy"})

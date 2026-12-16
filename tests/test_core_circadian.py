@@ -125,3 +125,19 @@ def test_colour_helpers() -> None:
     assert cold[2] >= 250
     assert rgb_to_hex((255, 136, 0)) == "#ff8800"
     assert kelvin_to_mired(5000) == 200
+
+
+def test_simulated_white():
+    from custom_components.avantium.core.color import simulated_white
+
+    # RGB only: the black body colour at full scale
+    assert simulated_white(6500, 0, False) == {"rgb_color": [255, 254, 250]}
+    # RGBW with a 4000 K white LED: pure white LED at 4000 K, red/green added below, blue above
+    assert simulated_white(4000, 4000, True) == {"rgbw_color": [0, 0, 0, 255]}
+    warm = simulated_white(2700, 4000, True)["rgbw_color"]
+    assert warm[3] == 255 and warm[0] > warm[1] > warm[2] == 0
+    cold = simulated_white(6500, 4000, True)["rgbw_color"]
+    assert cold[3] == 255 and cold[2] > cold[1] > cold[0] == 0
+    # The white LED is ignored when told so, and the range is clamped
+    assert "rgb_color" in simulated_white(3000, 0, True)
+    assert simulated_white(1000, 3000, True) == simulated_white(1800, 3000, True)
