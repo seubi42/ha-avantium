@@ -41,8 +41,9 @@ export const STYLES = `
   .prefs-cols .card { margin-bottom: 0; }
   .dim { opacity: .45; }
   .pref { margin: 12px 0 4px; }
-  .pref-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
-  .pref-head output { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .pref-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
+  .pref-head label { min-width: 0; }
+  .pref-head output { flex: none; white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
   .pref-toggle { margin: 6px 0 10px; }
   .toggle-row { display: flex; align-items: flex-start; gap: 16px; }
   .toggle-row .tr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -335,7 +336,7 @@ export const STYLES = `
   .ltile.on .bulb { --bulb-c: var(--bulb, #ffd54f); background: color-mix(in srgb, var(--bulb-c) 22%, transparent); color: var(--bulb-c); box-shadow: 0 0 18px -4px var(--bulb-c); }
   .cover-icon { cursor: default; }
   .mini-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary-text-color); }
-  .mini-label output { color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .mini-label output { white-space: nowrap; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
   .cover-btns { display: flex; gap: 6px; }
   .small-btn { height: 30px; padding: 0 12px; font-size: 12px; }
   .kind-foot { margin-top: 12px; }

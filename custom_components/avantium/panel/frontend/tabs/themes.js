@@ -555,8 +555,9 @@ const STYLES = `
   .toggle input { margin-top: 3px; accent-color: var(--c, var(--primary-color)); width: 18px; height: 18px; }
   .toggle small { display: block; color: var(--secondary-text-color); font-size: 12px; margin-top: 2px; }
   .pref { margin-top: 10px; }
-  .pref-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
-  .pref-head output { font-variant-numeric: tabular-nums; color: var(--c, var(--primary-color)); font-weight: 500; }
+  .pref-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
+  .pref-head label { min-width: 0; }
+  .pref-head output { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--c, var(--primary-color)); font-weight: 500; }
   .pref input[type=range] { --av-fill: color-mix(in srgb, var(--c, var(--av-accent)) 55%, transparent); }
   .hint { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
   .family { background: var(--av-soft); border-radius: 18px; padding: 14px 16px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }

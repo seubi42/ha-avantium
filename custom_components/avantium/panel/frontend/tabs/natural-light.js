@@ -223,8 +223,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
         .events b { font-weight: 500; margin-left: 4px; color: var(--primary-text-color); }
 
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 32px; }
-        .setting-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
-        .setting output { font-variant-numeric: tabular-nums; font-weight: 500; }
+        .setting-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
+        .setting output { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 500; }
         .hint { font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
         .setting[data-key=min_kelvin] input { --av-fill: color-mix(in srgb, #ff9a3c 55%, transparent); }
         .setting[data-key=max_kelvin] input { --av-fill: color-mix(in srgb, #a8c8ff 55%, transparent); }
