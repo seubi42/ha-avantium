@@ -122,6 +122,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._recover()
         self.async_watch()
         self.covers.async_watch()
+        self.hass.async_create_task(self.covers.async_recover(), f"avantium {self.area_id} reprise volets")
         self._unsub_minute = async_track_time_interval(self.hass, self._async_minute, SCHEDULE_TICK)
         if self.state["on"] and self.theme():
             self._start_animation()

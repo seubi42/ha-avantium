@@ -38,6 +38,10 @@ const WHO = {
 };
 const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning, capteur indisponible" };
 
+// The room page redraws its content (and this element) when the room changes:
+// the filter and the last journal read are kept per room for the session.
+const KEPT = new Map();
+
 class AvantiumRoomHistory extends HTMLElement {
   constructor() {
     super();
@@ -48,6 +52,7 @@ class AvantiumRoomHistory extends HTMLElement {
       const btn = ev.target.closest("[data-filter]");
       if (!btn) return;
       this._filter = btn.dataset.filter;
+      KEPT.set(this._area, { ...KEPT.get(this._area), filter: this._filter });
       this._render();
     });
   }
@@ -60,6 +65,11 @@ class AvantiumRoomHistory extends HTMLElement {
 
   connectedCallback() {
     this._area = this.getAttribute("area");
+    const kept = KEPT.get(this._area);
+    if (kept) {
+      this._filter = kept.filter || "all";
+      this._data ||= kept.data;
+    }
     this._render();
     this._timer = setInterval(() => { if (!document.hidden) this._load(); }, POLL_MS);
   }
@@ -73,6 +83,7 @@ class AvantiumRoomHistory extends HTMLElement {
     if (!this._hass || !this._area) return;
     try {
       this._data = await this._hass.callWS({ type: "avantium/room/history", area_id: this._area });
+      KEPT.set(this._area, { ...KEPT.get(this._area), data: this._data });
       this._error = null;
     } catch (err) {
       this._error = err?.message || String(err);

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+RAMP_RECOVER_MAX = timedelta(hours=1)  # a move that ended longer ago than this is not finished after a restart
 OWN_MOVE_GRACE = timedelta(seconds=120)  # state changes after our command are not a hand
 SUPPORT_SET_POSITION = 4  # CoverEntityFeature.SET_POSITION
 
@@ -103,7 +104,11 @@ class RoomCovers:
 
     @callback
     def async_stop(self) -> None:
-        self._stop_ramp()
+        # Shutdown: the running move stays in the engine state, resumed at the next start.
+        self._ramp = None
+        if self._unsub_ramp:
+            self._unsub_ramp()
+            self._unsub_ramp = None
         if self._unsub:
             self._unsub()
         self._unsub = None
@@ -180,6 +185,32 @@ class RoomCovers:
         self.engine.log("covers", "Réveil : ouverture des volets" + self._steps_text(rules.OPEN))
         await self._start_ramp(rules.OPEN, now)
 
+    async def async_recover(self) -> None:
+        """A sunrise/sunset move cut by a restart: resume it (or finish it if its time is up)."""
+        saved = self.engine.state.get("covers_ramp")
+        if not saved or self._ramp:
+            return
+        self.engine.state["covers_ramp"] = None
+        start = dt_util.parse_datetime(saved.get("start") or "")
+        kind = saved.get("kind")
+        now = self.engine.clock_now()
+        if start is None or kind not in (rules.OPEN, rules.CLOSE) or not self.entity_ids() or not self.auto() or self.overridden(now):
+            self.engine.save_and_notify()
+            return
+        steps, duration = self._steps(kind)
+        elapsed = (now - start).total_seconds()
+        what = "ouverture" if kind == rules.OPEN else "fermeture"
+        if elapsed < 0 or now - start > timedelta(seconds=duration) + RAMP_RECOVER_MAX:
+            self.engine.save_and_notify()
+            return
+        if elapsed >= duration:
+            self.engine.log("covers", f"Redémarrage : fin de la {what} des volets interrompue")
+            await self._call("open_cover" if kind == rules.OPEN else "close_cover")
+            self.engine.save_and_notify()
+            return
+        self.engine.log("covers", f"Redémarrage : reprise de la {what} des volets ({self._notch_text(kind, elapsed)})")
+        await self._start_ramp(kind, now, start=start)
+
     def wake_reset(self) -> None:
         self._wake_pos = 0
 
@@ -227,14 +258,24 @@ class RoomCovers:
         steps, duration = self._steps(kind)
         return f" en {steps} crans sur {round(duration / 60)} min" if steps > 1 else ""
 
-    async def _start_ramp(self, kind: str, now: datetime) -> None:
+    def _notch_text(self, kind: str, elapsed: float) -> str:
+        steps, duration = self._steps(kind)
+        pos = rules.ramp_position(kind, elapsed, steps, duration)
+        done = round((pos if kind == rules.OPEN else 100 - pos) * steps / 100)
+        return f"cran {done}/{steps}, {pos} %"
+
+    async def _start_ramp(self, kind: str, now: datetime, start: datetime | None = None) -> None:
         steps, _duration = self._steps(kind)
         if steps <= 1:
             self._stop_ramp()
             await self._call("open_cover" if kind == rules.OPEN else "close_cover")
             return
         self._stop_ramp()
-        self._ramp = {"kind": kind, "start": now, "sent": None}
+        start = start or now
+        self._ramp = {"kind": kind, "start": start, "sent": None}
+        # Kept in the engine state: a restart in the middle resumes the move.
+        self.engine.state["covers_ramp"] = {"kind": kind, "start": start.isoformat()}
+        self.engine.save_and_notify()
         # Ticks of a second while the ramp runs: no notch is missed between
         # the engine's minute ticks (real time or simulated time).
         self._unsub_ramp = async_track_time_interval(
@@ -246,6 +287,9 @@ class RoomCovers:
         await self._ramp_step(self.engine.clock_now())
 
     def _stop_ramp(self) -> None:
+        if self._ramp is not None and self.engine.state.get("covers_ramp"):
+            self.engine.state["covers_ramp"] = None
+            self.engine.save_and_notify()
         self._ramp = None
         if self._unsub_ramp:
             self._unsub_ramp()
@@ -264,6 +308,9 @@ class RoomCovers:
         if target != ramp["sent"]:
             first = ramp["sent"] is None
             ramp["sent"] = target
+            if not first:
+                # Every notch goes to the Historique, not only the start.
+                self.engine.log("covers", f"Volets : {self._notch_text(ramp['kind'], elapsed)}")
             await self._ramp_move(ramp["kind"], target, first)
         if elapsed >= duration:
             self._stop_ramp()

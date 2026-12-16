@@ -144,3 +144,46 @@ async def test_wakeup_opens_with_the_opening_steps(hass: HomeAssistant, house, e
     await covers.async_wake(0.6)
     await hass.async_block_till_done()
     assert [c.data["position"] for c in position] == [50]  # first of 2 notches; the ramp does the rest
+
+
+async def test_covers_steps_resume_after_restart(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:  # noqa: F811
+    """A restart in the middle of a move in steps resumes it, and every notch is in the Historique."""
+    from datetime import timedelta
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "cover", "close_cover")
+    position = async_mock_service(hass, "cover", "set_cover_position")
+    prime, _hub, ids = house
+    client = await hass_ws_client(hass)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["cover"], "role": "cover"}])
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"covers_close_steps": 3, "covers_close_duration_min": 10})
+    await hass.async_block_till_done()
+    sunset = dt_util.as_local(get_astral_event_date(hass, SUN_EVENT_SUNSET, dt_util.now().date()))
+    minute = sunset.hour * 60 + sunset.minute
+    await _sim(client, hass, minute - 20)
+    await _sim(client, hass, minute + 1)
+    assert [c.data["position"] for c in position] == [67]
+    rooms = entry.runtime_data.modules["rooms"]
+    # The move is saved; as if it had started in real time 6 minutes before the restart.
+    ramp = rooms.engines[prime.id].state["covers_ramp"]
+    assert ramp["kind"] == "close"
+    ramp["start"] = (dt_util.now() - timedelta(minutes=6)).isoformat()
+    rooms.save_engine_state(prime.id, rooms.engines[prime.id].state)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [c.data["position"] for c in position] == [67, 33]  # resumed at the 2nd notch
+    for _ in range(7):
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert [c.data["position"] for c in position] == [67, 33, 0]
+    assert entry.runtime_data.modules["rooms"].engines[prime.id].state["covers_ramp"] is None
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/room/history", "area_id": prime.id})
+    texts = [e["text"] for e in (await client.receive_json())["result"]["entries"]]
+    assert any("reprise de la fermeture des volets (cran 2/3, 33 %)" in t for t in texts)
+    assert any(t == "Volets : cran 3/3, 0 %" for t in texts)

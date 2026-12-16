@@ -34,6 +34,7 @@ STATE_DEFAULTS: dict[str, Any] = {
     "asleep": False,  # voluntary Sommeil (spec §8.1): presence never switches the lights on
     "wake_done": None,  # date of the last wake-up, one per day (§9.1)
     "covers_override": None,  # shutters paused by a hand until this time (§10)
+    "covers_ramp": None,  # sunrise/sunset move in steps running ({kind, start}), resumed after a restart
     "t_kind": None,  # bedtime / wake-up running, kept to recover from a restart (§15.4)
     "t_end": None,
     "wake_exit_at": None,  # wake-up cut by a restart: leave Sommeil at this time, no light
