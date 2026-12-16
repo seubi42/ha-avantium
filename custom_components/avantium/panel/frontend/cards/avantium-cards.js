@@ -140,6 +140,13 @@ export const roomStore = (hass) => {
 };
 
 // ---------------------------------------------------------------- helpers
+/** Batteries: icon of a room's bubble or of one device (cells, battery, empty). */
+export const batteryIcon = (b) => (b.level === "vide" || b.status === "vide" ? "mdi:battery-alert-variant-outline" : b.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low");
+const ago = (iso) => {
+  if (!iso) return "";
+  const days = Math.floor((Date.now() - new Date(iso)) / 86_400_000);
+  return days < 1 ? "aujourd'hui" : days < 2 ? "hier" : days < 60 ? `il y a ${days} jours` : `il y a ${Math.round(days / 30)} mois`;
+};
 const active = (r, kind) => r.equipment.filter((e) => e.source === "etiquette" && !e.excluded && e.kind === kind);
 
 const glowOf = (r, data) => {
@@ -299,6 +306,7 @@ class AvantiumCard extends HTMLElement {
       case "toggle-profile": this._act({ action: "room_control", profile: r.engine.profile === "sommeil" ? "standard" : "sommeil" }); break;
       case "presence": this._act({ action: "set_presence", present: { on: true, off: false, planning: "planning", capteur: null }[value] }); break;
       case "pop": this._open(value); break;
+      case "batt-done": this._act({ action: "battery_replaced", id: value }); break;
       case "close": this._close(); break;
       case "lamp": this._service("light", "toggle", { entity_id: entity }); break;
       case "more-info": this._close(); this._moreInfo(entity); break;
@@ -440,6 +448,7 @@ class AvantiumCard extends HTMLElement {
       lamps: () => this._popLamps(r),
       ambiances: () => this._popAmbiances(r, false),
       "ambiances-all": () => this._popAmbiances(r, true),
+      batteries: () => this._popBatteries(r),
       covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, "Volets", "", r.engine.covers ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
     }[this._pop]?.() || ["", "", "", ""];
     dlg.innerHTML = `<div class="sheet" tabindex="-1" autofocus>
@@ -466,7 +475,7 @@ class AvantiumCard extends HTMLElement {
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : ""].join("");
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._batteryChip(r)].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -722,7 +731,29 @@ class AvantiumCard extends HTMLElement {
       if (key === "lamps") return btn("pop", "lamps", "mdi:tune-variant", "", "Régler chaque lampe");
       return "";
     }).join("");
-    return this._dimmerC(r, html);
+    const b = r.battery_alert;
+    const batt = b ? btn("pop", "batteries", batteryIcon(b), `batt ${b.level}`, b.text) : "";
+    return this._dimmerC(r, batt + html);
+  }
+
+  // ----- batteries: a bubble that only shows when a cell or a battery needs a hand
+  _batteryChip(r) {
+    const b = r.battery_alert;
+    return b ? `<button class="chip batt ${b.level}" data-act="pop" data-value="batteries" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "";
+  }
+
+  _popBatteries(r) {
+    const items = (r.batteries || []).filter((i) => i.alert);
+    const row = (i) => {
+      const todo = i.kind === "batterie" ? "à recharger" : "à changer";
+      const facts = [i.level != null ? `${i.level} %` : "Niveau faible", i.ref ? esc(i.ref) : "", todo].filter(Boolean).join(" · ");
+      return `<div class="option batt-row ${i.status}"><ha-icon icon="${batteryIcon(i)}"></ha-icon><span><b>${esc(i.name)}</b><small>${facts}</small></span>
+        <button class="wide-btn small" data-act="batt-done" data-value="${esc(i.id)}">${i.kind === "batterie" ? "Rechargée" : "Changée"}</button></div>`;
+    };
+    const b = r.battery_alert;
+    return [`<ha-icon icon="${b ? batteryIcon(b) : "mdi:battery-check-outline"}"></ha-icon>`, "Piles et batteries", b ? esc(b.text) : "Tout va bien",
+      items.length ? `<div class="options">${items.map(row).join("")}</div><p class="batt-hint">Une fois la pile changée ou la batterie rechargée, touchez le bouton : la pastille disparaît. Elle reviendrait si l'appareil annonçait encore un niveau bas.</p>`
+        : `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:battery-check-outline"></ha-icon></span>Rien à faire : toutes les piles et batteries de la pièce vont bien.</div>`];
   }
 
   // ----- presence: chips (detailed) or one bubble (compact), choices in a popup
@@ -1252,6 +1283,14 @@ const STYLES = `
   .sub-btn.amb { color: var(--c); }
   .sub-btn.green { color: color-mix(in srgb, var(--av-green) 45%, #fff); background: color-mix(in srgb, var(--av-green) 24%, transparent); }
   .sub-btn.blue { color: #fff; background: var(--av-blue); }
+  .sub-btn.batt, .chip.batt { color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 16%, transparent); }
+  .sub-btn.batt.vide, .chip.batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 16%, transparent); }
+  .chip.batt { animation: av-batt-in .4s ease; }
+  @keyframes av-batt-in { from { opacity: 0; transform: scale(.9); } }
+  .batt-row > ha-icon { color: var(--avantium-battery, #ffb547); }
+  .batt-row.vide > ha-icon { color: var(--avantium-battery-empty, #ff6b6b); }
+  .wide-btn.small { flex: none; padding: 8px 14px; font-size: 13px; background: var(--av-soft2); }
+  .batt-hint { margin: 10px 4px 0; font-size: 12px; color: var(--secondary-text-color); line-height: 1.4; }
   /* presence: since when, countdown before switching off */
   .dot.pulse { animation: av-pulse 1.8s infinite; }
   @keyframes av-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--avantium-presence, #34c38f) 60%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }

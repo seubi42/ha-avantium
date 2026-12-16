@@ -170,6 +170,18 @@ export const planSvg = (plan, ctx = {}) => {
     const ps = size * 1.5;
     const person = r && !editing ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" style="opacity:${detected ? 1 : 0}" pointer-events="none"><title>Présence détectée</title>
       <circle cx="12" cy="12" r="12" fill="#66bb6a" fill-opacity=".22"/><path fill="#66bb6a" d="M12 4.5a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 0 1 0-5.2ZM12 11c2.9 0 5.2 1.4 5.2 3.2V17H6.8v-2.8C6.8 12.4 9.1 11 12 11Z"/></g>` : "";
+    // Battery glyph after the name, only when a cell or a battery needs a hand.
+    const ba = !editing && names ? r?.battery_alert : null;
+    let batt = "";
+    if (ba) {
+      const bs = size * 0.95;
+      const bx = cx + (label.length * size * 0.72 + label.length) / 2 + size * 0.35;
+      const bc = ba.level === "vide" ? "var(--avantium-battery-empty, #ff6b6b)" : "var(--avantium-battery, #ffb547)";
+      batt = `<g class="batt" transform="translate(${bx} ${cy - bs * 0.78})" pointer-events="none"><title>${esc(ba.text)}</title>
+        <rect x="0" y="${bs * 0.12}" width="${bs * 0.86}" height="${bs * 0.5}" rx="${bs * 0.1}" style="fill:none;stroke:${bc};stroke-width:${bs * 0.09}"/>
+        <rect x="${bs * 0.88}" y="${bs * 0.27}" width="${bs * 0.1}" height="${bs * 0.2}" rx="${bs * 0.03}" style="fill:${bc}"/>
+        <rect x="${bs * 0.12}" y="${bs * 0.24}" width="${bs * 0.16}" height="${bs * 0.26}" rx="${bs * 0.04}" style="fill:${bc}"/></g>`;
+    }
     // State pill under the name, only when out of the ordinary (10A).
     const st = !editing && r ? roomBadge(r, data) : null;
     let badge = "";
@@ -187,7 +199,7 @@ export const planSvg = (plan, ctx = {}) => {
     if (alert) outlines.push(`<polygon class="hilite ${alert}" points="${pts}" fill="none" stroke-width="${WALL + 3}" stroke-linejoin="round" pointer-events="none"/>`);
     return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
       <polygon class="floor" points="${pts}" fill="${fill}" ${sel ? `stroke="${COLORS.selection}" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
-      ${person}${names ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      ${person}${batt}${names ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
       ${levels && r && !editing ? `<text class="level" x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" style="fill:${glow ? glow.color : "transparent"};opacity:${glow ? 1 : 0}" pointer-events="none">${glow ? Math.round(glow.level) : 0} %</text>` : ""}
       ${badge}
     </g>`;
@@ -409,7 +421,7 @@ class AvantiumPlanCard extends HTMLElement {
       const st = l.entity ? states[l.entity] : null;
       return st ? `${st.state}:${st.attributes.brightness}:${st.attributes.rgb_color}:${st.attributes.color_temp_kelvin}` : "";
     }).join(",");
-    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}:${r.engine?.control}:${r.engine?.phase}:${r.engine?.presence}`).join(",");
+    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}:${r.engine?.control}:${r.engine?.phase}:${r.engine?.presence}:${r.battery_alert?.count || 0}${r.battery_alert?.level || ""}`).join(",");
     const h = this._house?.data;
     const house = h ? `${h.mode}|${(h.openings || []).map((o) => o.entity_id).join(",")}|${(h.alerts || []).length}` : "";
     const z = this._zoom;
@@ -719,7 +731,7 @@ const STYLES = `
   .glow, .person, .level { transition: opacity 1s ease, fill 1s ease, fill-opacity 1s ease; }
   stop { transition: stop-color 1s ease, stop-opacity 1s ease; }
   .name { transition: fill 1s ease; }
-  .badge { animation: av-in .4s ease; }
+  .badge, .batt { animation: av-in .4s ease; }
   .hilite { stroke-opacity: .85; }
   .hilite.warn { stroke: var(--avantium-warning, #ffb74d); }
   .hilite.alarm { stroke: var(--avantium-danger, #ef5350); }
@@ -727,7 +739,7 @@ const STYLES = `
   .alarm { animation: av-blink 1.6s ease-in-out infinite; }
   @keyframes av-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes av-blink { 50% { stroke-opacity: .15; } }
-  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name { transition: none; } .alarm, .badge { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name { transition: none; } .alarm, .badge, .batt { animation: none; } }
   /* 11C: the banner above the plan. */
   .banner { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
   .banner .grow { flex: 1; }

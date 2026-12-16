@@ -49,6 +49,7 @@ export class UsageMethods {
     const facts = [
       occupied ? `${occupied} occupée${occupied > 1 ? "s" : ""}` : "personne détecté",
       covers ? `${covers} volet${covers > 1 ? "s" : ""} ouvert${covers > 1 ? "s" : ""}` : rooms.some((r) => r.engine?.covers?.entities?.length) ? "volets fermés" : "",
+      this._batteryFact(rooms),
       secured.length ? (openings ? `${openings} pièce${openings > 1 ? "s" : ""} pas fermée${openings > 1 ? "s" : ""} à clé` : "tout est fermé à clé") : "",
     ].filter(Boolean).join(" · ");
     const armed = this._allOffArmed;
@@ -56,6 +57,15 @@ export class UsageMethods {
       <div class="hs-text"><b>${title}</b><span>${esc(facts)}</span></div>
       ${lit.length ? `<button class="btn ${armed ? "primary" : ""}" data-do="all-off" title="Éteindre toutes les pièces allumées"><ha-icon icon="mdi:power"></ha-icon>${armed ? "Toucher pour confirmer" : "Tout éteindre"}</button>` : ""}
     </div>`;
+  }
+
+  /** House summary: cells and batteries to look after, only when there are some. */
+  _batteryFact(rooms) {
+    const alerts = rooms.flatMap((r) => (r.batteries || []).filter((i) => i.alert));
+    if (!alerts.length) return "";
+    const piles = alerts.filter((i) => i.kind === "pile").length;
+    const n = alerts.length;
+    return piles === n ? `${n} pile${n > 1 ? "s" : ""} à changer` : piles === 0 ? `${n} batterie${n > 1 ? "s" : ""} à recharger` : `${n} piles ou batteries à voir`;
   }
 
   /** "Tout éteindre": first tap arms the button, the second switches every lit room off. */
@@ -134,6 +144,7 @@ export class UsageMethods {
     return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
       ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"} · ${who}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon>${presence != null ? `<i class="pbadge ${presence ? "on" : ""}" title="${who}"></i>` : ""}</button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
+      ${r.battery_alert ? `<span class="ubatt ${r.battery_alert.level}" title="${esc(r.battery_alert.text)} : ${esc(r.battery_alert.names.join(", "))}"><ha-icon icon="${r.battery_alert.level === "vide" ? "mdi:battery-alert-variant-outline" : r.battery_alert.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low"}"></ha-icon>${r.battery_alert.count > 1 ? `<b>${r.battery_alert.count}</b>` : ""}</span>` : ""}
       ${this._lockBadge(r)}
       ${en ? this._coverBtn(r) : ""}
     </div>`;

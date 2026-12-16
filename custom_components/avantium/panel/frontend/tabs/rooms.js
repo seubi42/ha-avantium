@@ -12,6 +12,7 @@ const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
+const { batteryIcon } = await import(`../cards/avantium-cards.js${V}`);
 const { paintRanges, skeletonCards, emptyState } = await import(`../components/theme.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
@@ -186,6 +187,17 @@ class AvantiumTabRooms extends HTMLElement {
         localStorage.setItem("avantium.usageView", this._usageView);
         this._render();
         break;
+      case "batt-open":
+        // Admin in configuration: the room's list; otherwise the popup of the room card.
+        this._roomTab = this._isConfig() ? "configuration" : "pilotage";
+        this._render();
+        this._syncUrl();
+        requestAnimationFrame(() => {
+          const root = this.shadowRoot;
+          if (this._isConfig()) root.querySelector(".batt-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          else root.querySelector("avantium-room-card")?._open?.("batteries");
+        });
+        break;
       case "room-tab":
         this._roomTab = el.dataset.tab;
         this._render();
@@ -309,6 +321,12 @@ class AvantiumTabRooms extends HTMLElement {
         }
         this._act({ action: "reset_prefs", area_id: this._view.area, keys: el.dataset.keys ? el.dataset.keys.split(",") : [], zones: el.dataset.zones === "1" }, "Valeurs par défaut rétablies");
         break;
+      case "batt-kind":
+        this._act({ action: "set_battery", id: el.dataset.id, changes: { kind: el.dataset.value } }, el.dataset.value === "ignore" ? "Appareil ignoré" : el.dataset.value === "pile" ? "Noté : pile à remplacer" : "Noté : batterie à recharger");
+        break;
+      case "batt-done":
+        this._act({ action: "battery_replaced", id: el.dataset.id }, "C'est noté, la pastille disparaît");
+        break;
       case "white-range-set":
         this._act({ action: "set_prefs", area_id: this._view.area, changes: { range_min_k: Number(el.dataset.min), range_max_k: Number(el.dataset.max) } }, "Plage de blanc enregistrée");
         break;
@@ -405,7 +423,13 @@ class AvantiumTabRooms extends HTMLElement {
   _onChange(ev) {
     const el = ev.target;
     const { do: action, area, entity } = el.dataset;
-    if (action === "role") {
+    if (action === "batt-ref") {
+      this._act({ action: "set_battery", id: el.dataset.id, changes: { ref: el.value } }, "Référence enregistrée");
+    } else if (action === "batt-threshold") {
+      this._act({ action: "set_battery", id: el.dataset.id, changes: { threshold: el.value ? Number(el.value) : null } }, "Seuil enregistré");
+    } else if (action === "batt-house-threshold") {
+      this._act({ action: "set_battery_threshold", threshold: Number(el.value) }, "Seuil de la maison enregistré");
+    } else if (action === "role") {
       this._act({ action: "apply_labels", assignments: [{ entity_id: entity, role: el.value || null }] }, "Rôle enregistré");
     } else if (action === "brightness") {
       const pct = Number(el.value);
@@ -633,7 +657,8 @@ class AvantiumTabRooms extends HTMLElement {
       parts.push(`<b>${Math.round(en.level || 0)} %</b>`);
       if (amb) parts.push(esc(amb.name) + (en.ambiance === "naturel" && en.kelvin ? ` ${Math.round(en.kelvin)} K` : ""));
     } else parts.push(en?.phase === "sommeil" ? "Sommeil" : "Éteinte");
-    return parts.join(" · ");
+    const b = r.battery_alert;
+    return parts.join(" · ") + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "");
   }
 
   /** Another room, on the same sub-tab when it exists there. */

@@ -25,6 +25,7 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -46,7 +47,7 @@ from ...core.discovery import (
     role_map,
     room_checks,
 )
-from ...core import schedule
+from ...core import batteries, schedule
 from ...core.commands import validate_mapping
 from ...core.color import SIMULATED_RANGE, WHITE_LED_CHOICES
 from ...core.room_light import (
@@ -145,7 +146,7 @@ class RoomsModule(AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "resume_covers", "reevaluate", "auto_power", "automations", "set_my_appearance", "reset_my_appearance"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "resume_covers", "reevaluate", "auto_power", "automations", "set_my_appearance", "reset_my_appearance", "battery_replaced"}
     )
     # Actions that act for the user who sends them: the websocket adds their id.
     user_scoped_actions = frozenset({"set_my_appearance", "reset_my_appearance"})
@@ -184,6 +185,13 @@ class RoomsModule(AvantiumModule):
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
         self._entities: dict[Platform, list[Entity]] | None = None
+        # Batteries and cells: house threshold, hand settings per device,
+        # replacement dates and last levels seen (to spot new cells).
+        self._batt: dict[str, Any] = {"threshold": batteries.DEFAULT_THRESHOLD, "devices": {}, "replaced": {}, "levels": {}, "acked": []}
+        self._batt_alerts: frozenset[str] = frozenset()
+        self._batt_ids: dict[str, str] = {}  # watched entity -> device (item) id
+        self._batt_watched: tuple[str, ...] = ()
+        self._batt_unsub: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------ lifecycle
     async def async_start(self) -> None:
@@ -220,6 +228,7 @@ class RoomsModule(AvantiumModule):
             for area, per in (stored.get("commands") or {}).items() if isinstance(per, dict)
         }
         self._engine_state = dict(stored.get("state", {}))
+        self._load_batteries(stored.get("batteries"))
         await self._load_journal()
         for event_type in _REGISTRY_EVENTS:
             self._unsubs.append(self.hass.bus.async_listen(event_type, self._async_registry_changed))
@@ -227,6 +236,7 @@ class RoomsModule(AvantiumModule):
         if natural is not None:
             self._unsubs.append(natural.add_listener(self._natural_light_changed))
         self._sync_engines()
+        self._watch_batteries()
 
     @callback
     def _natural_light_changed(self) -> None:
@@ -471,6 +481,9 @@ class RoomsModule(AvantiumModule):
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        if self._batt_unsub is not None:
+            self._batt_unsub()
+            self._batt_unsub = None
         for engine in self.engines.values():
             engine.async_stop()
         await self._journal_store.async_save(self._journal_data())
@@ -483,6 +496,7 @@ class RoomsModule(AvantiumModule):
             self._purge(event.data.get("area_id"))
         self._rooms = None
         self._sync_engines()
+        self._watch_batteries()
         self._notify()
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -497,6 +511,100 @@ class RoomsModule(AvantiumModule):
     def _notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+    # ----------------------------------------------------------- batteries
+    def _load_batteries(self, stored: Any) -> None:
+        stored = stored if isinstance(stored, dict) else {}
+        try:
+            threshold = batteries.validate_threshold(stored.get("threshold", batteries.DEFAULT_THRESHOLD))
+        except ValueError:
+            threshold = batteries.DEFAULT_THRESHOLD
+        devices = {}
+        for item_id, own in (stored.get("devices") or {}).items():
+            try:
+                devices[str(item_id)] = {k: v for k, v in batteries.validate_settings(dict(own or {})).items() if v not in (None, "")}
+            except (ValueError, TypeError):
+                continue
+        self._batt = {
+            "threshold": threshold,
+            "devices": {k: v for k, v in devices.items() if v},
+            "replaced": {str(k): str(v) for k, v in (stored.get("replaced") or {}).items()},
+            "levels": {str(k): v for k, v in (stored.get("levels") or {}).items() if isinstance(v, (int, float))},
+            "acked": [str(k) for k in (stored.get("acked") or [])],
+        }
+
+    def _collect_batteries(self) -> list[batteries.BatteryEntity]:
+        """Every entity that tells about a battery, diagnostic ones included."""
+        dev_reg = dr.async_get(self.hass)
+        found: list[batteries.BatteryEntity] = []
+        for entry in er.async_get(self.hass).entities.values():
+            if entry.disabled_by or entry.platform == DOMAIN:
+                continue
+            domain = entry.entity_id.split(".", 1)[0]
+            role = batteries.role_of(domain, entry.device_class or entry.original_device_class, entry.entity_id, entry.platform)
+            if role is None:
+                continue
+            device = dev_reg.async_get(entry.device_id) if entry.device_id else None
+            state = self.hass.states.get(entry.entity_id)
+            found.append(batteries.BatteryEntity(
+                entity_id=entry.entity_id,
+                role=role,
+                state=state.state if state else None,
+                device_id=entry.device_id,
+                area_id=entry.area_id or (device.area_id if device else None),
+                device_name=(device.name_by_user or device.name) if device and (device.name_by_user or device.name)
+                else (state.name if state else entry.name or entry.original_name or entry.entity_id),
+                model=" ".join(x for x in ((device.manufacturer or ""), (device.model or "")) if x) if device else "",
+                platform=entry.platform,
+            ))
+        return found
+
+    def battery_items(self) -> list[dict[str, Any]]:
+        """Devices on cells or battery, everywhere in the house, with their status."""
+        found = self._collect_batteries()
+        items = batteries.build(found, self._batt["devices"], self._batt["threshold"],
+                                self._batt_alerts, self._batt["replaced"], frozenset(self._batt["acked"]))
+        self._batt_alerts = frozenset(i["id"] for i in items if i["status"] in batteries.ALERTS)
+        self._batt_ids = {e.entity_id: e.device_id or e.entity_id for e in found}
+        return items
+
+    @callback
+    def _watch_batteries(self) -> None:
+        """Follow the battery entities: the room bubbles appear and go by themselves."""
+        found = self._collect_batteries()
+        self._batt_ids = {e.entity_id: e.device_id or e.entity_id for e in found}
+        watched = tuple(sorted(e.entity_id for e in found if e.role in ("level", "low", "charging")))
+        if watched == self._batt_watched and self._batt_unsub is not None:
+            return
+        if self._batt_unsub is not None:
+            self._batt_unsub()
+            self._batt_unsub = None
+        self._batt_watched = watched
+        if watched:
+            self._batt_unsub = async_track_state_change_event(self.hass, list(watched), self._battery_changed)
+
+    @callback
+    def _battery_changed(self, event: Event) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new is None or (old is not None and old.state == new.state):
+            return  # attributes only: nothing a bubble shows
+        item_id = self._batt_ids.get(new.entity_id)
+        if item_id in self._batt["acked"] and new.state not in ("unavailable", "unknown"):
+            self._batt["acked"].remove(item_id)  # a fresh report: it speaks for itself again
+            self._save()
+        if item_id and (new.attributes.get("device_class") == "battery") and new.entity_id.startswith("sensor."):
+            try:
+                level = float(new.state)
+            except ValueError:
+                level = None
+            if level is not None:
+                previous = self._batt["levels"].get(item_id)
+                if batteries.replacement(previous, level):
+                    self._batt["replaced"][item_id] = batteries.iso(dt_util.now())
+                if previous != round(level):
+                    self._batt["levels"][item_id] = round(level)
+                    self._save()
+        self._notify()
 
     # ------------------------------------------------------------ discovery
     def _collect(self) -> tuple[list[AreaInfo], list[EntityInfo]]:
@@ -847,6 +955,30 @@ class RoomsModule(AvantiumModule):
             else:
                 per.pop(entity_id, None)
             self._save()
+        elif action == "set_battery":
+            # Hardware: cells or battery, reference, own threshold (admin only).
+            item_id = str(changes.get("id") or "")
+            if item_id not in set(self._batt_ids.values()):
+                raise ValueError("Appareil à pile inconnu")
+            own = {**self._batt["devices"].get(item_id, {}), **batteries.validate_settings(changes.get("changes") or {})}
+            own = {k: v for k, v in own.items() if v not in (None, "")}
+            if own:
+                self._batt["devices"][item_id] = own
+            else:
+                self._batt["devices"].pop(item_id, None)
+            self._save()
+        elif action == "set_battery_threshold":
+            self._batt["threshold"] = batteries.validate_threshold(changes.get("threshold"))
+            self._save()
+        elif action == "battery_replaced":
+            item_id = str(changes.get("id") or "")
+            if item_id not in set(self._batt_ids.values()):
+                raise ValueError("Appareil à pile inconnu")
+            # Done by hand: the bubble goes until the device reports again.
+            self._batt["replaced"][item_id] = batteries.iso(dt_util.now())
+            if item_id not in self._batt["acked"]:
+                self._batt["acked"].append(item_id)
+            self._save()
         elif action == "invalidate_room":
             self._forget(changes["area_id"])
         else:
@@ -968,6 +1100,7 @@ class RoomsModule(AvantiumModule):
             "house": self._house, "custom": self._custom,
             "appearance": self._appearance,
             "user_appearance": self._user_appearance,
+            "batteries": self._batt,
         })
 
     def for_user(self, snapshot: dict[str, Any], user_id: str | None) -> dict[str, Any]:
@@ -1011,7 +1144,11 @@ class RoomsModule(AvantiumModule):
                 "key": str(spec.key), "name": spec.name, "icon": spec.icon, "color": spec.color,
                 "description": spec.description, "label_id": existing, "exists": existing is not None,
             })
-        data = [self._room_data(room) for room in rooms]
+        by_area: dict[str, list[dict[str, Any]]] = {}
+        for item in self.battery_items():
+            if item["area_id"]:
+                by_area.setdefault(item["area_id"], []).append(item)
+        data = [self._room_data(room, by_area.get(room.area.id, [])) for room in rooms]
         return {
             "labels": labels,
             "missing_labels": sum(not label["exists"] for label in labels),
@@ -1031,6 +1168,8 @@ class RoomsModule(AvantiumModule):
             "house_mode": self.house_mode(),
             "clock_minute": (lambda now: now.hour * 60 + now.minute)(self.clock()),
             "pref_groups": PREF_GROUPS,
+            "battery_threshold": self._batt["threshold"],
+            "battery_range": list(batteries.THRESHOLD_RANGE),
             "rooms": data,
             "stats": {
                 "managed": sum(r["managed"] for r in data),
@@ -1069,7 +1208,7 @@ class RoomsModule(AvantiumModule):
                "palette": list((t.get("rgb") or {}).get("colors") or [t["color"]])} for t in themes),
         ]
 
-    def _room_data(self, room: Room) -> dict[str, Any]:
+    def _room_data(self, room: Room, battery_items: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         lights = [eq for eq in room.equipment if eq.classification.role and ROLE_KIND[eq.classification.role] is Kind.LIGHT]
         if room.managed:
             status = "geree"
@@ -1107,6 +1246,8 @@ class RoomsModule(AvantiumModule):
             "engine_entities": [e.entity_id for e in self._room_entities.get(room.area.id, []) if e.entity_id],
             "device_id": (device.id if (device := dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, f"room_{room.area.id}")})) else None),
             "curve_step": CURVE_STEP,
+            "batteries": battery_items or [],
+            "battery_alert": batteries.summary(battery_items or []),
         }
 
     def _equipment_data(self, eq: Equipment, room: Room) -> dict[str, Any]:

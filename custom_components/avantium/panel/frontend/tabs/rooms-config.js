@@ -2,6 +2,15 @@
 const V = new URL(import.meta.url).search;
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
+const { helpText } = await import(`../components/theme.js${V}`);
+const { batteryIcon } = await import(`../cards/avantium-cards.js${V}`);
+const BATT_KINDS = [["pile", "mdi:battery-outline", "Pile", "à remplacer"], ["batterie", "mdi:battery-charging-outline", "Batterie", "à recharger"], ["ignore", "mdi:eye-off-outline", "Ignorer", "jamais signalé"]];
+const BATT_STATUS = { ok: "Bon niveau", bas: "Faible", vide: "Presque vide", charge: "En charge", inconnu: "Niveau inconnu" };
+const daysAgo = (iso) => {
+  const days = Math.floor((Date.now() - new Date(iso)) / 86_400_000);
+  return days < 1 ? "aujourd'hui" : days < 2 ? "hier" : days < 60 ? `il y a ${days} jours` : `il y a ${Math.round(days / 30)} mois`;
+};
+
 export class ConfigMethods {
   _renderConfigList() {
     const d = this._data;
@@ -59,6 +68,7 @@ export class ConfigMethods {
           ${this._addCard(r)}
           ${KIND_ORDER.map((k) => this._kindCard(k, byKind[k]) + (k === "light" && r.managed ? this._whiteRangeCard(r, this._active(r, "light")) : "")).join("")}
           ${unknown.length ? this._kindCard(null, unknown, true) : ""}
+          ${this._batteryCard(r)}
         </div>
         <aside>
           ${r.engine_entities?.length ? `<div class="card ha-entities">
@@ -83,6 +93,56 @@ export class ConfigMethods {
           </div>
         </aside>
       </div>`;
+  }
+
+  /** Config: devices of the room on cells or battery, watched in silence. */
+  _batteryCard(r) {
+    const items = r.batteries || [];
+    const house = this._data.battery_threshold ?? 20;
+    const alerts = items.filter((i) => i.alert).length;
+    const head = alerts ? `<span class="batt-count ${r.battery_alert?.level || ""}">${esc(r.battery_alert.text)}</span>`
+      : items.length ? `<span class="muted small">${items.length} appareil${items.length > 1 ? "s" : ""} · tout va bien</span>` : "";
+    const thresholds = [10, 15, 20, 25, 30, 40];
+    return `<div class="card batt-card">
+      <div class="kind-head"><ha-icon icon="mdi:battery-heart-variant"></ha-icon><h2>Piles et batteries</h2>${head}</div>
+      <p class="subtitle">${helpText("Avantium surveille en silence les appareils de la pièce qui annoncent leur batterie, sans rien à étiqueter. Rien ne s'affiche ailleurs tant que tout va bien ; dès qu'une pile est à changer ou une batterie à recharger, une petite pastille apparaît sur la pièce (fiche, cartes, plan), puis disparaît d'elle-même. Aucune notification n'est envoyée.")}</p>
+      ${items.length ? `<div class="batt-list">${items.map((i) => this._batteryRow(i, house)).join("")}</div>`
+        : `<p class="empty small">Aucun appareil à pile ou à batterie dans cette pièce. Dès qu'un appareil rangé ici annonce son niveau de batterie dans Home Assistant, il apparaîtra.</p>`}
+      <div class="batt-foot">
+        <label class="batt-house"><span><b>Seuil d'alerte de la maison</b><small>${helpText("Commun à toutes les pièces. Un appareil est signalé à ce niveau ou en dessous. Chaque appareil peut avoir le sien. Sous 5 %, la pastille passe au rouge.")}</small></span>
+          <select data-do="batt-house-threshold">${thresholds.map((t) => `<option value="${t}" ${t === house ? "selected" : ""}>${t} %</option>`).join("")}${thresholds.includes(house) ? "" : `<option value="${house}" selected>${house} %</option>`}</select></label>
+      </div>
+    </div>`;
+  }
+
+  _batteryRow(i, house) {
+    const level = i.level != null ? i.level : null;
+    const tone = i.kind === "ignore" ? "muted" : i.status;
+    const gauge = level != null
+      ? `<span class="batt-gauge ${tone}" title="${esc(BATT_STATUS[i.status])}"><i style="width:${Math.max(4, level)}%"></i></span><b class="batt-val ${tone}">${level} %</b>`
+      : `<b class="batt-val ${tone}">${esc(BATT_STATUS[i.status])}</b>`;
+    const facts = [
+      i.acked ? `${i.kind === "batterie" ? "Rechargée" : "Changée"} : en attente du nouveau niveau` : "",
+      i.replaced_at && !i.acked ? `${i.kind === "batterie" ? "Rechargée" : "Changée"} ${daysAgo(i.replaced_at)}` : "",
+      !i.available ? "Ne répond pas en ce moment" : "",
+      i.kind_auto && i.kind !== "pile" ? `Type deviné : ${i.kind_reason.charAt(0).toLowerCase()}${i.kind_reason.slice(1)}` : "",
+    ].filter(Boolean).join(" · ");
+    const th = [null, 10, 15, 20, 25, 30, 40];
+    return `<div class="batt-eq ${i.alert ? "alert" : ""} ${i.kind === "ignore" ? "ignored" : ""}">
+      <div class="batt-top">
+        <span class="batt-ic ${tone}"><ha-icon icon="${i.kind === "ignore" ? "mdi:battery-off-outline" : i.status === "charge" ? "mdi:battery-charging" : i.alert ? batteryIcon(i) : "mdi:battery-high"}"></ha-icon></span>
+        <div class="batt-name"><b>${esc(i.name)}</b><small>${esc([i.model, i.ref].filter(Boolean).join(" · ")) || "&nbsp;"}</small></div>
+        <div class="batt-level">${gauge}</div>
+      </div>
+      <div class="batt-ctrl">
+        <div class="seg batt-seg">${BATT_KINDS.map(([k, icon, label, hint]) => `<button class="${i.kind === k ? "active" : ""}" data-do="batt-kind" data-id="${esc(i.id)}" data-value="${k}" title="${label} : ${hint}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}</div>
+        <input class="batt-ref" type="text" maxlength="40" data-do="batt-ref" data-id="${esc(i.id)}" value="${esc(i.ref_auto ? "" : i.ref)}" placeholder="${esc(i.ref_auto ? i.ref : "Référence (ex. CR2032)")}" title="Référence de la pile, pour savoir laquelle acheter">
+        <select data-do="batt-threshold" data-id="${esc(i.id)}" title="Seuil d'alerte de cet appareil">${th.map((t) => `<option value="${t ?? ""}" ${(t ?? null) === (i.threshold_own ?? null) ? "selected" : ""}>${t == null ? `Alerte : maison (${house} %)` : `Alerte : ${t} %`}</option>`).join("")}</select>
+        ${i.kind !== "ignore" ? `<button class="btn ghost small-btn" data-do="batt-done" data-id="${esc(i.id)}" title="Note la date et cache la pastille jusqu'au prochain niveau annoncé"><ha-icon icon="mdi:check"></ha-icon>${i.kind === "batterie" ? "Rechargée" : "Pile changée"}</button>` : ""}
+        ${i.device_id ? `<button class="icon-btn" data-do="navigate" data-path="/config/devices/device/${esc(i.device_id)}" title="Ouvrir l'appareil dans Home Assistant"><ha-icon icon="mdi:open-in-new"></ha-icon></button>` : ""}
+      </div>
+      ${facts ? `<p class="batt-facts">${esc(facts)}</p>` : ""}
+    </div>`;
   }
 
   /** Config: add equipment, from the suggestions or from any room of the house. */

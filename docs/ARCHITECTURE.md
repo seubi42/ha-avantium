@@ -22,7 +22,8 @@ custom_components/avantium/
 │   ├── discovery.py     Pièces : rôles proposés, contrôles
 │   ├── room_light.py    Variateur : puissance par lampe, température locale
 │   ├── themes.py        Thèmes : quoi envoyer à chaque lampe (plan)
-│   └── schedule.py      Habitudes de la semaine (présence, sommeil)
+│   ├── schedule.py      Habitudes de la semaine (présence, sommeil)
+│   └── batteries.py     Piles et batteries : statut, seuil, pastille
 ├── modules/             Une fonctionnalité = un sous-dossier
 │   ├── natural_light/
 │   │   ├── module.py    Logique HA : minuterie, publication, aperçu
@@ -398,3 +399,30 @@ Sans changement de comportement (111 tests identiques, écrans comparés pixel �
 
 - `modules/rooms/engine.py` garde le cœur (état, allumer/éteindre, ambiances, animations) ; les parties sont des mixins de `RoomEngine` : `engine_presence.py` (présence, lux, règles auto), `engine_sleep.py` (coucher et réveil), `engine_output.py` (commandes aux lampes, cadence, « couleur d'abord »), `engine_report.py` (journal, Diagnostic, snapshot), `engine_const.py` (constantes).
 - `panel/frontend/tabs/rooms.js` garde le cœur de l'onglet (chargement, événements, navigation) ; les vues sont des classes de méthodes recopiées sur son prototype : `rooms-usage.js` (cartes, plan, Pilotage), `rooms-config.js` (équipements, commandes, assistant), `rooms-prefs.js` (Préférences, allumage, volets, planning) ; `rooms-shared.js` (constantes, helpers) et `rooms-styles.js` (CSS).
+
+## Piles et batteries
+
+Règles pures dans `core/batteries.py`, suivi dans `modules/rooms/module.py`
+(section « batteries »). Rien n'est à étiqueter : chaque entité qui parle d'une
+batterie est trouvée, entités de diagnostic comprises (`sensor` classe
+`battery` = niveau, `binary_sensor` `battery` = faible, `battery_charging` =
+en charge ; avec Battery Notes, `*_battery_type` = référence et
+`*_battery_last_replaced` = date). Les entités d'un même appareil forment un
+seul élément, rangé dans la pièce de l'entité ou de son appareil.
+
+- **Statut** : le niveau prime sur le drapeau « faible ». `bas` au seuil ou en
+  dessous (seuil maison 20 %, réglable de 5 à 60 %, ou seuil propre à
+  l'appareil), `vide` à 5 % ou moins, `charge`, `ok`, `inconnu`. Hystérésis de
+  3 points : une alerte ne cesse qu'au-dessus du seuil + 3.
+- **Type** : `pile` (à changer), `batterie` (à recharger) ou `ignore`. Deviné
+  (appareil qui annonce sa charge ou référence rechargeable = batterie,
+  `mobile_app` = ignoré, sinon pile), modifiable par l'admin (`set_battery`).
+- **« Pile changée »** (`battery_replaced`, ouvert à tous) : note la date et
+  cache la pastille jusqu'au prochain état annoncé par l'appareil. Un niveau
+  qui remonte d'au moins 30 points note aussi la date tout seul.
+- **Pastille** : `battery_alert` dans chaque pièce du snapshot (`None` tant que
+  tout va bien), affichée sur la carte de pièce (puce en détaillé, sous-bouton
+  en tête de la pilule compacte, popup « Piles et batteries »), l'en-tête de la
+  fiche, l'écran Pièces (et son bandeau résumé) et le plan. Aucune
+  notification : les changements d'état des entités suivies rafraîchissent
+  seulement le panneau et les cartes.
