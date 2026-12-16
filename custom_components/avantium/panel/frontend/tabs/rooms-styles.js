@@ -441,6 +441,13 @@ export const STYLES = `
     .subtabs.in-head button { flex: 1 0 auto; justify-content: center; }
     .subtabs.in-head.many button:not(.active) span { display: none; }
   }
+  /* Phone: a smaller room icon leaves room for the name. */
+  @media (max-width: 600px) {
+    .room-head { gap: 8px; }
+    .rh-icon { width: 40px; height: 40px; --mdc-icon-size: 22px; }
+    .room-pick h2 { font-size: 20px; }
+  }
+  @media (max-width: 360px) { .rh-icon { display: none; } }
   .rh-line { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 13px; color: var(--secondary-text-color); }
   .rh-line b { color: var(--glow, var(--primary-text-color)); font-weight: 600; }
   .room-head:has(.rh-icon.lit) .rh-line b { color: color-mix(in srgb, var(--glow) 80%, #fff); }
