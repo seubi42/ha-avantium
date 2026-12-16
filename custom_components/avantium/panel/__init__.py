@@ -48,7 +48,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
     # Dashboard cards: loaded on every page, nothing to add in Resources.
     for old in hass.data.get(_CARDS_URL) or []:
         frontend.remove_extra_js_url(hass, old)
-    urls = [f"{STATIC_URL}/cards/{name}?v={token}" for name in ("avantium-cards.js", "avantium-plan.js")]
+    urls = [f"{STATIC_URL}/cards/{name}?v={token}" for name in ("avantium-cards.js", "avantium-plan.js", "avantium-house.js")]
     for url in urls:
         frontend.add_extra_js_url(hass, url)
     hass.data[_CARDS_URL] = urls

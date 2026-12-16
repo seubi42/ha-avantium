@@ -221,7 +221,7 @@ async def test_websocket_refuses_non_admin(
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
     await client.send_json({"id": 3, "type": "avantium/info"})
     info = (await client.receive_json())["result"]
-    assert info["is_admin"] is False and info["modules"] == ["rooms", "plan"]
+    assert info["is_admin"] is False and info["modules"] == ["house", "rooms", "plan"]
     # Rooms: everyday use allowed, configuration refused
     await client.send_json({"id": 4, "type": "avantium/module/get", "module": "rooms"})
     assert (await client.receive_json())["success"]

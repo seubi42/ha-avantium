@@ -1,6 +1,6 @@
 """Bedtime and wake-up curves (spec §8.2, §9)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from custom_components.avantium.core.discovery import Role
 from custom_components.avantium.core.transitions import (
@@ -51,3 +51,36 @@ def test_wakeup_window_and_progress() -> None:
     assert wakeup_progress(datetime(2026, 12, 15, 7, 0, tzinfo=tz), "07:00", 20) is None
     # crossing midnight: 00:10 for 20 min starts the evening before
     assert wakeup_progress(datetime(2026, 12, 15, 23, 55, tzinfo=tz), "00:10", 20) == 0.25
+
+
+def test_wakeup_window_by_day() -> None:
+    from custom_components.avantium.core.room_light import PREF_DEFAULTS, wake_time_on
+
+    tz = timezone.utc
+    prefs = {**PREF_DEFAULTS, "wakeup_schedule": "week", "wakeup_time": "06:30", "wakeup_weekend_time": "08:30"}
+    at = lambda day: wake_time_on(prefs, day)  # noqa: E731
+    # Friday 18/12/2026 evening: next wake-up is Saturday 08:30
+    start, end = wakeup_window(datetime(2026, 12, 18, 20, 0, tzinfo=tz), at, 20)
+    assert end == datetime(2026, 12, 19, 8, 30, tzinfo=tz) and start == end - timedelta(minutes=20)
+    # Sunday evening: Monday 06:30
+    assert wakeup_window(datetime(2026, 12, 20, 22, 0, tzinfo=tz), at, 20)[1] == datetime(2026, 12, 21, 6, 30, tzinfo=tz)
+    # One time per day, no wake-up on Saturday and Sunday
+    prefs = {**prefs, "wakeup_schedule": "days", "wakeup_days": ["07:00", "07:00", "07:00", "07:00", "06:00", "", ""]}
+    assert wakeup_window(datetime(2026, 12, 18, 20, 0, tzinfo=tz), at, 20)[1] == datetime(2026, 12, 21, 7, 0, tzinfo=tz)
+    assert wakeup_progress(datetime(2026, 12, 19, 7, 50, tzinfo=tz), at, 20) is None
+    # Never: no wake-up at all
+    prefs = {**prefs, "wakeup_days": [""] * 7}
+    assert wakeup_window(datetime(2026, 12, 18, 20, 0, tzinfo=tz), at, 20) is None
+
+
+def test_wakeup_prefs_validation() -> None:
+    import pytest
+
+    from custom_components.avantium.core.room_light import validate_prefs
+
+    p = validate_prefs({}, {"wakeup_schedule": "days", "wakeup_days": ["6:5", "", "07:00", "07:00", "07:00", "09:00", ""]})
+    assert p["wakeup_days"][0] == "06:05" and p["wakeup_days"][1] == ""
+    with pytest.raises(ValueError):
+        validate_prefs({}, {"wakeup_schedule": "nuit"})
+    with pytest.raises(ValueError):
+        validate_prefs({}, {"wakeup_days": ["07:00"] * 6})

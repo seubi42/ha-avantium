@@ -93,6 +93,14 @@
       },
       "piece_ambiance": {
         "name": "Ambiance"
+      },
+      "mode_maison": {
+        "name": "Mode Maison",
+        "state": {
+          "present": "Présent",
+          "absent": "Absent",
+          "vacances": "Vacances"
+        }
       }
     },
     "light": {
@@ -106,6 +114,22 @@
       },
       "piece_reevaluer": {
         "name": "Réévaluer"
+      }
+    }
+  },
+  "services": {
+    "set_mode_maison": {
+      "name": "Changer le mode Maison",
+      "description": "Passe la maison en Présent, Absent ou Vacances (par exemple au déverrouillage de la serrure ou à l'ouverture du portail).",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "present, absent ou vacances"
+        },
+        "retour": {
+          "name": "Retour",
+          "description": "Vacances : date (et heure) du retour en Présent. 7 jours par défaut."
+        }
       }
     }
   }

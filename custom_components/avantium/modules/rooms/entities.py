@@ -8,6 +8,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.const import Platform
 from homeassistant.helpers.entity import Entity
+from homeassistant.util import dt as dt_util
 
 from ...entity import AvantiumEntity
 
@@ -237,7 +238,7 @@ class WakeupSwitch(_RoomEntity, SwitchEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         prefs = self.engine.prefs()
         nxt = self.engine.next_wakeup()
-        return {"heure": prefs["wakeup_time"], "duree_min": prefs["wakeup_duration_min"], "prochain": nxt.isoformat() if nxt else None}
+        return {"heure": dt_util.as_local(nxt).strftime("%H:%M") if nxt else prefs["wakeup_time"], "duree_min": prefs["wakeup_duration_min"], "prochain": nxt.isoformat() if nxt else None}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._run(self._set(True))

@@ -430,6 +430,13 @@ class AvantiumTabRooms extends HTMLElement {
     } else if (action === "pref") {
       const value = el.type === "checkbox" ? el.checked : el.type === "time" || el.tagName === "SELECT" ? el.value : Number(el.value);
       this._act({ action: "set_prefs", area_id: this._view.area, changes: { [el.dataset.key]: value } }, "Préférence enregistrée");
+    } else if (action === "wake-day") {
+      // The seven days are sent together: "" = no wake-up that day.
+      const box = el.closest(".wake-days");
+      const days = [...box.querySelectorAll(".wake-day")].map((row) => (row.querySelector("input[type=checkbox]").checked ? row.querySelector("input[type=time]").value || "07:00" : ""));
+      const changes = { wakeup_days: days };
+      if (this._house) this._act({ action: "set_house_prefs", changes }, "Réveils enregistrés");
+      else this._act({ action: "set_prefs", area_id: this._view.area, changes }, "Réveils enregistrés");
     } else if (action === "white-range") {
       // The other bound follows when the two cross, so the range stays valid.
       const card = el.closest(".card");

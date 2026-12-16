@@ -10,6 +10,29 @@ export class PrefsMethods {
     else this._act({ action: "set_prefs", area_id: this._view.area, changes: { [key]: value } }, "Préférence enregistrée");
   }
 
+  /** Wake-up time: same every day, weekdays + weekend, or one per day. */
+  _wakeTimes(r) {
+    const p = r.prefs;
+    const mode = p.wakeup_schedule || "same";
+    const days = p.wakeup_days || Array(7).fill(p.wakeup_time);
+    const NAMES = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+    const time = (key, value, label) => `<div class="wake-time"><label>${label}</label><input type="time" class="time" value="${value}" data-do="pref" data-key="${key}" aria-label="${label}"></div>`;
+    let body;
+    if (mode === "week") body = `<div class="wake-times">${time("wakeup_time", p.wakeup_time, "Semaine · lun. → ven.")}${time("wakeup_weekend_time", p.wakeup_weekend_time || p.wakeup_time, "Week-end · sam., dim.")}</div>`;
+    else if (mode === "days") body = `<div class="wake-days">${NAMES.map((n, i) => `<div class="wake-day ${days[i] ? "" : "off"}">
+        <label class="wd-name"><input type="checkbox" data-do="wake-day" data-i="${i}" ${days[i] ? "checked" : ""}>${n}</label>
+        <input type="time" class="time" value="${days[i] || p.wakeup_time}" data-do="wake-day" data-i="${i}" ${days[i] ? "" : "disabled"} aria-label="Réveil du ${n}"></div>`).join("")}</div>
+        <p class="hint">Décochez un jour pour ne pas être réveillé ce jour-là.</p>`;
+    else body = time("wakeup_time", p.wakeup_time, "Heure du réveil");
+    return `<div class="pref ${p.wakeup_enabled ? "" : "dim"}">
+      <div class="pref-head"><label>Horaires</label></div>
+      <select class="pref-select" data-do="pref" data-key="wakeup_schedule" aria-label="Horaires du réveil">
+        ${[["same", "Même heure tous les jours"], ["week", "Semaine et week-end"], ["days", "Un horaire par jour"]].map(([k, l]) => `<option value="${k}" ${mode === k ? "selected" : ""}>${l}</option>`).join("")}
+      </select>
+      ${body}
+    </div>`;
+  }
+
   _prefSlider(r, key, label, hint, min, max, step = 1) {
     const value = r.prefs[key];
     return `<div class="pref" data-out>
@@ -152,10 +175,10 @@ export class PrefsMethods {
           ${this._prefSlider(r, "sleep_duration_min", "Durée du coucher naturel", "Temps pour descendre doucement jusqu'à l'extinction.", 1, 60)}
         </div>
         <div class="card ${this._inherited(r, "reveil") ? "inherited" : ""}">
-          ${this._blockHead(r, "reveil", "mdi:weather-sunset-up", "Réveil", ["wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"])}
+          ${this._blockHead(r, "reveil", "mdi:weather-sunset-up", "Réveil", ["wakeup_enabled", "wakeup_time", "wakeup_schedule", "wakeup_weekend_time", "wakeup_days", "wakeup_duration_min", "wakeup_power"])}
           <p class="subtitle">Désactivé par défaut, pour ne réveiller personne sans le vouloir.</p>
           ${this._prefToggle(r, "wakeup_enabled", "Réveil programmé", "Lumière (et volets) qui montent progressivement avant l'heure.")}
-          <div class="pref ${p.wakeup_enabled ? "" : "dim"}"><div class="pref-head"><label>Heure du réveil</label></div><input type="time" class="time" value="${p.wakeup_time}" data-do="pref" data-key="wakeup_time"></div>
+          ${this._wakeTimes(r)}
           <div class="${p.wakeup_enabled ? "" : "dim"}">
             ${this._prefSlider(r, "wakeup_duration_min", "Durée de la montée", "La lumière commence à monter cette durée avant l'heure.", 1, 120)}
             ${this._prefSlider(r, "wakeup_power", "Puissance à l'heure du réveil", "Niveau atteint à la fin de la montée.", 1, 100)}

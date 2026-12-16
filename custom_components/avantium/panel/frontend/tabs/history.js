@@ -26,12 +26,15 @@ const KINDS = {
   phase: ["mdi:weather-night", "var(--avantium-night, #9fa8da)", "modes"],
   covers: ["mdi:window-shutter", "var(--avantium-covers, #64b5f6)", "covers"],
   commande: ["mdi:gesture-tap-button", "var(--avantium-command, #ce93d8)", "light"],
+  maison: ["mdi:home-switch-outline", "var(--avantium-vacation, #4fc3f7)", "modes"],
 };
 const FILTERS = [["all", "Tout"], ["light", "Lumière"], ["modes", "Modes"], ["covers", "Volets"]];
 const WHO = {
   auto: ["mdi:robot-outline", "Automatique"],
   user: ["mdi:hand-back-right-outline", "À la main"],
   geste: ["mdi:gesture-tap-button", "Commande murale"],
+  maison: ["mdi:home-switch-outline", "Mode Maison"],
+  simulation: ["mdi:island", "Simulation de présence"],
 };
 const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning, capteur indisponible" };
 

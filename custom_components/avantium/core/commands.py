@@ -25,6 +25,10 @@ ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("covers_toggle", "Volets : ouvrir / fermer", "mdi:window-shutter"),
     ("covers_open", "Volets : ouvrir", "mdi:window-shutter-open"),
     ("covers_close", "Volets : fermer", "mdi:window-shutter"),
+    ("house_toggle", "Maison : Absent / Présent", "mdi:home-switch-outline"),
+    ("house_absent", "Maison : mode Absent", "mdi:home-export-outline"),
+    ("house_present", "Maison : mode Présent", "mdi:home-account"),
+    ("all_off", "Tout éteindre (maison)", "mdi:home-lightbulb-outline"),
 )
 ACTION_IDS = frozenset(a[0] for a in ACTIONS)
 STEP = 10  # % per brighter / dimmer gesture

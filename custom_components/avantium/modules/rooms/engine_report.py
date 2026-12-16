@@ -16,7 +16,8 @@ from .engine_const import NATUREL, BLANC
 _LOGGER = logging.getLogger(__name__)
 
 # How a change is worded in the journal, after who caused it.
-WHO = {"user": "à la main", "auto": "automatique", "geste": "par une commande"}
+WHO = {"user": "à la main", "auto": "automatique", "geste": "par une commande",
+       "maison": "mode Maison", "simulation": "simulation de présence"}
 
 
 class RoomReport:
@@ -198,6 +199,7 @@ class RoomReport:
             "presence_source": self.source,
             "pending": self._pending_kind,
             "pending_until": self._pending_until.isoformat() if self._pending_until else None,
+            "empty_since": self.empty_since.isoformat() if self.empty_since else None,
             "lux": self.lux(),
             "effects": dict(self._effects) if theme else {},
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,

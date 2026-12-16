@@ -12,6 +12,7 @@ lamps' start or target values; these functions give what each lamp shows.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
@@ -81,28 +82,39 @@ def parse_hhmm(value: str) -> time:
     return time(hours, minutes)
 
 
-def wakeup_window(now: datetime, at: str, duration_min: int) -> tuple[datetime, datetime]:
-    """The wake-up around ``now``: the one running, else the next one. Ends at ``at``.
+WakeAt = str | Callable[[date], str | None]
 
-    A wake-up that crosses midnight belongs to the day of its end (§9.1).
+
+def wakeup_window(now: datetime, at: WakeAt, duration_min: int) -> tuple[datetime, datetime] | None:
+    """The wake-up around ``now``: the one running, else the next one.
+
+    ``at``: one time for every day, or a function giving the time of a day
+    (None: no wake-up that day). A wake-up that crosses midnight belongs to the
+    day of its end (§9.1). None when no day of the coming week has one.
     """
-    target = parse_hhmm(at)
+    time_of = (lambda _day: at) if isinstance(at, str) else at
     duration = timedelta(minutes=duration_min)
-    for day in (now.date(), now.date() + timedelta(days=1)):
-        end = _at(day, target, now)
+    for offset in range(9):
+        day = now.date() + timedelta(days=offset)
+        text = time_of(day)
+        if not text:
+            continue
+        end = _at(day, parse_hhmm(text), now)
         if now < end:
             return end - duration, end
-    end = _at(now.date() + timedelta(days=2), target, now)  # pragma: no cover — defensive
-    return end - duration, end
+    return None
 
 
 def _at(day: date, at: time, like: datetime) -> datetime:
     return datetime.combine(day, at, tzinfo=like.tzinfo)
 
 
-def wakeup_progress(now: datetime, at: str, duration_min: int) -> float | None:
+def wakeup_progress(now: datetime, at: WakeAt, duration_min: int) -> float | None:
     """Progress (0 → 1) when ``now`` is inside today's wake-up window, else None."""
-    start, end = wakeup_window(now, at, duration_min)
+    window = wakeup_window(now, at, duration_min)
+    if window is None:
+        return None
+    start, end = window
     if now < start:
         return None
     return _clamp((now - start) / (end - start))

@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from ...core.discovery import Kind, active_equipment
-from ...core.room_light import Profile, clamp_kelvin
+from ...core.room_light import Profile, clamp_kelvin, wake_time_on
 from ...core.transitions import LampPoint, bedtime_frame, wakeup_frame, wakeup_progress, wakeup_window
 from .engine_const import NATUREL, TRANSITION_TICK
 
@@ -26,8 +26,13 @@ class SleepWake:
         return self.module.clock()
 
     def _next_wake_text(self) -> str:
+        nxt = self.next_wakeup()
+        return f" · réveil à {dt_util.as_local(nxt):%H:%M}" if nxt else ""
+
+    def _wake_at(self):
+        """Wake-up time of a given day, from the room's réveil settings."""
         prefs = self.prefs()
-        return f" · réveil à {prefs['wakeup_time']}" if prefs["wakeup_enabled"] else ""
+        return lambda day: wake_time_on(prefs, day)
 
     def _end_transition(self) -> None:
         self.state["t_kind"] = self.state["t_end"] = None
@@ -126,7 +131,7 @@ class SleepWake:
         self.covers.wake_reset()
         self._t_start, self._t_end = start, end
         self.state["t_kind"], self.state["t_end"] = "wakeup", end.isoformat()
-        self._t_dark = self.presence() is False  # confirmed absence: no light (§9.2)
+        self._t_dark = self.presence() is False or self.module.house_away()  # nobody there: no light (§9.2)
         self._t_points = [] if self._t_dark else self._wake_points()
         self._start_ticks()
         self.evaluate()
@@ -192,9 +197,9 @@ class SleepWake:
         room = self.room()
         if not (self.state["asleep"] and prefs["wakeup_enabled"] and room and room.bedroom):
             return
-        if wakeup_progress(now, prefs["wakeup_time"], prefs["wakeup_duration_min"]) is None:
+        if wakeup_progress(now, self._wake_at(), prefs["wakeup_duration_min"]) is None:
             return
-        start, end = wakeup_window(now, prefs["wakeup_time"], prefs["wakeup_duration_min"])
+        start, end = wakeup_window(now, self._wake_at(), prefs["wakeup_duration_min"])
         if self.state.get("wake_done") == end.date().isoformat() and not self.module.simulating():
             return
         await self._start_wakeup(start, end)
@@ -230,7 +235,8 @@ class SleepWake:
         room = self.room()
         if not prefs["wakeup_enabled"] or room is None or not room.bedroom:
             return None
-        return wakeup_window(self._now(), prefs["wakeup_time"], prefs["wakeup_duration_min"])[1]
+        window = wakeup_window(self._now(), self._wake_at(), prefs["wakeup_duration_min"])
+        return window[1] if window else None
 
     def phase(self) -> str:
         """Standard, Endormissement, Sommeil, Réveil (spec §5)."""

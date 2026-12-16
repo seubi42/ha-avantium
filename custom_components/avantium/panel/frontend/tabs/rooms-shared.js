@@ -37,6 +37,7 @@ const CMD_ACTIONS = [
   ["brighter", "Plus fort (+10 %)"], ["dimmer", "Moins fort (−10 %)"], ["ambiance_next", "Ambiance suivante"],
   ["naturel", "Ambiance Naturel"], ["sleep", "Sommeil (marche / arrêt)"], ["auto", "Auto / Manuel"], ["reevaluate", "Réévaluer (présence et puissance)"],
   ["covers_toggle", "Volets : ouvrir / fermer"], ["covers_open", "Volets : ouvrir"], ["covers_close", "Volets : fermer"],
+  ["house_toggle", "Maison : Absent / Présent"], ["house_absent", "Maison : mode Absent"], ["house_present", "Maison : mode Présent"], ["all_off", "Tout éteindre (maison)"],
 ];
 const GESTURE_NAMES = {
   press: "Appui", initial_press: "Appui", single: "Appui", single_press: "Appui", short_press: "Appui court", click: "Clic",

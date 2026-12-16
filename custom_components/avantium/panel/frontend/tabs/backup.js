@@ -15,7 +15,8 @@ const MODULE = "backup";
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const when = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" }) : "—");
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-const ICONS = { rooms: "mdi:sofa-outline", natural_light: "mdi:white-balance-sunny", themes: "mdi:palette-outline", plan: "mdi:floor-plan" };
+const ICONS = { rooms: "mdi:sofa-outline", natural_light: "mdi:white-balance-sunny", themes: "mdi:palette-outline", plan: "mdi:floor-plan", house: "mdi:home-switch-outline" };
+const dayName = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
 class AvantiumTabBackup extends HTMLElement {
   constructor() {
@@ -85,6 +86,22 @@ class AvantiumTabBackup extends HTMLElement {
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         this._busy = false;
         this._toast("Sauvegarde téléchargée");
+      } else if (action === "copy-now") {
+        this._busy = true;
+        this._render();
+        this._data = await this._call({ action: "copy_now" });
+        this._busy = false;
+        this._toast("Copie du jour enregistrée");
+      } else if (action === "load-copy") {
+        this._busy = true;
+        this._render();
+        const res = await this._call({ action: "load_copy", name: el.dataset.name });
+        const ins = await this._call({ action: "inspect", backup: res.backup });
+        this._busy = false;
+        this._file = { name: `Copie du ${dayName(el.dataset.name.slice(9, 19))}`, backup: res.backup, inspect: ins.inspect, parts: new Set(ins.inspect.summary.parts) };
+        this._confirm = false;
+        this._render();
+        this.shadowRoot.querySelector(".restore")?.scrollIntoView({ behavior: "smooth", block: "start" });
       } else if (action === "pick") {
         this.shadowRoot.querySelector("input[type=file]").click();
       } else if (action === "forget") {
@@ -159,7 +176,7 @@ class AvantiumTabBackup extends HTMLElement {
         </div>
         <div class="two">
           <div class="card">
-            <div class="step"><span class="num"><ha-icon icon="mdi:download"></ha-icon></span><div><h3>Exporter</h3><p class="muted">Un fichier .json avec tout : pièces gérées et rôles des équipements, préférences, plannings, commandes murales, réglages de la maison, lumière naturelle, ambiances et plan.</p></div></div>
+            <div class="step"><span class="num"><ha-icon icon="mdi:download"></ha-icon></span><div><h3>Exporter</h3><p class="muted">Un fichier .json avec tout : pièces gérées et rôles des équipements, préférences, plannings, commandes murales, réglages de la maison, modes Maison, lumière naturelle, ambiances et plan.</p></div></div>
             <button class="btn primary" data-do="export" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>Télécharger la sauvegarde</button>
           </div>
           <div class="card">
@@ -168,6 +185,7 @@ class AvantiumTabBackup extends HTMLElement {
             <button class="btn" data-do="pick" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:file-upload-outline"></ha-icon>${this._file ? "Choisir un autre fichier…" : "Choisir un fichier…"}</button>
           </div>
         </div>
+        ${this._copiesCard(d)}
         ${this._file ? this._restoreCard(d) : ""}
         ${d.previous ? `<div class="card undo">
           <ha-icon icon="mdi:undo-variant"></ha-icon>
@@ -179,6 +197,18 @@ class AvantiumTabBackup extends HTMLElement {
     }
     this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}</div>
       <div class="toast ${this._flash ? "show" : ""}">${esc(this._flash || "")}</div>`;
+  }
+
+  _copiesCard(d) {
+    const copies = d.copies || [];
+    return `<div class="card copies">
+      <div class="step"><span class="num"><ha-icon icon="mdi:calendar-clock"></ha-icon></span><div class="grow"><h3>Copies automatiques</h3>
+        <p class="muted">Chaque nuit à 3 h 30, une copie dans ${esc(d.copies_folder || "/config/avantium/")} (donc aussi dans les sauvegardes Home Assistant). Les ${d.copies_keep || 7} dernières sont gardées.</p></div>
+        <button class="btn ghost" data-do="copy-now" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:content-save-outline"></ha-icon>Copier maintenant</button></div>
+      ${copies.length ? `<div class="copy-list">${copies.map((c) => `<div class="copy-row"><ha-icon icon="mdi:file-clock-outline"></ha-icon><span class="grow"><b>${esc(dayName(c.date))}</b><small class="muted">${Math.max(1, Math.round(c.size / 1024))} Ko</small></span>
+          <button class="btn" data-do="load-copy" data-name="${esc(c.name)}" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:backup-restore"></ha-icon>Restaurer…</button></div>`).join("")}</div>`
+        : `<p class="muted none">Pas encore de copie : la première sera faite cette nuit, ou maintenant avec le bouton.</p>`}
+    </div>`;
   }
 
   _facts(s) {
@@ -268,6 +298,12 @@ const STYLES = `
   .confirm .actions { margin-top: 0; }
   .undo { flex-wrap: wrap; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .copies .step { align-items: flex-start; }
+  .copy-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+  .copy-row { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--av-soft); }
+  .copy-row > ha-icon { color: var(--secondary-text-color); --mdc-icon-size: 20px; }
+  .copy-row b { font-weight: 500; text-transform: capitalize; }
+  .none { margin-top: 12px; }
   .hint { color: var(--secondary-text-color); font-size: 12px; text-align: center; margin: 8px auto 0; max-width: 640px; }
 `;
 

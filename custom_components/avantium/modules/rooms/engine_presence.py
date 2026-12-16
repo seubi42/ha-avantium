@@ -78,6 +78,12 @@ class PresenceRules:
             self.reason = "Réveil en cours" if not self._t_dark else "Réveil : pièce vide, pas de lumière"
             self._notify_only()
             return
+        if self.module.house_away():
+            # Modes Maison: detection switches nothing on or off (a hand still works).
+            self._cancel_pending()
+            self.reason = self.module.house_reason(self.area_id)
+            self._notify_only()
+            return
         if self.state["asleep"]:
             self._cancel_pending()
             self.reason = "Sommeil : la présence n'allume rien" + self._next_wake_text()
@@ -89,6 +95,10 @@ class PresenceRules:
             self._notify_only()
             return
         presence = self.presence()
+        if presence is False:
+            self.empty_since = self.empty_since or dt_util.now()
+        else:
+            self.empty_since = None
         if presence is True:
             if self._pending_kind == "off":
                 self._cancel_pending()

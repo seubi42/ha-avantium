@@ -151,6 +151,14 @@ class RoomCovers:
         await self._call(service, data, ids, own=False)
         self.set_override("Commande manuelle")
 
+    async def async_house_move(self, kind: str, why: str) -> None:
+        """Modes Maison: close (or open) every shutter of the room, whatever its own rule."""
+        if not self.entity_ids():
+            return
+        self._stop_ramp()
+        self.engine.log("covers", why)
+        await self._call("close_cover" if kind == "close" else "open_cover")
+
     async def async_on_sleep(self) -> None:
         now = self.engine.clock_now()
         if self.entity_ids() and self.auto() and not self.overridden(now) and self.prefs()["covers_close_on_sleep"]:

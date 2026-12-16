@@ -153,6 +153,16 @@ class RoomCommands:
                 await engine.async_set(control="manuel" if engine.state["control"] == "auto" else "auto")
             elif action == "reevaluate":
                 await engine.async_reevaluate()
+            elif action in ("house_toggle", "house_absent", "house_present", "all_off"):
+                house = engine.module.runtime.modules.get("house")
+                if house is None:
+                    return
+                if action == "all_off":
+                    await house.async_all_off()
+                    return
+                if action == "house_toggle":
+                    action = "house_present" if house.away() else "house_absent"
+                await house.async_set_mode("present" if action == "house_present" else "absent", source="commande physique")
             elif action in ("covers_open", "covers_close", "covers_toggle"):
                 if not engine.covers.entity_ids():
                     return

@@ -13,6 +13,7 @@ await import(`./tabs/themes.js${V}`);
 await import(`./tabs/diagnostic.js${V}`);
 await import(`./tabs/plan.js${V}`);
 await import(`./tabs/backup.js${V}`);
+await import(`./cards/avantium-house.js${V}`);
 
 // Pièces is the everyday screen, open to every user; the rest is for admins.
 const TABS = [
@@ -79,6 +80,8 @@ class AvantiumPanel extends HTMLElement {
     if (page) page.hass = hass;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     if (menu) menu.hass = hass;
+    const bar = this.shadowRoot.querySelector("avantium-house-bar");
+    if (bar) bar.hass = hass;
   }
 
   set narrow(narrow) {
@@ -125,6 +128,7 @@ class AvantiumPanel extends HTMLElement {
         nav a:hover { color: var(--primary-text-color); }
         nav a.active { color: var(--av-accent); background: color-mix(in srgb, var(--av-accent) 18%, transparent); font-weight: 500; }
         .page { max-width: 1100px; margin: 0 auto; padding: 12px 16px 16px; }
+        .house { max-width: 1100px; margin: 0 auto; padding: 4px 16px 0; box-sizing: border-box; }
       </style>
       <header>
         <ha-menu-button></ha-menu-button>
@@ -136,10 +140,12 @@ class AvantiumPanel extends HTMLElement {
       <nav>
         ${this._tabs().map((t) => `<a href="${routeUrl(t.path)}" data-tab="${t.key}" class="${t.key === this._tab ? "active" : ""}">${t.label}</a>`).join("")}
       </nav>
+      <div class="house"><avantium-house-bar></avantium-house-bar></div>
       <div class="page"></div>`;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
+    this.shadowRoot.querySelector("avantium-house-bar").hass = this._hass;
     this.shadowRoot.querySelectorAll("nav a").forEach((link) =>
       link.addEventListener("click", (ev) => {
         if (wantsNewTab(ev)) return; // the browser opens the link in a new tab

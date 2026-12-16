@@ -199,3 +199,35 @@ async def test_managed_rooms_and_roles_come_back(hass: HomeAssistant, house, ent
         "areas": {prime.id: {"managed": True, "bedroom": True}},
         "entities": {ids["bedside"]: "bedside"},
     }
+
+
+async def test_nightly_copies_kept_and_restorable(hass: HomeAssistant, entry, hass_ws_client, tmp_path, freezer) -> None:  # noqa: F811
+    from pathlib import Path
+
+    from custom_components.avantium.modules.backup import module as backup_module
+
+    client = await hass_ws_client(hass)
+    mod = _runtime(hass).modules["backup"]
+    mod._folder = Path(tmp_path) / "avantium"
+    for day in range(1, 10):  # nine nights: only the last seven are kept
+        freezer.move_to(f"2026-12-{day:02d} 03:30:00")
+        await mod._async_nightly()
+    names = [c["name"] for c in mod._copies]
+    assert len(names) == backup_module.COPIES_KEEP and names[0] == "avantium-2026-12-09.json"
+    assert not (mod._folder / "avantium-2026-12-01.json").exists()
+
+    msg = await _backup(client, action="load_copy", name=names[0])
+    assert msg["success"] and msg["result"]["backup"]["format"] == "avantium-backup"
+    msg = await _backup(client, action="load_copy", name="../../secrets.yaml")
+    assert not msg["success"]
+
+
+async def test_house_settings_travel_but_not_the_mode(hass: HomeAssistant, entry, hass_ws_client) -> None:  # noqa: F811
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "house", "changes": {"action": "set_settings", "changes": {"auto_leave": True}}})
+    await client.receive_json()
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "house", "changes": {"action": "set_mode", "mode": "absent"}})
+    await client.receive_json()
+    backup = (await _backup(client, action="export"))["result"]["backup"]
+    assert backup["sections"]["house"] == {"settings": {**backup["sections"]["house"]["settings"], "auto_leave": True}}
+    assert "house_state" not in backup["sections"]

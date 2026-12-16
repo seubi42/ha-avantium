@@ -18,14 +18,15 @@ propose un rôle pour chacun, et crée lui-même les étiquettes manquantes.
 | **Variateur** | Une seule position pilote toutes les lampes : part et seuil par lampe, température locale autour de la lumière naturelle, bornée à la plage de blanc de la pièce (plage commune aux lampes en un clic). |
 | **Ambiances** | Naturel, Blanc et 32 ambiances animées (palettes douces pour les lampes couleur, scènes natives en rotation pour les modèles à effets Govee, scènes WLED effet + palette + vitesse + intensité pour les rubans WLED). Ordre réglable par pièce. |
 | **Sommeil** | Coucher naturel (la lumière se réchauffe et s'éteint en 10 min), puis la présence n'allume plus rien. |
-| **Réveil** | Montée progressive avant l'heure choisie, chevets d'abord ; ouverture des volets en paliers si le soleil est levé. |
+| **Réveil** | Montée progressive avant l'heure choisie, chevets d'abord ; ouverture des volets en paliers si le soleil est levé. Horaires au choix : même heure tous les jours, semaine et week-end, ou un horaire par jour (jour sans réveil possible). |
+| **Modes Maison** | Présent, Absent, Vacances : pastilles en tête du panneau, carte `custom:avantium-maison-card`, entité `select.avantium_mode_maison`, action `avantium.set_mode_maison` pour les automatisations (serrure, portail…). Absent : tout s'éteint, la détection n'allume plus rien, volets fermés à la nuit tombée, ouvertures restées ouvertes signalées. Retour automatique quand une personne rentre ou qu'un capteur de retour s'active ; départ automatique en option. Vacances : date de retour et simulation de présence d'après les habitudes de chaque pièce. |
 | **Volets** | Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort), pause après une commande manuelle. |
 | **Habitudes de la semaine** | Planning de présence et de sommeil, utile sans capteur ou en secours d'un capteur. |
 | **Cartes** | Cartes Lovelace façon Bubble Card (`custom:avantium-room-card`, `-power-`, `-presence-`, `-dimmer-`, `-lights-`, `-ambiance-`, `-covers-card`), en mode détaillé ou compact. Style réglable : un style « Maison » dans Général › Apparence (forme, fond, couleur d'accent, densité jusqu'au mode Mural), que chaque carte peut passer « Sur mesure » dans son éditeur ; sous-boutons au choix sur la pilule de la pièce. |
 | **Diagnostic** | Dans la fiche de chaque pièce (mode Configuration) : pourquoi elle fait ce qu'elle fait, ce que le moteur voit, lampes réelles contre cibles, dernières commandes, journal. |
 | **Historique** | Sous-onglet de chaque pièce, pour tous : « pourquoi la lumière a fait ça ». Chaque décision avec qui a agi (automatique, à la main, commande murale), la présence, la luminosité et la lumière donnée. Gardé 48 h, même après un redémarrage. |
-| **Sauvegarde** | Onglet admin : un fichier .json avec tous les réglages (pièces gérées et rôles des équipements compris), restauration en choisissant les parties, annulable une fois. |
-| **Plan** | Dessin de la maison (murs, pièces reliées aux pièces HA, fenêtres et portes) dans l'onglet Plan, plein écran. Carte `custom:avantium-plan-card` : les pièces s'allument avec leur vraie couleur, les volets et portes sont des témoins, un appui sur une pièce ouvre sa carte Avantium. |
+| **Sauvegarde** | Onglet admin : un fichier .json avec tous les réglages (pièces gérées et rôles des équipements compris), restauration en choisissant les parties, annulable une fois. Copie automatique chaque nuit (03:30) dans `/config/avantium/`, 7 gardées, restaurables depuis l'onglet. |
+| **Plan** | Dessin de la maison (murs, pièces reliées aux pièces HA, fenêtres et portes) dans l'onglet Plan, plein écran. Carte `custom:avantium-plan-card` : les pièces s'allument avec leur vraie couleur, les volets et portes sont des témoins, un appui sur une pièce ouvre sa carte Avantium, un appui long allume ou éteint, une pastille d'état s'affiche sous le nom (Réveil, Sommeil, ambiance, À la main). Bandeau résumé (allumées, occupées, ouvertures, Tout éteindre) et alertes (pièce allumée vide, fenêtre ouverte en Absent), fondu des lumières, zoom et déplacement au doigt. |
 
 Le panneau **Avantium** (barre latérale) est ouvert à tous pour l'usage des
 pièces et leurs préférences ; la configuration (pièces, équipements, thèmes,
@@ -98,6 +99,7 @@ Mon thème:
 | `--avantium-selection` | `#90caf9` | Sélection dans l'éditeur du plan, boutons de vue |
 | `--avantium-now` | `#4fc3f7` | Repère « maintenant » des courbes |
 | `--avantium-schedule-presence` / `--avantium-schedule-sleep` | `#4fc3f7` / `#9575cd` | Pinceaux du planning |
+| `--avantium-away` / `--avantium-vacation` | `#90a4ae` / `#4fc3f7` | Modes Maison Absent et Vacances (Présent : `--avantium-ok`) |
 | `--avantium-plan-wall`, `-plan-floor`, `-plan-floor-dim`, `-plan-text`, `-plan-text-lit`, `-plan-slat`, `-plan-door` | `#8b95a5`, `#1d2129`, `#191c23`, `#8b95a5`, `#e8eaed`, `#7a8496`, `#5c6575` | Dessin du plan |
 
 Les teintes de fond (pastilles, bandeaux) sont calculées à partir de ces

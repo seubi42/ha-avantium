@@ -16,6 +16,7 @@
 const V = new URL(import.meta.url).search;
 const { kelvinToHex } = await import(`../components/theme.js${V}`);
 const { roomStore } = await import(`./avantium-cards.js${V}`);
+const { houseStore } = await import(`./avantium-house.js${V}`);
 
 /** Presence sensors of a room (active, confirmed by the user or the label). */
 function sensorsOf(r) {
@@ -66,6 +67,21 @@ export const roomGlow = (r, data) => {
   return { color, level: Math.max(0, Math.min(100, en.level || 0)) };
 };
 
+/** The state pill under a room's name, only when out of the ordinary (Naturel in Auto). */
+export const roomBadge = (r, data) => {
+  const en = r?.engine;
+  if (!en) return null;
+  if (en.phase === "reveil") return { text: "Réveil", color: "var(--avantium-wake-text, #ffb74d)" };
+  if (en.phase === "endormissement") return { text: "Coucher", color: "var(--avantium-bedtime, #64b5f6)" };
+  if (en.asleep || en.profile === "sommeil") return { text: "Sommeil", color: "var(--avantium-night, #9fa8da)" };
+  if (en.ambiance && en.ambiance !== "naturel") {
+    const a = data?.ambiances?.find((x) => x.id === en.ambiance);
+    return { text: a?.name || en.ambiance, color: a?.color || "var(--avantium-ambiance, #8b6cff)" };
+  }
+  if (en.control === "manuel") return { text: "À la main", color: "var(--avantium-manual, #64b5f6)" };
+  return null;
+};
+
 /** Is a point inside a polygon (ray casting). */
 const inside = ([px, py], pts) => {
   let ok = false;
@@ -102,8 +118,9 @@ const coverOpen = (st) => {
  */
 export const planSvg = (plan, ctx = {}) => {
   readPlanTokens();
-  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false } = ctx;
+  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false, hilite = null } = ctx;
   const defs = [];
+  const outlines = [];
   const lamps = plan.lights || [];
   const roomEls = plan.rooms.map((room) => {
     const r = rooms[room.area_id];
@@ -111,31 +128,37 @@ export const planSvg = (plan, ctx = {}) => {
     const pts = room.points.map((p) => p.join(",")).join(" ");
     const [cx, cy] = centroid(room.points);
     const label = room.name || areaNames[room.area_id] || r?.name || room.area_id || "Pièce";
-    let fill = r || editing ? COLORS.floor : COLORS.floorDim;
+    const fill = r || editing ? COLORS.floor : COLORS.floorDim;
+    // The glow layer of a managed room is always drawn (transparent when off):
+    // the card then only changes styles, and the light fades in and out (12A).
     let light = "";
-    if (glow) {
+    if (r && !editing) {
+      const g = glow || { color: r._lastGlow || COLORS.light, level: 0 };
+      const on = glow ? 1 : 0;
       const id = `g_${room.id.replace(/[^\w-]/g, "")}`;
-      const strength = 0.18 + 0.5 * (glow.level / 100);
-      defs.push(`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${Math.max(...room.points.map(([x, y]) => Math.hypot(x - cx, y - cy)))}" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="${glow.color}" stop-opacity="${strength.toFixed(2)}"/><stop offset="1" stop-color="${glow.color}" stop-opacity="${(strength * 0.35).toFixed(2)}"/></radialGradient>`);
-      light = `<polygon points="${pts}" fill="url(#${id})" pointer-events="none"/>`;
+      const reach = Math.max(...room.points.map(([x, y]) => Math.hypot(x - cx, y - cy)));
+      const strength = 0.18 + 0.5 * (g.level / 100);
+      defs.push(`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${reach}" gradientUnits="userSpaceOnUse">
+        <stop offset="0" style="stop-color:${g.color};stop-opacity:${strength.toFixed(2)}"/><stop offset="1" style="stop-color:${g.color};stop-opacity:${(strength * 0.35).toFixed(2)}"/></radialGradient>`);
       // Lamps drawn in this room: the light comes from them instead of the centre.
       const here = lamps.filter((l) => inside([l.x, l.y], room.points));
-      if (here.length) {
+      if (!here.length) {
+        light = `<polygon class="glow" points="${pts}" fill="url(#${id})" style="opacity:${on}" pointer-events="none"/>`;
+      } else {
         const clip = `c_${id}`;
-        const reach = Math.max(...room.points.map(([x, y]) => Math.hypot(x - cx, y - cy))) * 1.15;
         defs.push(`<clipPath id="${clip}"><polygon points="${pts}"/></clipPath>`);
-        light = `<polygon points="${pts}" fill="${glow.color}" fill-opacity="${(0.05 + 0.06 * (glow.level / 100)).toFixed(3)}" pointer-events="none"/>`;
+        light = `<polygon class="glow" points="${pts}" style="fill:${g.color};fill-opacity:${(0.05 + 0.06 * (g.level / 100)).toFixed(3)};opacity:${on}" pointer-events="none"/>`;
         here.forEach((l, i) => {
           const lg = l.entity ? lampGlow(hass?.states?.[l.entity]) : glow;
-          if (!lg) return;
-          const s = 0.2 + 0.55 * (lg.level / 100);
+          const shown = lg || { color: g.color, level: 0 };
+          const s = 0.2 + 0.55 * (shown.level / 100);
           const gid = `${id}_l${i}`;
-          defs.push(`<radialGradient id="${gid}" cx="${l.x}" cy="${l.y}" r="${reach}" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="${lg.color}" stop-opacity="${s.toFixed(2)}"/><stop offset=".45" stop-color="${lg.color}" stop-opacity="${(s * 0.35).toFixed(2)}"/><stop offset="1" stop-color="${lg.color}" stop-opacity="0"/></radialGradient>`);
-          light += `<circle cx="${l.x}" cy="${l.y}" r="${reach}" fill="url(#${gid})" clip-path="url(#${clip})" pointer-events="none"/>`;
+          defs.push(`<radialGradient id="${gid}" cx="${l.x}" cy="${l.y}" r="${reach * 1.15}" gradientUnits="userSpaceOnUse">
+            <stop offset="0" style="stop-color:${shown.color};stop-opacity:${s.toFixed(2)}"/><stop offset=".45" style="stop-color:${shown.color};stop-opacity:${(s * 0.35).toFixed(2)}"/><stop offset="1" style="stop-color:${shown.color};stop-opacity:0"/></radialGradient>`);
+          light += `<circle class="glow" cx="${l.x}" cy="${l.y}" r="${reach * 1.15}" fill="url(#${gid})" clip-path="url(#${clip})" style="opacity:${lg && glow ? 1 : 0}" pointer-events="none"/>`;
         });
       }
+      if (glow) r._lastGlow = glow.color;
     }
     const sel = selected?.kind === "room" && selected.id === room.id;
     // Label size: fits the room's width (small rooms keep a readable name).
@@ -145,12 +168,28 @@ export const planSvg = (plan, ctx = {}) => {
     // Green figure when a presence sensor of the room detects someone (manual presence ignored).
     const detected = !editing && sensorsOf(r).some((id) => hass?.states?.[id]?.state === "on");
     const ps = size * 1.5;
-    const person = detected ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" pointer-events="none"><title>Présence détectée</title>
+    const person = r && !editing ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" style="opacity:${detected ? 1 : 0}" pointer-events="none"><title>Présence détectée</title>
       <circle cx="12" cy="12" r="12" fill="#66bb6a" fill-opacity=".22"/><path fill="#66bb6a" d="M12 4.5a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 0 1 0-5.2ZM12 11c2.9 0 5.2 1.4 5.2 3.2V17H6.8v-2.8C6.8 12.4 9.1 11 12 11Z"/></g>` : "";
+    // State pill under the name, only when out of the ordinary (10A).
+    const st = !editing && r ? roomBadge(r, data) : null;
+    let badge = "";
+    if (st && names) {
+      const fs = size * 0.72;
+      const w = st.text.length * fs * 0.6 + fs * 1.4;
+      const by = cy + size * (levels && glow ? 2.2 : 0.9);
+      if (w <= roomW * 0.96) {
+        badge = `<g class="badge" pointer-events="none"><rect x="${cx - w / 2}" y="${by}" width="${w}" height="${fs * 1.7}" rx="${fs * 0.85}" style="fill:${st.color};fill-opacity:.2"/>
+          <text x="${cx}" y="${by + fs * 0.85}" dominant-baseline="central" font-size="${fs}" text-anchor="middle" style="fill:${st.color}" font-weight="600">${esc(st.text)}</text></g>`;
+      }
+    }
+    const alert = !editing && hilite?.rooms?.[room.area_id];
+    // Outlines go above the walls (drawn later), or the walls would hide them.
+    if (alert) outlines.push(`<polygon class="hilite ${alert}" points="${pts}" fill="none" stroke-width="${WALL + 3}" stroke-linejoin="round" pointer-events="none"/>`);
     return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
-      <polygon points="${pts}" fill="${fill}" ${sel ? `stroke="${COLORS.selection}" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
-      ${person}${names ? `<text x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" fill="${glow ? COLORS.litText : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
-      ${levels && glow ? `<text x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" fill="${glow.color}" pointer-events="none">${Math.round(glow.level)} %</text>` : ""}
+      <polygon class="floor" points="${pts}" fill="${fill}" ${sel ? `stroke="${COLORS.selection}" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
+      ${person}${names ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      ${levels && r && !editing ? `<text class="level" x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" style="fill:${glow ? glow.color : "transparent"};opacity:${glow ? 1 : 0}" pointer-events="none">${glow ? Math.round(glow.level) : 0} %</text>` : ""}
+      ${badge}
     </g>`;
   });
   const walls = plan.walls.map((w) => {
@@ -162,7 +201,9 @@ export const planSvg = (plan, ctx = {}) => {
     const st = o.entity ? hass?.states?.[o.entity] : null;
     const sel = selected?.kind === "opening" && selected.id === o.id;
     const cut = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${COLORS.floorDim}" stroke-width="${WALL + 1}"/>`;
-    const hit = `<line data-opening="${esc(o.id)}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? "#90caf966" : "transparent"}" stroke-width="${WALL + 12}"/>`;
+    const alarm = !editing && o.entity && hilite?.openings?.includes(o.entity)
+      ? `<line class="alarm" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--avantium-danger, #ef5350)" stroke-width="${WALL + 8}" stroke-linecap="round" stroke-opacity=".55" pointer-events="none"/>` : "";
+    const hit = `${alarm}<line data-opening="${esc(o.id)}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? "#90caf966" : "transparent"}" stroke-width="${WALL + 12}"/>`;
     if (o.type === "window") {
       const open = o.entity?.startsWith("cover.") ? coverOpen(st) : null;
       const end = open == null ? 1 : open / 100;
@@ -238,7 +279,7 @@ export const planSvg = (plan, ctx = {}) => {
       <circle cx="${l.x}" cy="${l.y}" r="${r}" fill="${lg ? lg.color : editing ? "#6f7f99" : "#3a414e"}" stroke="${lg ? "#fff8" : "#0006"}" stroke-width="1.5"/></g>`;
   });
   return `<svg class="plan" viewBox="0 0 ${plan.width} ${plan.height}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}${lampEls.join("")}</svg>`;
+    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}${lampEls.join("")}<g class="outlines">${outlines.join("")}</g></svg>`;
 };
 
 /** Bounding box of the drawing, for a card without empty margins. */
@@ -275,15 +316,43 @@ export const setPlanData = (d) => {
 };
 
 // ------------------------------------------------------------------- card
+/** Update `old` in place to look like `neu` (attributes and children, by position):
+ * elements that stay keep their CSS transitions, so lights fade instead of jumping. */
+const morph = (old, neu) => {
+  if (old.nodeType !== neu.nodeType || old.nodeName !== neu.nodeName) {
+    old.replaceWith(neu.cloneNode(true));
+    return;
+  }
+  if (old.nodeType === Node.TEXT_NODE) {
+    if (old.textContent !== neu.textContent) old.textContent = neu.textContent;
+    return;
+  }
+  if (old.nodeType !== Node.ELEMENT_NODE) return;
+  for (const { name } of [...old.attributes]) if (!neu.hasAttribute(name)) old.removeAttribute(name);
+  for (const { name, value } of [...neu.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  const a = [...old.childNodes], b = [...neu.childNodes];
+  b.forEach((child, i) => (a[i] ? morph(a[i], child) : old.appendChild(child.cloneNode(true))));
+  a.slice(b.length).forEach((child) => child.remove());
+};
+const LONG_PRESS_MS = 500;
+const EMPTY_ALERT_MS = 30 * 60_000;
+const MAX_ZOOM = 6;
+
 class AvantiumPlanCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this._zoom = { k: 1, x: 0, y: 0 }; // zoom factor and offset of the view, in plan units
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._onDown(ev));
+    this.shadowRoot.addEventListener("pointermove", (ev) => this._onMove(ev));
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) this.shadowRoot.addEventListener(type, (ev) => this._onUp(ev));
+    this.shadowRoot.addEventListener("contextmenu", (ev) => { if (ev.target.closest?.("svg.plan")) ev.preventDefault(); });
+    this.shadowRoot.addEventListener("wheel", (ev) => this._onWheel(ev), { passive: false });
   }
 
   setConfig(config) {
-    this._config = { names: true, levels: true, ...config };
+    this._config = { names: true, levels: true, banner: true, ...config };
     this._sig = null;
     this._render();
   }
@@ -308,10 +377,26 @@ class AvantiumPlanCard extends HTMLElement {
       planState.subs.add(() => this._render());
     }
     this._store.attach(hass);
+    if (this._config?.banner !== false) {
+      if (!this._house) {
+        this._house = houseStore(hass);
+        this._house.subscribe(() => this._render());
+      } else this._house.attach(hass);
+    }
     loadPlan(hass).catch((err) => { this._error = err.message; this._render(); });
     this._render();
     const pop = this.shadowRoot.querySelector("dialog avantium-room-card");
     if (pop) pop.hass = hass;
+  }
+
+  connectedCallback() {
+    // "Empty for 30 min" alerts appear without any state change.
+    this._tick ||= setInterval(() => this._render(), 60_000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._tick);
+    this._tick = null;
   }
 
   /** Re-draw only when something shown changed (hass updates are frequent). */
@@ -324,8 +409,11 @@ class AvantiumPlanCard extends HTMLElement {
       const st = l.entity ? states[l.entity] : null;
       return st ? `${st.state}:${st.attributes.brightness}:${st.attributes.rgb_color}:${st.attributes.color_temp_kelvin}` : "";
     }).join(",");
-    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}`).join(",");
-    return `${planState.at}|${this._floor}|${ents}|${lamps}|${rooms}|${JSON.stringify(this._config)}`;
+    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}:${r.engine?.control}:${r.engine?.phase}:${r.engine?.presence}`).join(",");
+    const h = this._house?.data;
+    const house = h ? `${h.mode}|${(h.openings || []).map((o) => o.entity_id).join(",")}|${(h.alerts || []).length}` : "";
+    const z = this._zoom;
+    return `${planState.at}|${this._floor}|${ents}|${lamps}|${rooms}|${house}|${this._focus || ""}|${z.k},${z.x},${z.y}|${Math.floor(Date.now() / 60_000)}|${JSON.stringify(this._config)}`;
   }
 
   /** The floor shown: the card's own, the tab picked, or the first. */
@@ -333,6 +421,54 @@ class AvantiumPlanCard extends HTMLElement {
     const floors = planState.data?.plan?.floors || [];
     const want = this._config?.floor || this._floor;
     return floors.find((f) => f.id === want) || floors.find((f) => f.name === want) || floors[0] || null;
+  }
+
+  /** What the banner counts, and the alerts (11C). */
+  _summary(plan) {
+    const rooms = (this._store?.data?.rooms || []).filter((r) => r.managed);
+    const onPlan = new Set((plan?.rooms || []).map((r) => r.area_id));
+    const here = rooms.filter((r) => onPlan.has(r.area_id));
+    const lit = here.filter((r) => r.engine?.on);
+    const busy = here.filter((r) => r.engine?.presence === true);
+    const now = Date.now();
+    const empty = lit.filter((r) => r.engine?.presence === false && r.engine?.empty_since && now - new Date(r.engine.empty_since) > EMPTY_ALERT_MS);
+    const h = this._house?.data;
+    const openings = (h?.openings || []).filter((o) => onPlan.has(o.area_id));
+    const alerts = (h?.alerts || []).filter((o) => onPlan.has(o.area_id));
+    return { lit, busy, empty, openings, alerts, away: h && h.mode !== "present" };
+  }
+
+  _banner(sum) {
+    if (this._config.banner === false) return "";
+    const pill = (key, icon, n, one, many, alert) => `<button class="sum ${alert ? alert : ""} ${this._focus === key ? "focus" : ""}" data-act="focus" data-key="${key}" ${n ? "" : "disabled"} title="Entourer les pièces concernées"><ha-icon icon="${icon}"></ha-icon>${n} ${n > 1 ? many : one}</button>`;
+    return `<div class="banner">
+      ${pill("lit", "mdi:lightbulb-on-outline", sum.lit.length, "allumée", "allumées", sum.empty.length ? "warn" : "")}
+      ${pill("busy", "mdi:account-outline", sum.busy.length, "occupée", "occupées", "")}
+      ${sum.openings.length ? pill("open", "mdi:window-open-variant", sum.openings.length, "ouverture", "ouvertures", sum.alerts.length ? "alarm" : "") : ""}
+      <span class="grow"></span>
+      ${sum.lit.length ? `<button class="all-off" data-act="all-off"><ha-icon icon="mdi:power"></ha-icon>Tout éteindre</button>` : ""}
+    </div>`;
+  }
+
+  /** Rooms outlined on the plan: the banner pill tapped, and the alerts. */
+  _hilite(sum) {
+    const rooms = {};
+    sum.empty.forEach((r) => { rooms[r.area_id] = "warn"; });
+    sum.alerts.forEach((o) => { rooms[o.area_id] = "alarm"; });
+    if (this._focus === "lit") sum.lit.forEach((r) => { rooms[r.area_id] ||= "focus"; });
+    if (this._focus === "busy") sum.busy.forEach((r) => { rooms[r.area_id] ||= "focus"; });
+    if (this._focus === "open") sum.openings.forEach((o) => { rooms[o.area_id] ||= sum.away ? "alarm" : "focus"; });
+    return { rooms, openings: sum.alerts.map((o) => o.entity_id) };
+  }
+
+  _viewBox(plan) {
+    const [x0, y0, w, h] = planBox(plan);
+    const z = this._zoom;
+    const vw = w / z.k, vh = h / z.k;
+    // Keep the view inside the drawing.
+    z.x = Math.max(0, Math.min(w - vw, z.x));
+    z.y = Math.max(0, Math.min(h - vh, z.y));
+    return [x0 + z.x, y0 + z.y, vw, vh];
   }
 
   _render() {
@@ -347,21 +483,158 @@ class AvantiumPlanCard extends HTMLElement {
       ? `<div class="floors">${floors.map((f) => `<button data-act="floor" data-floor="${esc(f.id)}" class="${f.id === plan?.id ? "active" : ""}">${esc(f.name)}</button>`).join("")}</div>` : "";
     const rooms = Object.fromEntries((this._store?.data?.rooms || []).filter((r) => r.managed).map((r) => [r.area_id, r]));
     const areaNames = Object.fromEntries((d?.areas || []).map((a) => [a.area_id, a.name]));
+    const drawn = plan && (plan.rooms.length || plan.walls.length);
+    const sum = drawn ? this._summary(plan) : null;
     let body;
     if (!plan) body = `<div class="msg">${esc(this._error || "Chargement du plan…")}</div>`;
-    else if (!plan.rooms.length && !plan.walls.length) body = `<div class="msg">Aucun plan pour l'instant. Dessinez-le dans le panneau Avantium, onglet Plan.</div>`;
+    else if (!drawn) body = `<div class="msg">Aucun plan pour l'instant. Dessinez-le dans le panneau Avantium, onglet Plan.</div>`;
     else {
-      const box = planBox(plan);
-      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames })
-        .replace(/viewBox="[^"]*"/, `viewBox="${box.join(" ")}"`);
+      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames, hilite: this._hilite(sum) })
+        .replace(/viewBox="[^"]*"/, `viewBox="${this._viewBox(plan).join(" ")}"`);
     }
     // The card is redrawn inside its own root, never the popup: moving an open
     // modal dialog in the DOM closes it (it would fall back under the plan).
     if (!this._root) {
-      this.shadowRoot.innerHTML = `<style>${STYLES}</style><div class="root"></div>`;
+      this.shadowRoot.innerHTML = `<style>${STYLES}</style><div class="root"><ha-card><div class="top"></div><div class="wrap"></div></ha-card></div>`;
       this._root = this.shadowRoot.querySelector(".root");
     }
-    this._root.innerHTML = `<ha-card>${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}<div class="wrap">${body}</div></ha-card>`;
+    const top = this._root.querySelector(".top");
+    top.innerHTML = `${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}${sum ? this._banner(sum) : ""}`;
+    const wrap = this._root.querySelector(".wrap");
+    const zoomed = this._zoom.k > 1.01;
+    wrap.classList.toggle("zoomed", zoomed);
+    const reset = zoomed ? `<button class="recentre" data-act="recentre" aria-label="Recadrer le plan"><ha-icon icon="mdi:fit-to-screen-outline"></ha-icon></button>` : "";
+    const svg = wrap.querySelector("svg.plan");
+    const tpl = document.createElement("template");
+    tpl.innerHTML = body;
+    const neu = tpl.content.querySelector("svg.plan");
+    if (svg && neu && this._drawnFloor === plan?.id) morph(svg, neu);
+    else wrap.innerHTML = body;
+    this._drawnFloor = plan?.id;
+    wrap.querySelector(".recentre")?.remove();
+    if (reset) wrap.insertAdjacentHTML("beforeend", reset);
+  }
+
+  // ------------------------------------------------- tap, long press (9A)
+  _roomAt(ev) {
+    const g = ev.target.closest?.(".room.managed[data-area]");
+    return g?.dataset.area || null;
+  }
+
+  _onDown(ev) {
+    if (ev.button > 0) return;
+    const wrap = this._root?.querySelector(".wrap");
+    if (!wrap || !ev.target.closest?.("svg.plan")) return;
+    this._pointers ||= new Map();
+    this._pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (this._pointers.size === 2) {
+      // Pinch: no long press.
+      this._cancelPress();
+      const [a, b] = [...this._pointers.values()];
+      this._pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), k: this._zoom.k, x: this._zoom.x, y: this._zoom.y, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+      return;
+    }
+    this._pan = this._zoom.k > 1.01 ? { x: ev.clientX, y: ev.clientY, zx: this._zoom.x, zy: this._zoom.y, moved: false } : null;
+    const area = this._roomAt(ev);
+    if (!area) return;
+    this._press = { area, x: ev.clientX, y: ev.clientY, done: false };
+    const rect = wrap.getBoundingClientRect();
+    const ring = document.createElement("div");
+    ring.className = "ring";
+    ring.style.left = `${ev.clientX - rect.left}px`;
+    ring.style.top = `${ev.clientY - rect.top}px`;
+    ring.innerHTML = `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/></svg>`;
+    wrap.appendChild(ring);
+    this._press.ring = ring;
+    requestAnimationFrame(() => ring.classList.add("run"));
+    this._press.timer = setTimeout(() => this._longPress(), LONG_PRESS_MS);
+  }
+
+  _onMove(ev) {
+    if (!this._pointers?.has(ev.pointerId)) return;
+    this._pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (this._press && Math.hypot(ev.clientX - this._press.x, ev.clientY - this._press.y) > 10) this._cancelPress();
+    const plan = this._floorPlan();
+    if (!plan) return;
+    const svg = this._root.querySelector("svg.plan");
+    const rect = svg.getBoundingClientRect();
+    const [, , w] = planBox(plan);
+    if (this._pinch && this._pointers.size === 2) {
+      const [a, b] = [...this._pointers.values()];
+      const k = Math.max(1, Math.min(MAX_ZOOM, this._pinch.k * (Math.hypot(a.x - b.x, a.y - b.y) / (this._pinch.dist || 1))));
+      this._zoomAt(k, this._pinch.cx, this._pinch.cy, rect, w, this._pinch);
+      return;
+    }
+    if (this._pan) {
+      const unit = w / this._zoom.k / rect.width;
+      const dx = ev.clientX - this._pan.x, dy = ev.clientY - this._pan.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) this._pan.moved = true;
+      this._zoom.x = this._pan.zx - dx * unit;
+      this._zoom.y = this._pan.zy - dy * unit;
+      this._render();
+    }
+  }
+
+  _onUp(ev) {
+    this._pointers?.delete(ev.pointerId);
+    if ((this._pointers?.size || 0) < 2) this._pinch = null;
+    if (this._pan?.moved) this._skipClick = true;
+    if (!this._pointers?.size) this._pan = null;
+    if (this._press && !this._press.done) this._cancelPress();
+  }
+
+  _cancelPress() {
+    if (!this._press) return;
+    clearTimeout(this._press.timer);
+    this._press.ring?.remove();
+    this._press = null;
+  }
+
+  async _longPress() {
+    const press = this._press;
+    if (!press) return;
+    press.done = true;
+    press.ring?.classList.add("done");
+    setTimeout(() => press.ring?.remove(), 350);
+    this._press = null;
+    this._skipClick = true;
+    navigator.vibrate?.(25);
+    const r = this._store?.room(press.area);
+    if (!r?.engine) return;
+    try {
+      await this._store.act({ action: "power", area_id: press.area, on: !r.engine.on });
+    } catch (err) {
+      this._error = err.message;
+    }
+  }
+
+  // ------------------------------------------------------- zoom (13A)
+  _zoomAt(k, clientX, clientY, rect, w, base = null) {
+    const from = base || { k: this._zoom.k, x: this._zoom.x, y: this._zoom.y };
+    const unitFrom = w / from.k / rect.width;
+    const px = from.x + (clientX - rect.left) * unitFrom; // plan point under the fingers
+    const py = from.y + (clientY - rect.top) * unitFrom;
+    const unitTo = w / k / rect.width;
+    this._zoom = { k, x: px - (clientX - rect.left) * unitTo, y: py - (clientY - rect.top) * unitTo };
+    this._render();
+  }
+
+  _onWheel(ev) {
+    if (!ev.ctrlKey || !ev.target.closest?.("svg.plan")) return; // trackpad pinch / Ctrl + wheel
+    ev.preventDefault();
+    const plan = this._floorPlan();
+    if (!plan) return;
+    const rect = this._root.querySelector("svg.plan").getBoundingClientRect();
+    const k = Math.max(1, Math.min(MAX_ZOOM, this._zoom.k * Math.exp(-ev.deltaY / 200)));
+    this._zoomAt(k, ev.clientX, ev.clientY, rect, planBox(plan)[2]);
+  }
+
+  _onDouble(ev) {
+    const plan = this._floorPlan();
+    if (!plan) return;
+    const rect = this._root.querySelector("svg.plan").getBoundingClientRect();
+    const k = this._zoom.k >= MAX_ZOOM / 2 ? 1 : Math.min(MAX_ZOOM, this._zoom.k * 2);
+    this._zoomAt(k, ev.clientX, ev.clientY, rect, planBox(plan)[2]);
   }
 
   _onClick(ev) {
@@ -369,7 +642,12 @@ class AvantiumPlanCard extends HTMLElement {
     if (act) {
       const dlg = this.shadowRoot.querySelector("dialog");
       if (act.dataset.act === "close") dlg?.close();
-      if (act.dataset.act === "floor") { this._floor = act.dataset.floor; this._render(); }
+      if (act.dataset.act === "floor") { this._floor = act.dataset.floor; this._zoom = { k: 1, x: 0, y: 0 }; this._render(); }
+      if (act.dataset.act === "recentre") { this._zoom = { k: 1, x: 0, y: 0 }; this._render(); }
+      if (act.dataset.act === "focus") { this._focus = this._focus === act.dataset.key ? null : act.dataset.key; this._render(); }
+      if (act.dataset.act === "all-off") {
+        this._house?.act({ action: "all_off" }).catch((err) => { this._error = err.message; });
+      }
       if (act.dataset.act === "open-room") {
         dlg?.close();
         // Inside the Avantium panel, the panel opens the room itself.
@@ -380,9 +658,24 @@ class AvantiumPlanCard extends HTMLElement {
       }
       return;
     }
-    const g = ev.target.closest("[data-area]");
-    if (!g || !g.dataset.area) return;
-    this._openRoom(g.dataset.area);
+    if (this._skipClick) {
+      // The click that ends a long press or a drag does not open the popup.
+      this._skipClick = false;
+      return;
+    }
+    if (!ev.target.closest?.("svg.plan")) return;
+    // A second tap soon after the first zooms in (13A); a single tap opens the room.
+    if (this._tapTimer) {
+      clearTimeout(this._tapTimer);
+      this._tapTimer = null;
+      this._onDouble(ev);
+      return;
+    }
+    const area = ev.target.closest("[data-area]")?.dataset.area;
+    this._tapTimer = setTimeout(() => {
+      this._tapTimer = null;
+      if (area) this._openRoom(area);
+    }, 260);
   }
 
   _openRoom(area) {
@@ -394,7 +687,8 @@ class AvantiumPlanCard extends HTMLElement {
       <div class="pop-head"><b>${esc(name)}</b><span class="grow"></span>
         <button class="btn" data-act="open-room" data-area="${esc(area)}"><ha-icon icon="mdi:open-in-new"></ha-icon>Ouvrir la pièce</button>
         <button class="round" data-act="close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
-      <div class="pop-body">${r?.managed ? "" : `<div class="msg">Cette pièce n'est pas gérée par Avantium.</div>`}</div></div>`;
+      <div class="pop-body">${r?.managed ? "" : `<div class="msg">Cette pièce n'est pas gérée par Avantium.</div>`}</div>
+      ${r?.managed ? `<div class="pop-tip">Astuce : un appui long sur une pièce du plan l'allume ou l'éteint.</div>` : ""}</div>`;
     if (r?.managed) {
       const card = document.createElement("avantium-room-card");
       card.setConfig({ area, mode: "detaille" });
@@ -416,10 +710,43 @@ const STYLES = `
   .floors { display: inline-flex; gap: 4px; background: rgba(255,255,255,.04); border-radius: 999px; padding: 4px; margin-left: auto; }
   .floors button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--secondary-text-color); }
   .floors button.active { background: color-mix(in srgb, var(--avantium-selection, #90caf9) 16%, transparent); color: var(--avantium-selection, #90caf9); }
-  .wrap { padding: 12px; }
+  .wrap { padding: 12px; position: relative; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .wrap.zoomed { touch-action: none; }
   svg.plan { width: 100%; height: auto; max-height: var(--avantium-plan-max-height, none); display: block; font-family: var(--paper-font-body1_-_font-family, inherit); }
   .room.managed { cursor: pointer; }
-  .room.managed:hover polygon:first-child { fill: #252a34; }
+  .room.managed:hover polygon.floor { fill: #252a34; }
+  /* 12A: the light follows the lamps' own fade (about 1 s); presence fades in. */
+  .glow, .person, .level { transition: opacity 1s ease, fill 1s ease, fill-opacity 1s ease; }
+  stop { transition: stop-color 1s ease, stop-opacity 1s ease; }
+  .name { transition: fill 1s ease; }
+  .badge { animation: av-in .4s ease; }
+  .hilite { stroke-opacity: .85; }
+  .hilite.warn { stroke: var(--avantium-warning, #ffb74d); }
+  .hilite.alarm { stroke: var(--avantium-danger, #ef5350); }
+  .hilite.focus { stroke: var(--avantium-selection, #90caf9); stroke-dasharray: 10 6; }
+  .alarm { animation: av-blink 1.6s ease-in-out infinite; }
+  @keyframes av-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes av-blink { 50% { stroke-opacity: .15; } }
+  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name { transition: none; } .alarm, .badge { animation: none; } }
+  /* 11C: the banner above the plan. */
+  .banner { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
+  .banner .grow { flex: 1; }
+  .sum, .all-off { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; background: rgba(255,255,255,.06); color: var(--primary-text-color); --mdc-icon-size: 17px; transition: background .2s, color .2s; }
+  .sum[disabled] { opacity: .45; cursor: default; }
+  .sum.focus { background: color-mix(in srgb, var(--avantium-selection, #90caf9) 18%, transparent); color: var(--avantium-selection, #90caf9); }
+  .sum.warn { background: color-mix(in srgb, var(--avantium-warning, #ffb74d) 18%, transparent); color: var(--avantium-warning-text, #ffcc80); }
+  .sum.alarm { background: color-mix(in srgb, var(--avantium-danger, #ef5350) 20%, transparent); color: var(--avantium-danger-text, #ef9a9a); }
+  .all-off { background: color-mix(in srgb, var(--avantium-accent, #ffb74d) 16%, transparent); color: var(--avantium-accent, #ffb74d); font-weight: 600; }
+  .sum:focus-visible, .all-off:focus-visible { outline: 2px solid var(--avantium-selection, #90caf9); }
+  /* 9A: the ring that fills under the finger. */
+  .ring { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: rgba(255,255,255,.08); stroke: var(--avantium-accent, #ffb74d); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 126; stroke-dashoffset: 126; }
+  .ring.run circle { transition: stroke-dashoffset ${LONG_PRESS_MS}ms linear; stroke-dashoffset: 0; }
+  .ring.done { transform: scale(1.25); opacity: 0; transition: transform .3s, opacity .3s; }
+  /* 13A: back to the whole plan. */
+  .recentre { all: unset; cursor: pointer; position: absolute; right: 18px; bottom: 18px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(20,22,28,.8); color: #fff; --mdc-icon-size: 20px; }
+  .pop-tip { padding: 10px 8px 2px; font-size: 12px; color: var(--secondary-text-color); }
   .msg { padding: 24px; text-align: center; color: var(--secondary-text-color); }
   dialog { border: none; padding: 0; background: transparent; color: var(--primary-text-color); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); }
   dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }

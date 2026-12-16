@@ -79,6 +79,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._unsub_minute: CALLBACK_TYPE | None = None
         self._habits: tuple[bool, bool] | None = None
         self.source: str | None = None  # where presence came from
+        self.empty_since: datetime | None = None  # presence false since (plan alert)
         self._pending: CALLBACK_TYPE | None = None  # delayed on / off
         self._pending_kind: str | None = None
         self._pending_until: datetime | None = None  # when the pending switch fires
@@ -279,7 +280,33 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                 power = None if self.state.get("power_manual") else self._auto_power(first=True)
                 if power is not None:
                     self.reason += f" · {power} % ({self._auto_how()})"
+        elif source == "simulation":
+            self._clear_auto()
+            self.reason = "Vacances : simulation de présence (habitudes de la pièce)"
         await self.async_apply()
+        self._changed()
+
+    # ------------------------------------------------------------ modes Maison
+    async def async_house_leave(self) -> None:
+        """The house goes Absent / Vacances: everything off, nobody sleeps here any more."""
+        if self.transition:
+            self._end_transition()
+        self._cancel_pending()
+        self.state["asleep"] = False
+        self.state["profile"] = str(Profile.STANDARD)
+        self.state["wake_exit_at"] = None
+        self.state["suspended"] = False
+        if self.state["on"]:
+            await self.async_turn_off(source="maison")
+        else:
+            self.evaluate()
+            self._changed()
+
+    async def async_house_return(self) -> None:
+        """Back to Présent: the automatic rules decide again (someone just came in)."""
+        self._last_source = "maison"
+        self.state["suspended"] = False
+        self.evaluate()
         self._changed()
 
     # ------------------------------------------------------- automatic power
@@ -389,7 +416,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
     async def async_reevaluate(self) -> None:
         """Decide again as if someone had just come in: on or off, and the
         automatic power (the dimmer value and a hand switch-off are forgotten)."""
-        if self.state["control"] != "auto" or self.state["asleep"] or self.transition:
+        if self.state["control"] != "auto" or self.state["asleep"] or self.transition or self.module.house_away():
             self.evaluate()
             return
         self._cancel_pending()
@@ -436,6 +463,10 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self.reason = "Éteint à la main : se rallumera après une absence"
         elif source == "auto":
             self.reason = "Absence confirmée : éteint"
+        elif source == "maison":
+            self.reason = self.module.house_reason(self.area_id, leaving=True)
+        elif source == "simulation":
+            self.reason = "Vacances : fin de la plage simulée"
         room = self.room()
         ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
         if ids and (was_on or source == "user"):

@@ -49,6 +49,14 @@ export const STYLES = `
   .toggle-row .tr-title { font-size: 14px; cursor: pointer; }
   .toggle-row small { font-size: 12px; color: var(--secondary-text-color); line-height: 1.45; }
   .toggle-row .toggle { flex: none; margin-top: 2px; }
+  .wake-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wake-time { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--secondary-text-color); margin-top: 6px; }
+  .wake-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 6px; }
+  .wake-day { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 14px; background: var(--av-soft); }
+  .wake-day.off { opacity: .5; }
+  .wake-day .time { margin-top: 4px; width: 100%; box-sizing: border-box; background: var(--av-soft2); font-size: 15px; }
+  .wd-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .wd-name input { accent-color: var(--av-accent); margin: 0; }
   .time { margin-top: 8px; height: 38px; border-radius: 12px; border: none; background: var(--av-soft); color: var(--primary-text-color); padding: 0 10px; font-size: 16px; color-scheme: dark; }
   .temp-preview { margin: 14px 0 6px; }
   .temp-bar { position: relative; height: 16px; border-radius: 8px; }

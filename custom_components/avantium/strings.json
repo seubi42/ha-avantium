@@ -93,6 +93,14 @@
       },
       "piece_ambiance": {
         "name": "Ambiance"
+      },
+      "mode_maison": {
+        "name": "House mode",
+        "state": {
+          "present": "Home",
+          "absent": "Away",
+          "vacances": "Vacation"
+        }
       }
     },
     "light": {
@@ -106,6 +114,22 @@
       },
       "piece_reevaluer": {
         "name": "Réévaluer"
+      }
+    }
+  },
+  "services": {
+    "set_mode_maison": {
+      "name": "Set house mode",
+      "description": "Switch the house to Home, Away or Vacation (for example when the smart lock is unlocked or the gate opens).",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "present, absent or vacances"
+        },
+        "retour": {
+          "name": "Return",
+          "description": "Vacation: date (and time) of the return to Home. 7 days by default."
+        }
       }
     }
   }

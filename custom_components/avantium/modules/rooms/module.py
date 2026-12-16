@@ -304,6 +304,24 @@ class RoomsModule(AvantiumModule):
     def manual_presence(self, area_id: str) -> bool | str | None:
         return self._presence.get(area_id)
 
+    def house_mode(self) -> str:
+        """The Mode Maison (present, absent, vacances)."""
+        house = self.runtime.modules.get("house")
+        return house.mode if house is not None else "present"
+
+    def house_away(self) -> bool:
+        return self.house_mode() != "present"
+
+    def house_reason(self, area_id: str, leaving: bool = False) -> str:
+        """Why the room does nothing by itself while the house is away."""
+        mode = self.house_mode()
+        house = self.runtime.modules.get("house")
+        if mode == "vacances":
+            if house is not None and area_id in house.sim_lit:
+                return "Vacances : simulation de présence (habitudes de la pièce)"
+            return "Vacances : éteint" if leaving else "Vacances : la détection n'allume rien"
+        return "Mode Absent : éteint" if leaving else "Mode Absent : la détection n'allume rien"
+
     def has_schedule(self, area_id: str) -> bool:
         """Has the room's schedule been saved at least once?"""
         return area_id in self._schedules
@@ -977,6 +995,7 @@ class RoomsModule(AvantiumModule):
             "house_prefs": self.house_prefs(),
             "appearance": dict(self._appearance),
             "appearance_defaults": APPEARANCE_DEFAULTS,
+            "house_mode": self.house_mode(),
             "clock_minute": (lambda now: now.hour * 60 + now.minute)(self.clock()),
             "pref_groups": PREF_GROUPS,
             "rooms": data,

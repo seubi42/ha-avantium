@@ -1,0 +1,16 @@
+set_mode_maison:
+  fields:
+    mode:
+      required: true
+      example: absent
+      selector:
+        select:
+          options:
+            - present
+            - absent
+            - vacances
+    retour:
+      required: false
+      example: "2026-12-28T18:00"
+      selector:
+        datetime:

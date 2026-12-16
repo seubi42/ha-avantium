@@ -14,6 +14,7 @@ examples of the specification without Home Assistant.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from typing import Any
 
@@ -87,6 +88,11 @@ PREF_DEFAULTS: dict[str, Any] = {
     "sleep_duration_min": 10,
     "wakeup_enabled": False,
     "wakeup_time": "07:00",
+    # Wake-up by day: "same" (one time every day), "week" (weekdays + weekend)
+    # or "days" (one time per day, "" = no wake-up that day, Monday first).
+    "wakeup_schedule": "same",
+    "wakeup_weekend_time": "08:30",
+    "wakeup_days": ["07:00", "07:00", "07:00", "07:00", "07:00", "08:30", "08:30"],
     "wakeup_duration_min": 20,
     "wakeup_power": 60,
     "presence_delay_s": 0,
@@ -124,7 +130,7 @@ PREF_DEFAULTS: dict[str, Any] = {
 PREF_GROUPS: dict[str, tuple[str, ...]] = {
     "variateur": ("dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"),
     "sommeil": ("sleep_ceiling", "sleep_kelvin", "sleep_duration_min"),
-    "reveil": ("wakeup_enabled", "wakeup_time", "wakeup_duration_min", "wakeup_power"),
+    "reveil": ("wakeup_enabled", "wakeup_time", "wakeup_schedule", "wakeup_weekend_time", "wakeup_days", "wakeup_duration_min", "wakeup_power"),
     "presence": ("presence_delay_s", "absence_delay_s"),
     "allumage": ("lux_threshold", "auto_power_follow", "auto_power_order", "auto_power_time_curve", "auto_power_lux_curve"),
     "volets": (
@@ -249,6 +255,30 @@ def source_power(
     return max(1, round(hour * part / 100)), part
 
 
+WAKEUP_SCHEDULES = ("same", "week", "days")
+
+
+def _hhmm(value: Any) -> str:
+    try:
+        hours, minutes = (int(x) for x in str(value).split(":"))
+    except ValueError as err:
+        raise ValueError("Heure de réveil invalide (HH:MM)") from err
+    if not (0 <= hours < 24 and 0 <= minutes < 60):
+        raise ValueError("Heure de réveil invalide (HH:MM)")
+    return f"{hours:02d}:{minutes:02d}"
+
+
+def wake_time_on(prefs: dict[str, Any], day: date) -> str | None:
+    """Wake-up time of a day (the day the wake-up ends), None: no wake-up that day."""
+    mode = prefs.get("wakeup_schedule", "same")
+    if mode == "week":
+        return prefs["wakeup_time"] if day.weekday() < 5 else prefs.get("wakeup_weekend_time") or prefs["wakeup_time"]
+    if mode == "days":
+        days = prefs.get("wakeup_days") or []
+        return (days[day.weekday()] or None) if len(days) == 7 else prefs["wakeup_time"]
+    return prefs["wakeup_time"]
+
+
 def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
     """Return ``current`` with ``changes`` applied, or raise ValueError."""
     result = {**PREF_DEFAULTS, **current}
@@ -265,14 +295,15 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
             value = normal_order(value)
         elif key in CURVES:
             value = validate_curve(value, CURVES[key])
-        elif key == "wakeup_time":
-            try:
-                hours, minutes = (int(x) for x in str(value).split(":"))
-            except ValueError as err:
-                raise ValueError("Heure de réveil invalide (HH:MM)") from err
-            if not (0 <= hours < 24 and 0 <= minutes < 60):
-                raise ValueError("Heure de réveil invalide (HH:MM)")
-            value = f"{hours:02d}:{minutes:02d}"
+        elif key in ("wakeup_time", "wakeup_weekend_time"):
+            value = _hhmm(value)
+        elif key == "wakeup_schedule":
+            if value not in WAKEUP_SCHEDULES:
+                raise ValueError("Réveil : same, week ou days")
+        elif key == "wakeup_days":
+            if not isinstance(value, list) or len(value) != 7:
+                raise ValueError("Réveil : une heure par jour, du lundi au dimanche")
+            value = [_hhmm(v) if v else "" for v in value]
         else:
             limit = PREF_LIMITS[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
