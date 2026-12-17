@@ -179,6 +179,13 @@ class AvantiumTabRooms extends HTMLElement {
         this._profile = this._room(area)?.engine?.profile || "standard";
         this._go({ name: "room", area });
         break;
+      case "pref-family": {
+        this._prefFamily = el.dataset.family;
+        localStorage.setItem("avantium.prefFamily", this._prefFamily);
+        this._openPref = null;
+        this._render();
+        break;
+      }
       case "pref-fold": {
         const key = el.dataset.fold;
         this._openPref = this._openPref === key ? null : key;

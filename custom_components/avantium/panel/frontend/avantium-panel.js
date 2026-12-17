@@ -66,6 +66,14 @@ class AvantiumPanel extends HTMLElement {
       page.route = rest;
       if (tab === VEG) this._vegNav(rest);
     }
+    this._rest = rest;
+    this._showHouseBar();
+  }
+
+  /** The house mode pill: on the home page only (the list of rooms), not inside a room or another tab. */
+  _showHouseBar() {
+    const bar = this.shadowRoot.querySelector("avantium-house-bar");
+    if (bar) bar.hidden = !(this._tab === "rooms" && !(this._rest || []).length);
   }
 
   /** Active page of the Végétaux nav. */
@@ -170,6 +178,7 @@ class AvantiumPanel extends HTMLElement {
         .logo { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-accent) 16%, transparent); color: var(--av-accent); --mdc-icon-size: 20px; }
         header h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: 0; }
         header .grow { flex: 1; }
+        header avantium-house-bar[hidden] { display: none; }
         header .cfg { all: unset; cursor: pointer; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); color: var(--secondary-text-color); transition: background .2s, color .2s; --mdc-icon-size: 20px; }
         header .cfg:hover { color: var(--primary-text-color); }
         header .cfg.on { background: color-mix(in srgb, var(--av-accent) 18%, transparent); color: var(--av-accent); }
@@ -206,6 +215,7 @@ class AvantiumPanel extends HTMLElement {
     menu.narrow = this._narrow;
     const houseBar = this.shadowRoot.querySelector("avantium-house-bar");
     if (houseBar) houseBar.hass = this._hass;
+    this._showHouseBar();
     this.shadowRoot.querySelector("button.leaf").addEventListener("click", () => {
       navigate(veg ? this._lastNormal || routeUrl("pieces") : routeUrl(VEG.path, ...(this._lastVeg || [])));
     });

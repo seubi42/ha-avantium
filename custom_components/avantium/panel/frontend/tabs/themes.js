@@ -24,7 +24,15 @@ const norm = (t) => String(t).replace(/Â /g, " ").replace(/ /g, " ").normaliz
 const clean = (t) => String(t).replace(/Â /g, " ").replace(/ /g, " ").replace(/\s+/g, " ").trim();
 
 const COLOR_PRESETS = ["#7c4dff", "#ff7a1a", "#1e88e5", "#e91e63", "#43a047", "#fdd835", "#00acc1", "#8d6e63"];
-const ICON_PRESETS = ["mdi:rocket-launch-outline", "mdi:fireplace", "mdi:waves", "mdi:forest", "mdi:party-popper", "mdi:movie-open-outline", "mdi:candle", "mdi:pine-tree", "mdi:heart-outline", "mdi:weather-night", "mdi:flower-tulip-outline", "mdi:music-note"];
+// Quick picks, by mood; any other Material Design icon via Home Assistant's picker.
+const ICON_PRESETS = [
+  "mdi:rocket-launch-outline", "mdi:weather-night", "mdi:moon-waning-crescent", "mdi:star-four-points-outline", "mdi:weather-sunset", "mdi:white-balance-sunny",
+  "mdi:fireplace", "mdi:candle", "mdi:campfire", "mdi:coffee-outline", "mdi:glass-wine", "mdi:silverware-fork-knife",
+  "mdi:waves", "mdi:beach", "mdi:palm-tree", "mdi:forest", "mdi:pine-tree", "mdi:leaf",
+  "mdi:flower-tulip-outline", "mdi:heart-outline", "mdi:spa-outline", "mdi:meditation", "mdi:book-open-variant", "mdi:sleep",
+  "mdi:party-popper", "mdi:music-note", "mdi:speaker-wireless", "mdi:movie-open-outline", "mdi:gamepad-variant-outline", "mdi:television-classic",
+  "mdi:snowflake", "mdi:gift-outline", "mdi:pumpkin", "mdi:city-variant-outline", "mdi:aurora", "mdi:lightning-bolt-outline",
+];
 const fmtPeriod = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`);
 
 class AvantiumTabThemes extends HTMLElement {

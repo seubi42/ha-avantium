@@ -3,6 +3,14 @@ const V = new URL(import.meta.url).search;
 const { helpText, emptyState } = await import(`../components/theme.js${V}`);
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
+/** Families of a room's preferences (8B folded blocks, grouped like Général). */
+const PREF_FAMILIES = [
+  ["lumiere", "mdi:lightbulb-on-outline", "Lumière", ["variateur", "repartition", "ordre"]],
+  ["nuit", "mdi:weather-night", "Sommeil et réveil", ["sommeil", "reveil"]],
+  ["presence", "mdi:motion-sensor", "Présence", ["presence", "porte", "allumage", "habitudes"]],
+  ["volets", "mdi:window-shutter-auto", "Volets", ["volets"]],
+];
+
 export class PrefsMethods {
   /** One preference, for the house defaults or the room being shown. */
   _savePref(key, value) {
@@ -217,8 +225,15 @@ export class PrefsMethods {
     const S = this._prefSummaries(r, lights);
     const blocks = [["variateur", variateur], ["repartition", repartition], ["sommeil", sommeil], ["reveil", reveil], ["presence", presence],
       ["porte", this._doorCard(r)], ["allumage", this._autoPowerCard(r)], ["volets", this._coversCard(r)], ["ordre", this._orderCard(r)], ["habitudes", this._scheduleCard(r)]];
+    // Grouped in a few families, like Général: one family shown at a time.
+    const present = blocks.filter(([, html]) => html);
+    const families = PREF_FAMILIES.filter(([, , , keys]) => present.some(([k]) => keys.includes(k)));
+    this._prefFamily ??= localStorage.getItem("avantium.prefFamily") || families[0]?.[0];
+    if (!families.some(([k]) => k === this._prefFamily)) this._prefFamily = families[0]?.[0];
+    const [, , , shown] = families.find(([k]) => k === this._prefFamily) || [null, null, null, []];
     return `${this._houseNote()}
-      <div class="prefs-fold">${blocks.filter(([, html]) => html).map(([key, html]) => this._fold(html, key, S[key] || "")).join("")}</div>
+      <div class="pref-families" role="tablist" aria-label="Familles de préférences">${families.map(([key, icon, label]) => `<button data-do="pref-family" data-family="${key}" role="tab" aria-selected="${key === this._prefFamily}" class="${key === this._prefFamily ? "active" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}</div>
+      <div class="prefs-fold" data-key="fold-${this._prefFamily}">${present.filter(([k]) => shown.includes(k)).map(([key, html]) => this._fold(html, key, S[key] || "")).join("")}</div>
       ${foot}`;
   }
 

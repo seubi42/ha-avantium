@@ -40,6 +40,11 @@ export const STYLES = `
   .prefs-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
   .prefs-cols .card { margin-bottom: 0; }
   /* Room preferences (8B): folded blocks, one line each; one open at a time. */
+  .pref-families { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+  .pref-families button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--secondary-text-color); background: var(--av-soft); transition: background .2s, color .2s; --mdc-icon-size: 18px; }
+  .pref-families button.active { background: var(--av-soft2, color-mix(in srgb, var(--primary-text-color) 14%, transparent)); color: var(--primary-text-color); }
+  .pref-families button.active ha-icon { color: var(--av-accent); }
+  .pref-families button:focus-visible { outline: 2px solid var(--av-accent); outline-offset: 2px; }
   .prefs-fold { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
   .prefs-fold .card { margin: 0; padding: 12px 14px 12px 18px; transition: padding .2s; }
   .prefs-fold .card.open { padding: 18px 20px 20px; }
