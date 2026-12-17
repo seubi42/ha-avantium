@@ -1,6 +1,9 @@
 {
   "domain": "avantium",
   "name": "Avantium",
+  "after_dependencies": [
+    "mqtt"
+  ],
   "codeowners": [
     "@seubi42"
   ],
@@ -17,5 +20,5 @@
   "issue_tracker": "https://github.com/seubi42/ha-avantium/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.55.1"
+  "version": "0.56.0"
 }

@@ -24,7 +24,7 @@ from .test_plants import soil  # noqa: F401
 from .test_rooms import _ws, house  # noqa: F401
 
 TARGET = os.environ.get("AVANTIUM_FRONTEND_FIXTURES")
-MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "plants", "backup")
+MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "plants", "backup", "installation")
 
 
 @pytest.mark.skipif(not TARGET, reason="only when generating the browser fixtures")

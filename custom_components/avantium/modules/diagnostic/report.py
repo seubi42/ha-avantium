@@ -85,6 +85,7 @@ def build_report(runtime: AvantiumRuntime, trace: Trace | None, hours: int = 48)
         "house": _safe(lambda: runtime.modules["house"].snapshot()) if "house" in runtime.modules else None,
         "settings": {k: v for k, v in runtime.store.sections().items() if k not in SKIPPED_SECTIONS},
         "rooms": rooms,
+        "zigbee2mqtt": _safe(runtime.modules["installation"].zigbee2mqtt) if "installation" in runtime.modules else [],
         "trace": log,
     }
     report["findings"] = findings(report, now)
@@ -203,6 +204,17 @@ def findings(report: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
         if worst >= FLAP_SWITCHES:
             name = rooms_by_id.get(area, {}).get("name", area)
             add("attention", "Allumages en boucle", f"{worst} allumages en une heure : présence qui clignote ou délai d'absence trop court ?", name)
+
+    # Zigbee2MQTT without availability: an unplugged lamp stays "on" and is never reported
+    bridges = report.get("zigbee2mqtt")
+    for bridge in bridges if isinstance(bridges, list) else []:
+        for option in bridge.get("options", []):
+            if option["key"] == "availability" and not option["ok"]:
+                add("attention", "Disponibilité Zigbee2MQTT désactivée",
+                    f"Sur « {bridge['base']} », une lampe débranchée reste « allumée » dans Home Assistant et n'est jamais signalée. "
+                    "À activer dans Avantium › Général › Installation.", None, base=bridge["base"])
+        if bridge.get("restart_required"):
+            add("info", "Zigbee2MQTT attend un redémarrage", f"« {bridge['base']} » : un réglage changé ne prendra effet qu'après son redémarrage.", None, base=bridge["base"])
 
     # Errors logged by Avantium or the panel
     for err in trace["errors"][:10]:

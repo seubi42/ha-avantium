@@ -343,6 +343,14 @@ Onglet « Sauvegarde » (admin), module `modules/backup` (aucune entité) :
 - `restore` (`parts` au choix ; les étiquettes suivent la partie Pièces) : les réglages actuels sont mis de côté (`.storage/avantium.backup_previous`), le store est réécrit puis **gelé** (`AvantiumStore.async_replace` : les modules encore en marche ne peuvent plus écrire par-dessus), les étiquettes sont reposées (`RoomsModule.restore_labels`, entités et pièces absentes ignorées et listées), puis l'entrée est rechargée.
 - `undo` : remet les réglages mis de côté, une fois.
 
+## Installation
+
+Famille « Installation » de l'onglet Général (admin), sous-onglet Zigbee2MQTT (`panel/frontend/tabs/installation.js`), module `modules/installation` (aucune entité) :
+
+- Lit, par la connexion MQTT de HA, la configuration que Zigbee2MQTT publie (retenue) sur `+/bridge/info` : version, `availability` (2.x : `availability.enabled` ; 1.x : `availability: true` ou un bloc), `advanced.last_seen`, `restart_required`. Un sujet de base sur un seul niveau ; sans MQTT (`after_dependencies`), la page dit simplement que Zigbee2MQTT n'est pas détecté.
+- `enable_option` (`availability` ou `last_seen`) publie sur `<base>/bridge/request/options` ; `restart` publie sur `<base>/bridge/request/restart`. Seule une base déjà vue est acceptée. La réponse de `<base>/bridge/response/options` (refus, redémarrage nécessaire) est montrée telle quelle.
+- Pourquoi : sans la disponibilité, une lampe débranchée reste « on » dans HA, les commandes MQTT réussissent quand même, et rien ne la signale. Le rapport de diagnostic reprend la liste (`zigbee2mqtt`) et ajoute « Disponibilité Zigbee2MQTT désactivée » et « Zigbee2MQTT attend un redémarrage ».
+
 ## Robustesse
 
 - **Redémarrage pendant un coucher ou un réveil** (spec §15.4) : le moteur garde `t_kind` et `t_end` dans son état. Au démarrage, rien n'est rejoué : coucher interrompu → Sommeil (manuel si l'échéance n'était pas passée) ; réveil interrompu → pas de rallumage, sortie du Sommeil à l'heure prévue (`wake_exit_at`), réveil du jour marqué comme fait. Le Diagnostic le note dans le journal.
