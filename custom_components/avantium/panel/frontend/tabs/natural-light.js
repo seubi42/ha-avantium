@@ -21,6 +21,14 @@ const SUBTABS = [
   ["air", "mdi:air-filter", "Qualité de l'air"],
   ["apparence", "mdi:palette-swatch-outline", "Apparence"],
 ];
+// Three families above the sub-tabs; the URL keeps naming the sub-tab
+// (/avantium/general/<sub>), so every existing link still opens the same page.
+const FAMILIES = [
+  ["lumiere", "mdi:lightbulb-on-outline", "Lumière", ["naturel", "variateur", "sommeil"]],
+  ["foyer", "mdi:home-outline", "Maison", ["presence", "volets", "maison", "air"]],
+  ["look", "mdi:palette-swatch-outline", "Apparence", ["apparence"]],
+];
+const familyOf = (sub) => FAMILIES.find(([, , , subs]) => subs.includes(sub)) || FAMILIES[0];
 const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { cardStyles, formatMinute, minuteOfDay, kelvinGradient, paintRanges, helpText, morph } = await import(`../components/theme.js${V}`);
@@ -250,6 +258,13 @@ class AvantiumTabNaturalLight extends HTMLElement {
         :host([mode=manuel]) .manual-note { display: block; }
         .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; }
         .flash { font-size: 12px; color: var(--secondary-text-color); }
+        .families { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+        .families button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--secondary-text-color); background: var(--av-soft); transition: background .2s, color .2s; }
+        .families button ha-icon { --mdc-icon-size: 19px; }
+        .families button.active { background: var(--av-soft2); color: var(--primary-text-color); }
+        .families button.active ha-icon { color: var(--av-accent); }
+        .families button:focus-visible, .subtabs button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .subtabs[hidden], .subtabs button[hidden] { display: none; }
         .subtabs { display: inline-flex; gap: 3px; padding: 3px; margin: 0 0 20px; border-radius: 14px; background: var(--av-soft); max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
         .subtabs button { all: unset; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 11px; font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; transition: background .2s, color .2s; }
         .subtabs button ha-icon { --mdc-icon-size: 17px; }
@@ -267,9 +282,12 @@ class AvantiumTabNaturalLight extends HTMLElement {
         details.accordion > .acc-body { padding-top: 18px; }
         .house-lead { margin: -6px 0 16px; font-size: 13px; color: var(--secondary-text-color); }
       </style>
-      <div class="subtabs" role="tablist">
-        ${SUBTABS.map(([key, icon, label], i) => `${i === 1 || key === "maison" ? `<span class="sep"></span>` : ""}<button data-sub="${key}" role="tab"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}
+      <div class="families" role="tablist" aria-label="Familles de réglages">
+        ${FAMILIES.map(([key, icon, label]) => `<button data-family="${key}" role="tab"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}
       </div>
+      <div><div class="subtabs" role="tablist">
+        ${SUBTABS.map(([key, icon, label]) => `<button data-sub="${key}" role="tab"><ha-icon icon="${icon}"></ha-icon>${label}</button>`).join("")}
+      </div></div>
       <div class="sub" data-sub="naturel">
 
       <div class="card hero">
@@ -366,7 +384,17 @@ class AvantiumTabNaturalLight extends HTMLElement {
       if (!SUBTABS.some(([k]) => k === key)) key = "naturel";
       this._sub = key;
       localStorage.setItem("avantium.generalTab", key);
-      this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => b.classList.toggle("active", b.dataset.sub === key));
+      const [famKey, , , famSubs] = familyOf(key);
+      localStorage.setItem(`avantium.generalTab.${famKey}`, key);
+      this.shadowRoot.querySelectorAll(".families button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.family === famKey);
+        b.setAttribute("aria-selected", String(b.dataset.family === famKey));
+      });
+      $(".subtabs").hidden = famSubs.length < 2;
+      this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => {
+        b.hidden = !famSubs.includes(b.dataset.sub);
+        b.classList.toggle("active", b.dataset.sub === key);
+      });
       $('.sub[data-sub="naturel"]').classList.toggle("active", key === "naturel");
       const roomBlock = !["naturel", "apparence", "maison", "air"].includes(key);
       $('.sub[data-sub="house"]').classList.toggle("active", roomBlock);
@@ -382,6 +410,22 @@ class AvantiumTabNaturalLight extends HTMLElement {
         if (wantsNewTab(ev)) { window.open(urlOf(b.dataset.sub), "_blank", "noopener"); return; }
         showSub(b.dataset.sub);
         navigate(urlOf(b.dataset.sub));
+      };
+      b.addEventListener("click", open);
+      b.addEventListener("auxclick", (ev) => { if (ev.button === 1) open(ev); });
+      b.addEventListener("mousedown", (ev) => { if (ev.button === 1) ev.preventDefault(); });
+    });
+    this.shadowRoot.querySelectorAll(".families button").forEach((b) => {
+      const [, , , subs] = FAMILIES.find(([k]) => k === b.dataset.family);
+      const target = () => {
+        const last = localStorage.getItem(`avantium.generalTab.${b.dataset.family}`);
+        return subs.includes(last) ? last : subs[0];
+      };
+      const open = (ev) => {
+        const key = target();
+        if (wantsNewTab(ev)) { window.open(urlOf(key), "_blank", "noopener"); return; }
+        showSub(key);
+        navigate(urlOf(key));
       };
       b.addEventListener("click", open);
       b.addEventListener("auxclick", (ev) => { if (ev.button === 1) open(ev); });
