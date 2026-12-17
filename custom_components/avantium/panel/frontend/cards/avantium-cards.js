@@ -142,6 +142,32 @@ export const roomStore = (hass) => {
 // ---------------------------------------------------------------- helpers
 /** Batteries: icon of a room's bubble or of one device (cells, battery, empty). */
 export const batteryIcon = (b) => (b.level === "vide" || b.status === "vide" ? "mdi:battery-alert-variant-outline" : b.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low");
+/** Air quality: icon of each measure, and the room's bubble read live from the sensors. */
+export const AIR_ICONS = { co2: "mdi:molecule-co2", voc: "mdi:chemical-weapon", hcho: "mdi:flask-outline", pm25: "mdi:blur", humidity: "mdi:water-percent", temperature: "mdi:thermometer" };
+export const AIR_NAMES = { co2: "CO₂", voc: "COV", hcho: "Formaldéhyde", pm25: "PM2,5", humidity: "Humidité", temperature: "Température" };
+const frNum = (v, digits = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+/** One air reading as shown on a bubble: "52 %", "19,3°", "1 250 ppm". */
+export const airValue = (hass, s) => {
+  const st = hass?.states?.[s.entity_id];
+  const raw = st && !["unavailable", "unknown"].includes(st.state) ? Number(st.state) : s.value;
+  if (raw == null || !Number.isFinite(Number(raw))) return "—";
+  const unit = st?.attributes?.unit_of_measurement || s.unit || "";
+  if (s.metric === "humidity") return `${frNum(raw)} %`;
+  if (s.metric === "temperature") return `${frNum(raw, 1)}°`;
+  if (s.metric === "voc" && s.index) return frNum(raw);
+  return `${frNum(raw, Number(raw) < 10 && !Number.isInteger(Number(raw)) ? 1 : 0)}${unit ? ` ${unit}` : ""}`;
+};
+/** The room's air bubble, or null (no sensor, or nothing to show while fine). */
+export const airBubble = (hass, r) => {
+  const sum = r?.air?.summary;
+  if (!sum?.metric) return null;
+  const s = r.air.sensors.find((x) => x.metric === sum.metric);
+  if (!s) return null;
+  const lines = r.air.sensors.map((x) => `${AIR_NAMES[x.metric]} : ${airValue(hass, x)}`);
+  const advice = sum.issues.map((i) => i.advice);
+  return { level: sum.level, metric: sum.metric, icon: AIR_ICONS[sum.metric], value: airValue(hass, s), text: sum.text,
+    title: [sum.level === "ok" ? "Qualité de l'air : dans les recommandations" : sum.text, ...lines, ...advice].join("\n") };
+};
 const ago = (iso) => {
   if (!iso) return "";
   const days = Math.floor((Date.now() - new Date(iso)) / 86_400_000);
@@ -210,7 +236,7 @@ class AvantiumCard extends HTMLElement {
     // Live states (lamps, sensors) without waiting for the store.
     const r = this._room();
     if (r) {
-      const ids = r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id);
+      const ids = [...r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id), ...(r.air?.sensors || []).map((x) => x.entity_id)];
       const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.color_temp_kelvin}|${s.attributes.rgb_color}|${s.attributes.current_position}` : ""; }).join(";");
       if (sig !== this._sig) {
         this._sig = sig;
@@ -450,6 +476,7 @@ class AvantiumCard extends HTMLElement {
       ambiances: () => this._popAmbiances(r, false),
       "ambiances-all": () => this._popAmbiances(r, true),
       batteries: () => this._popBatteries(r),
+      air: () => this._popAir(r),
       covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, "Volets", "", r.engine.covers ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
     }[this._pop]?.() || ["", "", "", ""];
     morph(dlg, `<div class="sheet" tabindex="-1" autofocus>
@@ -476,7 +503,7 @@ class AvantiumCard extends HTMLElement {
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._batteryChip(r)].join("");
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._batteryChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -734,13 +761,35 @@ class AvantiumCard extends HTMLElement {
     }).join("");
     const b = r.battery_alert;
     const batt = b ? btn("pop", "batteries", batteryIcon(b), `batt ${b.level}`, b.text) : "";
-    return this._dimmerC(r, batt + html);
+    const a = airBubble(this._hass, r);
+    const airBtn = a && this._config.air !== false
+      ? `<button class="sub-btn air-pill ${a.level}" data-act="pop" data-value="air" title="${esc(a.title)}" aria-label="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon><span>${esc(a.value)}</span></button>` : "";
+    return this._dimmerC(r, batt + airBtn + html);
   }
 
   // ----- batteries: a bubble that only shows when a cell or a battery needs a hand
   _batteryChip(r) {
     const b = r.battery_alert;
     return b ? `<button class="chip batt ${b.level}" data-act="pop" data-value="batteries" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "";
+  }
+
+  // ----- air quality: a discreet bubble, green while the air is fine
+  _airChip(r) {
+    const a = airBubble(this._hass, r);
+    return a ? `<button class="chip air ${a.level}" data-act="pop" data-value="air" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}${a.level !== "ok" ? `<span class="air-why">${esc(a.text)}</span>` : ""}</button>` : "";
+  }
+
+  _popAir(r) {
+    const air = r.air || { sensors: [], summary: null };
+    const sum = air.summary;
+    const row = (s) => {
+      const issue = sum?.issues.find((i) => i.metric === s.metric);
+      const facts = issue ? issue.advice : s.level == null ? "Ne répond pas en ce moment" : "Dans les recommandations";
+      return `<div class="option air-row ${s.level || "off"}" data-act="more-info" data-entity="${esc(s.entity_id)}" role="button"><ha-icon icon="${AIR_ICONS[s.metric]}"></ha-icon><span><b>${esc(AIR_NAMES[s.metric])}</b><small>${esc(facts)}</small></span><b class="air-val">${esc(airValue(this._hass, s))}</b></div>`;
+    };
+    return [`<ha-icon icon="mdi:air-filter"></ha-icon>`, "Qualité de l'air", sum ? esc(sum.text) : "",
+      air.sensors.length ? `<div class="options">${air.sensors.map(row).join("")}</div><p class="batt-hint">Les seuils se règlent dans Avantium › Général › Qualité de l'air. Touchez une mesure pour voir son historique.</p>`
+        : `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:air-filter"></ha-icon></span>Aucun capteur de qualité de l'air dans cette pièce.</div>`];
   }
 
   _popBatteries(r) {
@@ -1287,6 +1336,19 @@ const STYLES = `
   .sub-btn.batt, .chip.batt { color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 16%, transparent); }
   .sub-btn.batt.vide, .chip.batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 16%, transparent); }
   .chip.batt { animation: av-batt-in .4s ease; }
+  /* Air quality: green while fine, orange or red when a measure is out of its recommendations. */
+  .chip.air, .sub-btn.air-pill { color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 14%, transparent); font-variant-numeric: tabular-nums; }
+  .chip.air.warn, .sub-btn.air-pill.warn { color: var(--avantium-air-warn, #ffb547); background: color-mix(in srgb, var(--avantium-air-warn, #ffb547) 16%, transparent); }
+  .chip.air.alert, .sub-btn.air-pill.alert { color: var(--avantium-air-alert, #ff6b6b); background: color-mix(in srgb, var(--avantium-air-alert, #ff6b6b) 16%, transparent); }
+  .chip.air .air-why { font-weight: 400; opacity: .85; }
+  .sub-btn.air-pill { width: auto; min-width: 36px; padding: 0 10px 0 8px; border-radius: 18px; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .sub-btn.air-pill ha-icon { --mdc-icon-size: 16px; }
+  .air-row { cursor: pointer; }
+  .air-row > ha-icon { color: var(--avantium-air-ok, #66bb6a); }
+  .air-row.warn > ha-icon, .air-row.warn .air-val { color: var(--avantium-air-warn, #ffb547); }
+  .air-row.alert > ha-icon, .air-row.alert .air-val { color: var(--avantium-air-alert, #ff6b6b); }
+  .air-row.off { opacity: .6; }
+  .air-val { font-size: 15px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   @keyframes av-batt-in { from { opacity: 0; transform: scale(.9); } }
   .batt-row > ha-icon { color: var(--avantium-battery, #ffb547); }
   .batt-row.vide > ha-icon { color: var(--avantium-battery-empty, #ff6b6b); }

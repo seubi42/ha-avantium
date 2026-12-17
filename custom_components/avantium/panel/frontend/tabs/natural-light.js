@@ -18,6 +18,7 @@ const SUBTABS = [
   ["presence", "mdi:motion-sensor", "Présence"],
   ["volets", "mdi:window-shutter-auto", "Volets"],
   ["maison", "mdi:home-switch-outline", "Modes Maison"],
+  ["air", "mdi:air-filter", "Qualité de l'air"],
   ["apparence", "mdi:palette-swatch-outline", "Apparence"],
 ];
 const V = new URL(import.meta.url).search;
@@ -25,6 +26,7 @@ const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js
 const { cardStyles, formatMinute, minuteOfDay, kelvinGradient, paintRanges, helpText } = await import(`../components/theme.js${V}`);
 await import(`../components/curve-chart.js${V}`);
 await import(`./house.js${V}`);
+await import(`./air.js${V}`);
 
 const MODULE = "natural_light";
 const REFRESH_MS = 30_000;
@@ -97,6 +99,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
     if (look) look.hass = hass;
     const modes = this.shadowRoot.querySelector("avantium-house-settings");
     if (modes) modes.hass = hass;
+    const air = this.shadowRoot.querySelector("avantium-air-settings");
+    if (air) air.hass = hass;
   }
 
   connectedCallback() {
@@ -346,6 +350,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
         <avantium-house-prefs></avantium-house-prefs>
       </div>
       <div class="sub" data-sub="maison"><avantium-house-settings></avantium-house-settings></div>
+      <div class="sub" data-sub="air"><avantium-air-settings></avantium-air-settings></div>
       <div class="sub" data-sub="apparence"><avantium-appearance-settings></avantium-appearance-settings></div>`;
 
     const $ = (sel) => this.shadowRoot.querySelector(sel);
@@ -358,10 +363,11 @@ class AvantiumTabNaturalLight extends HTMLElement {
       localStorage.setItem("avantium.generalTab", key);
       this.shadowRoot.querySelectorAll(".subtabs button").forEach((b) => b.classList.toggle("active", b.dataset.sub === key));
       $('.sub[data-sub="naturel"]').classList.toggle("active", key === "naturel");
-      const roomBlock = !["naturel", "apparence", "maison"].includes(key);
+      const roomBlock = !["naturel", "apparence", "maison", "air"].includes(key);
       $('.sub[data-sub="house"]').classList.toggle("active", roomBlock);
       $('.sub[data-sub="apparence"]').classList.toggle("active", key === "apparence");
       $('.sub[data-sub="maison"]').classList.toggle("active", key === "maison");
+      $('.sub[data-sub="air"]').classList.toggle("active", key === "air");
       if (roomBlock) $("avantium-house-prefs").setAttribute("section", key);
       if (key === "naturel") this._chart?.requestUpdate?.();
     };

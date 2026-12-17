@@ -3,7 +3,9 @@ const V = new URL(import.meta.url).search;
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
 const { helpText } = await import(`../components/theme.js${V}`);
-const { batteryIcon } = await import(`../cards/avantium-cards.js${V}`);
+const { batteryIcon, airValue, AIR_ICONS, AIR_NAMES } = await import(`../cards/avantium-cards.js${V}`);
+const AIR_ORDER = ["co2", "voc", "hcho", "pm25", "humidity", "temperature"];
+const COMFORT_NAMES = { comfort_humidity_min: "Humidité mini", comfort_humidity_max: "Humidité maxi", comfort_temperature_min: "Température mini", comfort_temperature_max: "Température maxi" };
 const BATT_KINDS = [["pile", "mdi:battery-outline", "Pile", "à remplacer"], ["batterie", "mdi:battery-charging-outline", "Batterie", "à recharger"], ["ignore", "mdi:eye-off-outline", "Ignorer", "jamais signalé"]];
 const BATT_STATUS = { ok: "Bon niveau", bas: "Faible", vide: "Presque vide", charge: "En charge", inconnu: "Niveau inconnu" };
 const daysAgo = (iso) => {
@@ -68,6 +70,7 @@ export class ConfigMethods {
           ${this._addCard(r)}
           ${KIND_ORDER.map((k) => this._kindCard(k, byKind[k]) + (k === "light" && r.managed ? this._whiteRangeCard(r, this._active(r, "light")) : "")).join("")}
           ${unknown.length ? this._kindCard(null, unknown, true) : ""}
+          ${this._airCard(r)}
           ${this._batteryCard(r)}
         </div>
         <aside>
@@ -112,6 +115,44 @@ export class ConfigMethods {
         <label class="batt-house"><span><b>Seuil d'alerte de la maison</b><small>${helpText("Commun à toutes les pièces. Un appareil est signalé à ce niveau ou en dessous. Chaque appareil peut avoir le sien. Sous 5 %, la pastille passe au rouge.")}</small></span>
           <select data-do="batt-house-threshold">${thresholds.map((t) => `<option value="${t}" ${t === house ? "selected" : ""}>${t} %</option>`).join("")}${thresholds.includes(house) ? "" : `<option value="${house}" selected>${house} %</option>`}</select></label>
       </div>
+    </div>`;
+  }
+
+  /** Config: the room's air sensors, found by themselves, each one changeable. */
+  _airCard(r) {
+    const air = r.air || { sensors: [], candidates: {}, none: [], comfort: [] };
+    const by = Object.fromEntries(air.sensors.map((s) => [s.metric, s]));
+    const metrics = AIR_ORDER.filter((m) => by[m] || air.candidates[m]?.length || air.none.includes(m));
+    const sum = air.summary;
+    const head = sum ? `<span class="air-count ${sum.level}">${esc(sum.text)}</span>` : "";
+    const row = (m) => {
+      const s = by[m];
+      const cands = air.candidates[m] || [];
+      const here = cands.filter((c) => c.here), elsewhere = cands.filter((c) => !c.here);
+      const opt = (c) => `<option value="${esc(c.entity_id)}" ${s && !s.auto && s.entity_id === c.entity_id ? "selected" : ""}>${esc(c.name)}</option>`;
+      const autoName = s && s.auto ? s.name : here[0]?.name;
+      const select = `<select data-do="air-sensor" data-metric="${m}" title="Capteur utilisé pour cette mesure">
+        <option value="" ${(!s || s.auto) && !air.none.includes(m) ? "selected" : ""}>Automatique${autoName ? ` (${esc(autoName)})` : " : aucun dans la pièce"}</option>
+        ${here.length ? `<optgroup label="Dans la pièce">${here.map(opt).join("")}</optgroup>` : ""}
+        ${elsewhere.length ? `<optgroup label="Ailleurs dans la maison">${elsewhere.map(opt).join("")}</optgroup>` : ""}
+        <option value="none" ${air.none.includes(m) ? "selected" : ""}>Ne pas suivre cette mesure</option></select>`;
+      const issue = sum?.issues.find((i) => i.metric === m);
+      return `<div class="air-eq ${s?.level || "off"}">
+        <span class="air-ic ${s?.level || "off"}"><ha-icon icon="${AIR_ICONS[m]}"></ha-icon></span>
+        <div class="air-name"><b>${esc(AIR_NAMES[m])}</b><small>${esc(issue ? issue.advice : !s ? "Non suivie" : s.level == null ? "Ne répond pas en ce moment" : s.index ? "Indice COV (0 à 500)" : "Dans les recommandations")}</small></div>
+        <b class="air-v ${s?.level || ""}">${s ? esc(airValue(this._hass, s)) : ""}</b>
+        ${select}
+      </div>`;
+    };
+    const comfort = air.comfort?.length ? `<div class="pref-toggle toggle-row air-sync"><div class="tr-text"><label class="tr-title" for="air-sync">Recopier les seuils sur l'écran du capteur</label>
+        <small>${helpText(`Le capteur a ses propres réglages de confort (${air.comfort.map((c) => COMFORT_NAMES[c.key] || c.key).join(", ")}). Avantium y écrit ses seuils orange d'humidité et de température, et les remet à jour quand vous les changez dans Général : l'écran du capteur affiche alors les mêmes alertes qu'Avantium.`)}</small></div>
+        <label class="toggle"><input type="checkbox" id="air-sync" data-do="air-sync" ${air.sync ? "checked" : ""}></label></div>` : "";
+    return `<div class="card air-card">
+      <div class="kind-head"><ha-icon icon="mdi:air-filter"></ha-icon><h2>Qualité de l'air</h2>${head}</div>
+      <p class="subtitle">${helpText("Avantium repère tout seul les capteurs de la pièce : CO₂, COV, formaldéhyde, particules fines, humidité et température. Une pastille discrète s'affiche sur la pièce, avec l'humidité en vert tant que tout va bien ; elle passe en orange ou en rouge dès qu'une mesure sort des recommandations. Les seuils se règlent pour toute la maison dans Général › Qualité de l'air.")}</p>
+      ${metrics.length ? `<div class="air-list">${metrics.map(row).join("")}</div>`
+        : `<p class="empty small">Aucun capteur de qualité de l'air, d'humidité ou de température dans cette pièce. Dès qu'un capteur rangé ici apparaît dans Home Assistant, il est pris en compte.</p>`}
+      ${comfort}
     </div>`;
   }
 

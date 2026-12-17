@@ -1,6 +1,7 @@
 /** Usage view of the "Pièces" tab: room cards, plan, Pilotage (live cards), YAML popup. Methods mixed into AvantiumTabRooms. */
 const V = new URL(import.meta.url).search;
 const { emptyState } = await import(`../components/theme.js${V}`);
+const { airBubble } = await import(`../cards/avantium-cards.js${V}`);
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
 export class UsageMethods {
@@ -145,9 +146,16 @@ export class UsageMethods {
       ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"} · ${who}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon>${presence != null ? `<i class="pbadge ${presence ? "on" : ""}" title="${who}"></i>` : ""}</button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
       ${r.battery_alert ? `<span class="ubatt ${r.battery_alert.level}" title="${esc(r.battery_alert.text)} : ${esc(r.battery_alert.names.join(", "))}"><ha-icon icon="${r.battery_alert.level === "vide" ? "mdi:battery-alert-variant-outline" : r.battery_alert.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low"}"></ha-icon>${r.battery_alert.count > 1 ? `<b>${r.battery_alert.count}</b>` : ""}</span>` : ""}
+      ${this._airBadge(r)}
       ${this._lockBadge(r)}
       ${en ? this._coverBtn(r) : ""}
     </div>`;
+  }
+
+  /** Air quality of the room, discreet: its humidity in green, or what needs attention. */
+  _airBadge(r) {
+    const a = airBubble(this._hass, r);
+    return a ? `<span class="uair ${a.level}" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}</span>` : "";
   }
 
   _renderPilot(r) {

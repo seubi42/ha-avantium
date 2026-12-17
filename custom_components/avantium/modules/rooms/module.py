@@ -66,6 +66,7 @@ from ...core.room_light import (
     zone_setting,
 )
 from ...module import AvantiumModule
+from .air import AIR_ACTIONS, AirMixin
 from .engine import RoomEngine
 from .engine_const import BLANC, JOURNAL_KEEP, JOURNAL_MAX, JOURNAL_SAVE_DELAY_S, NATUREL
 
@@ -138,7 +139,7 @@ _REGISTRY_EVENTS = (
 )
 
 
-class RoomsModule(AvantiumModule):
+class RoomsModule(AirMixin, AvantiumModule):
     """Owner of the rooms view and of the validated room equipment."""
 
     key = "rooms"
@@ -192,6 +193,7 @@ class RoomsModule(AvantiumModule):
         self._batt_ids: dict[str, str] = {}  # watched entity -> device (item) id
         self._batt_watched: tuple[str, ...] = ()
         self._batt_unsub: CALLBACK_TYPE | None = None
+        self._air_init()
 
     # ------------------------------------------------------------ lifecycle
     async def async_start(self) -> None:
@@ -229,6 +231,7 @@ class RoomsModule(AvantiumModule):
         }
         self._engine_state = dict(stored.get("state", {}))
         self._load_batteries(stored.get("batteries"))
+        self._load_air(stored.get("air"))
         await self._load_journal()
         for event_type in _REGISTRY_EVENTS:
             self._unsubs.append(self.hass.bus.async_listen(event_type, self._async_registry_changed))
@@ -237,6 +240,8 @@ class RoomsModule(AvantiumModule):
             self._unsubs.append(natural.add_listener(self._natural_light_changed))
         self._sync_engines()
         self._watch_batteries()
+        self._watch_air()
+        self.hass.async_create_task(self._air_sync())
 
     @callback
     def _natural_light_changed(self) -> None:
@@ -484,6 +489,7 @@ class RoomsModule(AvantiumModule):
         if self._batt_unsub is not None:
             self._batt_unsub()
             self._batt_unsub = None
+        self._stop_air()
         for engine in self.engines.values():
             engine.async_stop()
         await self._journal_store.async_save(self._journal_data())
@@ -497,6 +503,7 @@ class RoomsModule(AvantiumModule):
         self._rooms = None
         self._sync_engines()
         self._watch_batteries()
+        self._watch_air()
         self._notify()
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -979,6 +986,8 @@ class RoomsModule(AvantiumModule):
             if item_id not in self._batt["acked"]:
                 self._batt["acked"].append(item_id)
             self._save()
+        elif action in AIR_ACTIONS:
+            await self._air_action(action, changes)
         elif action == "invalidate_room":
             self._forget(changes["area_id"])
         else:
@@ -1101,6 +1110,7 @@ class RoomsModule(AvantiumModule):
             "appearance": self._appearance,
             "user_appearance": self._user_appearance,
             "batteries": self._batt,
+            "air": self._air,
         })
 
     def for_user(self, snapshot: dict[str, Any], user_id: str | None) -> dict[str, Any]:
@@ -1148,7 +1158,9 @@ class RoomsModule(AvantiumModule):
         for item in self.battery_items():
             if item["area_id"]:
                 by_area.setdefault(item["area_id"], []).append(item)
-        data = [self._room_data(room, by_area.get(room.area.id, [])) for room in rooms]
+        air_found = self._collect_air()
+        self._air_refresh(air_found)
+        data = [{**self._room_data(room, by_area.get(room.area.id, [])), "air": self._air_room(room.area.id, air_found)} for room in rooms]
         return {
             "labels": labels,
             "missing_labels": sum(not label["exists"] for label in labels),
@@ -1170,6 +1182,7 @@ class RoomsModule(AvantiumModule):
             "pref_groups": PREF_GROUPS,
             "battery_threshold": self._batt["threshold"],
             "battery_range": list(batteries.THRESHOLD_RANGE),
+            "air_settings": self.air_settings(),
             "rooms": data,
             "stats": {
                 "managed": sum(r["managed"] for r in data),

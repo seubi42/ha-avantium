@@ -247,9 +247,36 @@ export const STYLES = `
   .ubatt ha-icon { --mdc-icon-size: 18px; }
   .ubatt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 14%, var(--secondary-background-color)); }
   @keyframes av-batt-in { from { opacity: 0; transform: scale(.85); } }
+  .uair { flex: none; height: 28px; padding: 0 9px 0 6px; box-sizing: border-box; border-radius: 14px; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 13%, transparent); }
+  .uair ha-icon { --mdc-icon-size: 15px; }
+  .uair.warn, .rh-air.warn { color: var(--avantium-air-warn, #ffb547); background: color-mix(in srgb, var(--avantium-air-warn, #ffb547) 15%, transparent); }
+  .uair.alert, .rh-air.alert { color: var(--avantium-air-alert, #ff6b6b); background: color-mix(in srgb, var(--avantium-air-alert, #ff6b6b) 15%, transparent); }
+  .rh-air { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 9px 0 6px; margin-left: 4px; border: 0; border-radius: 11px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 13%, transparent); }
+  .rh-air ha-icon { --mdc-icon-size: 15px; }
   .rh-batt { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px 0 6px; margin-left: 4px; border: 0; border-radius: 11px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 15%, transparent); }
   .rh-batt ha-icon { --mdc-icon-size: 15px; }
   .rh-batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 15%, transparent); }
+  /* Configuration: air quality of the room */
+  .air-count { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 11px; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 14%, transparent); }
+  .air-count.warn { color: var(--avantium-air-warn, #ffb547); background: color-mix(in srgb, var(--avantium-air-warn, #ffb547) 15%, transparent); }
+  .air-count.alert { color: var(--avantium-air-alert, #ff6b6b); background: color-mix(in srgb, var(--avantium-air-alert, #ff6b6b) 15%, transparent); }
+  .air-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .air-eq { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 14px; border-radius: 16px; background: var(--av-soft, rgba(127,127,127,.08)); }
+  .air-eq.off { opacity: .7; }
+  .air-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft2, rgba(127,127,127,.14)); color: var(--secondary-text-color); }
+  .air-ic ha-icon { --mdc-icon-size: 19px; }
+  .air-ic.ok { color: var(--avantium-air-ok, #66bb6a); }
+  .air-ic.warn { color: var(--avantium-air-warn, #ffb547); background: color-mix(in srgb, var(--avantium-air-warn, #ffb547) 16%, transparent); }
+  .air-ic.alert { color: var(--avantium-air-alert, #ff6b6b); background: color-mix(in srgb, var(--avantium-air-alert, #ff6b6b) 16%, transparent); }
+  .air-name { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+  .air-name b { font-weight: 600; }
+  .air-name small { font-size: 12px; color: var(--secondary-text-color); }
+  .air-v { min-width: 64px; text-align: right; font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .air-v.warn { color: var(--avantium-air-warn, #ffb547); }
+  .air-v.alert { color: var(--avantium-air-alert, #ff6b6b); }
+  .air-eq select { flex: 0 1 240px; min-width: 0; height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--av-soft2, rgba(127,127,127,.14)); color: var(--primary-text-color); font: inherit; font-size: 13px; }
+  .air-sync { margin-top: 14px; }
+  @media (max-width: 600px) { .air-eq select { flex: 1 1 100%; } }
   /* Configuration: cells and batteries of the room */
   .batt-count { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 11px; color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 15%, transparent); }
   .batt-count.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 15%, transparent); }

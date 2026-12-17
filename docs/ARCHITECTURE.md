@@ -23,7 +23,8 @@ custom_components/avantium/
 │   ├── room_light.py    Variateur : puissance par lampe, température locale
 │   ├── themes.py        Thèmes : quoi envoyer à chaque lampe (plan)
 │   ├── schedule.py      Habitudes de la semaine (présence, sommeil)
-│   └── batteries.py     Piles et batteries : statut, seuil, pastille
+│   ├── batteries.py     Piles et batteries : statut, seuil, pastille
+│   └── air.py           Qualité de l'air : mesures, seuils, pastille
 ├── modules/             Une fonctionnalité = un sous-dossier
 │   ├── natural_light/
 │   │   ├── module.py    Logique HA : minuterie, publication, aperçu
@@ -426,3 +427,29 @@ seul élément, rangé dans la pièce de l'entité ou de son appareil.
   fiche, l'écran Pièces (et son bandeau résumé) et le plan. Aucune
   notification : les changements d'état des entités suivies rafraîchissent
   seulement le panneau et les cartes.
+
+## Qualité de l'air
+
+Règles pures dans `core/air.py`, suivi dans `modules/rooms/air.py` (mixin
+`AirMixin` du module rooms, section « air » du stockage).
+
+- **Capteurs** : `sensor` hors entités de configuration et de diagnostic, par
+  classe (`carbon_dioxide`, `volatile_organic_compounds[_parts]`, `pm25`,
+  `humidity`, `temperature`) ; le formaldéhyde n'a pas de classe et se
+  reconnaît au nom (`formald`, `hcho`, `ch2o`). Une mesure par pièce : choix à
+  la main (`set_air_sensor`, `none` = non suivie), sinon un capteur de la pièce,
+  l'appareil qui mesure le plus de choses sur l'air d'abord. Unités ramenées à
+  celles des seuils (°F, mg/m³, ppm…) ; un COV sans unité est un indice 0-500.
+- **Seuils** (`set_air_settings`, `reset_air_settings`, admin) : orange et
+  rouge, des deux côtés pour l'humidité et la température. Valeurs conseillées
+  dans `DEFAULTS`. Hystérésis par mesure (`MARGINS`) : un niveau ne cesse
+  qu'une fois la valeur repassée de ce pas sous le seuil.
+- **Pastille** : `air.summary` de chaque pièce (`None` sans capteur) : niveau,
+  mesure montrée (la pire, sinon celle choisie dans Général, l'humidité par
+  défaut), conseils. Le serveur ne prévient le panneau que quand un niveau
+  change ; les valeurs sont lues en direct dans `hass.states` par les cartes
+  (`airBubble` dans `cards/avantium-cards.js`).
+- **Écran du capteur** (`set_air_sync`, par pièce) : les entités `number`
+  `*comfort_humidity_min/max` et `*comfort_temperature_min/max` de l'appareil
+  qui mesure l'humidité ou la température reçoivent les seuils orange, à
+  chaque changement de seuil et au démarrage.

@@ -12,7 +12,7 @@ const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
-const { batteryIcon } = await import(`../cards/avantium-cards.js${V}`);
+const { batteryIcon, airBubble } = await import(`../cards/avantium-cards.js${V}`);
 const { paintRanges, skeletonCards, emptyState, morph } = await import(`../components/theme.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
@@ -186,6 +186,16 @@ class AvantiumTabRooms extends HTMLElement {
         this._usageView = el.dataset.value;
         localStorage.setItem("avantium.usageView", this._usageView);
         this._render();
+        break;
+      case "air-open":
+        this._roomTab = this._isConfig() ? "configuration" : "pilotage";
+        this._render();
+        this._syncUrl();
+        requestAnimationFrame(() => {
+          const root = this.shadowRoot;
+          if (this._isConfig()) root.querySelector(".air-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          else root.querySelector("avantium-room-card")?._open?.("air");
+        });
         break;
       case "batt-open":
         // Admin in configuration: the room's list; otherwise the popup of the room card.
@@ -423,7 +433,11 @@ class AvantiumTabRooms extends HTMLElement {
   _onChange(ev) {
     const el = ev.target;
     const { do: action, area, entity } = el.dataset;
-    if (action === "batt-ref") {
+    if (action === "air-sensor") {
+      this._act({ action: "set_air_sensor", area_id: this._view.area, metric: el.dataset.metric, entity_id: el.value || null }, "Capteur enregistré");
+    } else if (action === "air-sync") {
+      this._act({ action: "set_air_sync", area_id: this._view.area, on: el.checked }, el.checked ? "Les seuils sont recopiés sur le capteur" : "Le capteur garde ses propres réglages");
+    } else if (action === "batt-ref") {
       this._act({ action: "set_battery", id: el.dataset.id, changes: { ref: el.value } }, "Référence enregistrée");
     } else if (action === "batt-threshold") {
       this._act({ action: "set_battery", id: el.dataset.id, changes: { threshold: el.value ? Number(el.value) : null } }, "Seuil enregistré");
@@ -649,7 +663,9 @@ class AvantiumTabRooms extends HTMLElement {
       if (amb) parts.push(esc(amb.name) + (en.ambiance === "naturel" && en.kelvin ? ` ${Math.round(en.kelvin)} K` : ""));
     } else parts.push(en?.phase === "sommeil" ? "Sommeil" : "Éteinte");
     const b = r.battery_alert;
-    return parts.join(" · ") + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "");
+    const a = airBubble(this._hass, r);
+    return parts.join(" · ") + (a ? ` <button class="rh-air ${a.level}" data-do="air-open" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}${a.level !== "ok" ? ` · ${esc(a.text)}` : ""}</button>` : "")
+      + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "");
   }
 
   /** Another room, on the same sub-tab when it exists there. */
