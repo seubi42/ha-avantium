@@ -139,7 +139,9 @@ export const kelvinGradient = (from, to, steps = 12) => {
  *  - `data-keep` on an element: its children are left alone (filled by code);
  *  - an open <dialog> that the new content does not have is kept.
  */
-const keyOf = (n) => (n.nodeType === 1 ? `${n.localName}#${n.id || n.getAttribute("data-key") || ""}` : `#${n.nodeType}`);
+// A `data-keep` box never stands in for an ordinary one (or the reverse):
+// the old box would keep its children (e.g. the room cards above the plan).
+const keyOf = (n) => (n.nodeType === 1 ? `${n.localName}#${n.id || n.getAttribute("data-key") || ""}${n.hasAttribute("data-keep") ? "!keep" : ""}` : `#${n.nodeType}`);
 
 const syncAttrs = (from, to) => {
   for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
