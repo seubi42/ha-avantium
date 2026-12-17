@@ -172,7 +172,10 @@ async def test_vacances_simulation_lights_habit_rooms(hass: HomeAssistant, house
     assert "simulation" in _engine(hass, prime.id).reason
 
     freezer.move_to(_local(23, 45))  # end of the habit range
-    async_fire_time_changed(hass)
+    # fire_all: the frozen date is in the past, and async_fire_time_changed
+    # compares it to the real wall clock (time.time()), so without it the
+    # one-minute tick only ran when the suite was run before that date.
+    async_fire_time_changed(hass, fire_all=True)
     await hass.async_block_till_done()
     assert hass.states.get("light.prime_eclairage").state == "off"
 
