@@ -204,6 +204,7 @@ class RoomReport:
             "door_sensors": self.door_sensors(),
             "lux": self.lux(),
             "effects": dict(self._effects) if theme else {},
+            "trial": self.trial(),
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
             "controls": self.controls.snapshot() or None,
         }

@@ -486,6 +486,10 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
             "entries": list(engine.journal),
         }
 
+    async def async_try_theme(self, area_id: str, theme: dict[str, Any]) -> None:
+        """Ambiance editor: show a draft in one room for a while."""
+        await self._engine(self._room(area_id).area.id).async_try_theme(theme)
+
     def _engine(self, area_id: str) -> RoomEngine:
         engine = self.engines.get(area_id)
         if engine is None:

@@ -28,7 +28,7 @@ import random
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, Event, callback
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from ...core.discovery import Kind, Room, active_equipment
@@ -53,6 +53,8 @@ from .engine_const import (
     STATE_DEFAULTS,
 )
 from .engine_output import LampOutput
+
+TRIAL_S = 120  # an ambiance tried from the editor stays this long
 from .engine_presence import PresenceRules
 from .engine_report import RoomReport
 from .engine_sleep import SleepWake
@@ -103,6 +105,11 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._t_points: list[LampPoint] = []
         self._t_dark = False  # wake-up in an empty room: no light, only the exit from Sommeil
         self._unsub_transition: CALLBACK_TYPE | None = None
+        # Ambiance tried from the editor (draft, not saved): shown for a while,
+        # then the room goes back to what it was.
+        self._trial: dict[str, Any] | None = None
+        self._trial_unsub: CALLBACK_TYPE | None = None
+        self._trial_until: datetime | None = None
         # Diagnostic: what the engine decided, and what it sent.
         # The journal survives a restart (rooms module, avantium.journal): kept
         # for the room's Historique, for every user.
@@ -167,6 +174,9 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                 unsub()
         self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = self._unsub_transition = None
         self._door_timer = None
+        if self._trial_unsub:
+            self._trial_unsub()
+        self._trial = self._trial_unsub = self._trial_until = None
         self.covers.async_stop()
         self.controls.async_stop()
         for unsub in self._flush.values():
@@ -247,7 +257,13 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         return self.module.prefs(self.area_id)
 
     def profile(self) -> Profile:
+        if self._trial is not None:
+            return Profile.STANDARD
         return Profile(self.state["profile"])
+
+    def lit(self) -> bool:
+        """Lamps driven by the room: on, or an ambiance being tried."""
+        return bool(self.state["on"] or self._trial is not None)
 
     def level(self) -> int:
         prefs = self.prefs()
@@ -267,6 +283,8 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         return text
 
     def theme(self) -> dict[str, Any] | None:
+        if self._trial is not None:
+            return self._trial
         if self.state["ambiance"] in (NATUREL, BLANC):
             return None
         themes = self.module.runtime.modules.get("themes")
@@ -275,6 +293,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
     # ------------------------------------------------------------ automatic
     async def async_turn_on(self, level: float | None = None, source: str = "user") -> None:
         self._last_source = source
+        self._drop_trial()
         if source == "user":
             self._interrupt()
         if level is not None:
@@ -472,7 +491,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self._interrupt()
         self._cancel_pending()
         self._stop_animation()
-        was_on = self.state["on"]
+        was_on = self.state["on"] or self._drop_trial()
         self.state["on"] = False
         self._clear_auto()
         if source == "user" and self.state["control"] == "auto" and self.presence():
@@ -492,6 +511,9 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
 
     async def async_set(self, **changes: Any) -> None:
         """control / ambiance / profile from the panel or the entities."""
+        tried = self._drop_trial()
+        if tried and not self.state["on"]:
+            await self._lamps_off()
         for key, value in changes.items():
             if key == "control" and value not in ("auto", "manuel"):
                 raise ValueError("Contrôle : auto ou manuel")
@@ -506,12 +528,71 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self.module.note_ambiance(self.area_id, changes["ambiance"])
         if "control" in changes and changes["control"] == "auto":
             self.state["suspended"] = False
-        if self.state["on"] and ({"ambiance", "profile"} & changes.keys()):
+        if self.state["on"] and (tried or {"ambiance", "profile"} & changes.keys()):
             self._stop_animation()
             self._effects.clear()
             await self.async_apply()
         self.evaluate()
         self._changed()
+
+    # ------------------------------------------------------- ambiance trial
+    async def async_try_theme(self, theme: dict[str, Any], seconds: int = TRIAL_S) -> None:
+        """Show a draft ambiance in the room for a while, then go back."""
+        if self.room() is None:
+            raise ValueError("Pièce inconnue")
+        if self._trial_unsub:
+            self._trial_unsub()
+        self._trial = theme
+        self._trial_until = dt_util.utcnow() + timedelta(seconds=seconds)
+        self._stop_animation()
+        self._effects.clear()
+        self._log("decision", f"Essai de l'ambiance « {theme['name']} » pendant {max(1, round(seconds / 60))} min")
+
+        async def _end(_now: datetime) -> None:
+            self._trial_unsub = None
+            await self.async_end_trial()
+
+        self._trial_unsub = async_call_later(self.hass, seconds, _end)
+        await self.async_apply()
+        self._notify_trial()
+
+    async def async_end_trial(self) -> None:
+        """End of the trial: the room's own light comes back (or the lamps go off)."""
+        if not self._drop_trial():
+            return
+        self._log("decision", "Fin de l'essai d'ambiance : retour à l'éclairage de la pièce")
+        if self.state["on"]:
+            await self.async_apply()
+        else:
+            await self._lamps_off()
+        self._notify_trial()
+
+    def _drop_trial(self) -> bool:
+        """Forget a running trial (a hand on the room wins); True if there was one."""
+        if self._trial is None:
+            return False
+        if self._trial_unsub:
+            self._trial_unsub()
+        self._trial = self._trial_unsub = self._trial_until = None
+        self._stop_animation()
+        self._effects.clear()
+        return True
+
+    async def _lamps_off(self) -> None:
+        room = self.room()
+        ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
+        if ids:
+            await self._call("turn_off", {"entity_id": ids})
+
+    def _notify_trial(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+        self.module.notify()
+
+    def trial(self) -> dict[str, Any] | None:
+        if self._trial is None or self._trial_until is None:
+            return None
+        return {"name": self._trial["name"], "until": self._trial_until.isoformat()}
 
     # ------------------------------------------------- bedtime and wake-up
     def _interrupt(self) -> None:
@@ -530,7 +611,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
     async def async_apply(self) -> None:
         """Send the room's current light (power + colour/effect) to its lamps."""
         room = self.room()
-        if room is None or not self.state["on"]:
+        if room is None or not self.lit():
             return
         prefs = self.prefs()
         profile = self.profile()
@@ -596,7 +677,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
 
     async def async_follow_natural_light(self) -> None:
         """New natural light reference: only the temperature moves (spec §6.1)."""
-        if not self.state["on"] or self.state["ambiance"] != NATUREL or self.profile() is not Profile.STANDARD:
+        if self._trial is not None or not self.state["on"] or self.state["ambiance"] != NATUREL or self.profile() is not Profile.STANDARD:
             return
         room = self.room()
         if room is None:
@@ -640,7 +721,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
     async def _async_tick(self, now: datetime) -> None:
         theme = self.theme()
         room = self.room()
-        if not theme or not self.state["on"] or room is None or self.profile() is not Profile.STANDARD:
+        if not theme or not self.lit() or room is None or self.profile() is not Profile.STANDARD:
             self._stop_animation()
             return
         period = theme["rgb"]["period_s"]

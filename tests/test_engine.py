@@ -778,3 +778,37 @@ async def test_lamp_back_on_in_dark_room_is_switched_off(hass: HomeAssistant, ho
     hass.states.async_set(ids["bedside"], "off", {"supported_color_modes": ["color_temp"]})
     await hass.async_block_till_done()
     assert len(off) == before
+
+
+async def test_try_draft_ambiance_then_back(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    """Editor « Essayer » : a draft ambiance lights the (dark) room 2 min, then goes back."""
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    hass.states.async_set(ids["lamp"], "off", {"supported_color_modes": ["xy"]})
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["lamp"], "role": "ambient"}])
+    await hass.async_block_till_done()
+    draft = {"name": "Brouillon", "color": "#ff0000", "icon": "mdi:star",
+             "rgb": {"colors": ["#ff0000", "#00ff00"], "animate": False, "period_s": 60}}
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "themes",
+                                    "changes": {"action": "try_theme", "area_id": prime.id, "theme": draft}})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert any(c.data["entity_id"] == ids["lamp"] and c.data.get("rgb_color") == [255, 0, 0] for c in on)
+    # Not saved, room still off
+    assert "brouillon" not in [t["id"] for t in msg["result"]["themes"]]
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    rooms = (await client.receive_json())["result"]
+    room = next(r for r in rooms["rooms"] if r["area_id"] == prime.id)
+    assert room["engine"]["trial"]["name"] == "Brouillon" and room["engine"]["on"] is False
+    before = len(off)
+    freezer.tick(timedelta(seconds=121))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert any(ids["lamp"] in c.data["entity_id"] for c in off[before:])
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    rooms = (await client.receive_json())["result"]
+    assert next(r for r in rooms["rooms"] if r["area_id"] == prime.id)["engine"]["trial"] is None

@@ -39,6 +39,7 @@ class AvantiumTabThemes extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    this.shadowRoot.addEventListener("value-changed", (ev) => this._onIconPicked(ev));
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._dragStart(ev));
     this.shadowRoot.addEventListener("keydown", (ev) => {
       const grip = ev.target.closest?.(".grip");
@@ -112,6 +113,31 @@ class AvantiumTabThemes extends HTMLElement {
     if (first) this._load();
   }
 
+  async _loadRooms() {
+    if (this._rooms || this._roomsLoading) return;
+    this._roomsLoading = true;
+    try {
+      const data = await this._hass.callWS({ type: "avantium/module/get", module: "rooms" });
+      this._rooms = (data.rooms || []).filter((r) => r.managed).map((r) => ({ area_id: r.area_id, name: r.name }));
+    } catch (_err) {
+      this._rooms = [];
+    }
+    this._roomsLoading = false;
+    if (this._draft) this._render();
+  }
+
+  /** « Essayer dans… » : the draft shown in one room for 2 minutes, not saved. */
+  _tryControls(d) {
+    this._loadRooms();
+    const rooms = this._rooms || [];
+    if (!rooms.length) return "";
+    if (!rooms.some((r) => r.area_id === this._tryRoom)) this._tryRoom = rooms[0].area_id;
+    return `<span class="try" title="Montre cette ambiance (même non enregistrée) dans la pièce pendant 2 minutes, puis la pièce revient à son éclairage">
+        <select class="try-room" aria-label="Pièce où essayer">${rooms.map((r) => `<option value="${esc(r.area_id)}" ${r.area_id === this._tryRoom ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
+        <button class="btn ghost" data-do="try" ${d.name?.trim() ? "" : "disabled"}><ha-icon icon="mdi:eye-outline"></ha-icon>Essayer 2 min</button>
+      </span>`;
+  }
+
   async _load() {
     try {
       this._data = await this._hass.callWS({ type: "avantium/module/get", module: MODULE });
@@ -165,6 +191,14 @@ class AvantiumTabThemes extends HTMLElement {
         this._draft = null;
         this._render();
         break;
+      case "try": {
+        const area = this.shadowRoot.querySelector("select.try-room")?.value || this._tryRoom;
+        if (!area) break;
+        this._tryRoom = area;
+        const room = (this._rooms || []).find((r) => r.area_id === area);
+        this._act({ action: "try_theme", area_id: area, theme: d }, `Essai dans ${room ? room.name : "la pièce"} pendant 2 min, puis retour`);
+        break;
+      }
       case "save":
         this._act({ action: "save_theme", theme: d }, "Ambiance enregistrée", () => { this._draft = null; });
         break;
@@ -229,6 +263,30 @@ class AvantiumTabThemes extends HTMLElement {
     }
   }
 
+  /** Home Assistant's icon picker (search + preview) is loaded on demand by HA: ask for it once. */
+  async _loadIconPicker() {
+    if (this._pickerAsked || customElements.get("ha-icon-picker")) return;
+    this._pickerAsked = true;
+    try {
+      const helpers = await window.loadCardHelpers?.();
+      const card = await helpers?.createCardElement({ type: "button", entity: "sun.sun" });
+      await card?.constructor?.getConfigElement?.();
+      await Promise.race([customElements.whenDefined("ha-icon-picker"), new Promise((r) => setTimeout(r, 4000))]);
+    } catch (err) {
+      return; // the text field stays
+    }
+    if (customElements.get("ha-icon-picker") && this._draft) this._render();
+  }
+
+  _onIconPicked(ev) {
+    if (!this._draft || !ev.target.matches?.("ha-icon-picker")) return;
+    const icon = String(ev.detail?.value || "").trim();
+    if (!icon) return;
+    this._draft.icon = icon;
+    this.shadowRoot.querySelector(".id-preview ha-icon")?.setAttribute("icon", icon);
+    this.shadowRoot.querySelectorAll(".preset[data-do=icon-preset]").forEach((b) => b.classList.toggle("active", b.dataset.icon === icon));
+  }
+
   _onInput(ev) {
     const el = ev.target;
     const d = this._draft;
@@ -255,6 +313,7 @@ class AvantiumTabThemes extends HTMLElement {
     const el = ev.target;
     const d = this._draft;
     if (!d) return;
+    if (el.matches("select.try-room")) { this._tryRoom = el.value; return; }
     if (el.dataset.field === "animate") { d.rgb.animate = el.checked; this._render(); }
     else if (el.dataset.field === "white-off") { d.white.off = el.checked; this._render(); }
   }
@@ -289,7 +348,14 @@ class AvantiumTabThemes extends HTMLElement {
     morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${body}</div>
       <div class="toast ${this._error && this._data ? "error-toast" : ""} ${(this._error && this._data) || this._flash ? "show" : ""}">${esc((this._data && this._error) || this._flash || "")}</div>`);
-    if (this._draft) this._paintPreview();
+    if (this._draft) {
+      this._paintPreview();
+      const picker = this.shadowRoot.querySelector("ha-icon-picker");
+      if (picker) {
+        picker.hass = this._hass;
+        if (picker.value !== this._draft.icon) picker.value = this._draft.icon;
+      } else this._loadIconPicker();
+    }
     paintRanges(this.shadowRoot);
     if ((this._flash || this._error) && !this._busy) {
       clearTimeout(this._toastTimer);
@@ -371,7 +437,9 @@ class AvantiumTabThemes extends HTMLElement {
           <div class="id-preview"><span class="theme-icon big"><ha-icon icon="${esc(d.icon)}"></ha-icon></span></div>
           <div class="id-fields">
             <label class="field"><span>Nom</span><input type="text" maxlength="40" data-field="name" value="${esc(d.name)}" placeholder="Ex. Forêt, Cinéma, Noël…"></label>
-            <label class="field"><span>Icône <small>(nom Material Design, ex. mdi:forest)</small></span><input type="text" data-field="icon" value="${esc(d.icon)}"></label>
+            ${customElements.get("ha-icon-picker")
+              ? `<div class="field"><span>Icône <small>(cherchez en anglais : forest, fire, star…)</small></span><ha-icon-picker data-key="icon-picker" data-field="icon-picker"></ha-icon-picker></div>`
+              : `<label class="field"><span>Icône <small>(nom Material Design, ex. mdi:forest)</small></span><input type="text" data-field="icon" value="${esc(d.icon)}"></label>`}
             <div class="presets">${ICON_PRESETS.map((i) => `<button class="icon-btn preset ${i === d.icon ? "active" : ""}" data-do="icon-preset" data-icon="${i}" title="${i}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}</div>
             <div class="field"><span>Couleur de l'ambiance</span><div class="presets">${COLOR_PRESETS.map((c) => `<button class="color-preset ${c === d.color ? "active" : ""}" data-do="color-preset" data-color="${c}" style="background:${c}"></button>`).join("")}<label class="color-pick" title="Autre couleur"><input type="color" data-field="color" value="${esc(d.color)}"><ha-icon icon="mdi:eyedropper-variant"></ha-icon></label></div></div>
           </div>
@@ -414,6 +482,7 @@ class AvantiumTabThemes extends HTMLElement {
       <div class="actions">
         ${d.id ? `<button class="btn danger" data-do="delete">${this._confirmDelete ? "Confirmer la suppression" : `<ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer`}</button>` : ""}
         <span class="spacer"></span>
+        ${this._tryControls(d)}
         <button class="btn ghost" data-do="cancel">Annuler</button>
         <button class="btn primary" data-do="save" ${d.name?.trim() ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>Enregistrer</button>
       </div>
@@ -581,7 +650,9 @@ const STYLES = `
   .warn { color: var(--avantium-warning, #ffb74d); margin-top: 4px; }
   .orphan { opacity: .7; }
   .empty { padding: 16px; text-align: center; color: var(--secondary-text-color); background: var(--av-soft); border-radius: 16px; }
-  .actions { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--primary-background-color) 30%); }
+  .try { display: inline-flex; align-items: center; gap: 6px; }
+  .try select { height: 36px; border: none; border-radius: 18px; padding: 0 12px; background: var(--avantium-soft, rgba(127,127,127,.12)); color: var(--primary-text-color); font: inherit; max-width: 160px; }
+  .actions { flex-wrap: wrap; display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--primary-background-color) 30%); }
   .spacer { flex: 1; }
 `;
 
