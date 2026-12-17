@@ -38,7 +38,36 @@ jobs:
           node-version: "22"
       - name: node --check
         run: |
-          find custom_components/avantium/panel/frontend -name '*.js' -print0 | xargs -0 -n1 node --check
+          # As ES modules: a plain node --check misses some module errors (duplicate names).
+          for f in $(find custom_components/avantium/panel/frontend tests_frontend -name '*.js'); do
+            node --input-type=module --check < "$f" || { echo "Erreur JS : $f"; exit 1; }
+          done
+
+  panel:
+    name: Panneau dans Chrome (faux Home Assistant)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - name: Install
+        run: |
+          pip install -r requirements_test.txt playwright
+          python -m playwright install --with-deps chromium
+      - name: Données de test (vraie intégration dans pytest)
+        run: AVANTIUM_FRONTEND_FIXTURES=/tmp/fixtures.json pytest -q tests/test_frontend_fixtures.py
+      - name: Chaque vue, grand écran et téléphone
+        run: AVANTIUM_FRONTEND_FIXTURES=/tmp/fixtures.json python tests_frontend/run.py --shots /tmp/shots
+      - name: Captures en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-panneau
+          path: /tmp/shots
 
   json:
     name: Manifest and translations

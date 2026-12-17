@@ -23,7 +23,8 @@ propose un rôle pour chacun, et crée lui-même les étiquettes manquantes.
 | **Volets** | Fermeture au coucher du soleil, ouverture au lever (sauf si la pièce dort), pause après une commande manuelle. |
 | **Habitudes de la semaine** | Planning de présence et de sommeil, utile sans capteur ou en secours d'un capteur. |
 | **Cartes** | Cartes Lovelace façon Bubble Card (`custom:avantium-room-card`, `-power-`, `-presence-`, `-dimmer-`, `-lights-`, `-ambiance-`, `-covers-card`), en mode détaillé ou compact. Style réglable : un style « Maison » dans Général › Apparence (forme, fond, couleur d'accent, densité jusqu'au mode Mural), que chaque utilisateur peut remplacer par son style personnel (« Pour moi », ou le bouton palette du panneau pour les non-admins), et que chaque carte peut passer « Sur mesure » dans son éditeur ; sous-boutons au choix sur la pilule de la pièce. |
-| **Piles et batteries** | Surveillance silencieuse, pièce par pièce : Avantium trouve seul les appareils qui annoncent leur batterie (y compris les entités de diagnostic, et la référence de pile de Battery Notes si elle est installée). Rien ne s'affiche tant que tout va bien ; une pastille apparaît sur la fiche, les cartes de pièce, l'écran Pièces et le plan quand une pile est à changer ou une batterie à recharger, puis disparaît d'elle-même. Dans la Configuration matérielle : pile, batterie ou ignoré, référence, seuil par appareil (seuil de la maison : 20 %), bouton « Pile changée ». Aucune notification. |
+| **Piles et batteries** | Surveillance silencieuse, pièce par pièce : Avantium trouve seul les appareils qui annoncent leur batterie (y compris les entités de diagnostic, et la référence de pile de Battery Notes si elle est installée). Rien ne s'affiche tant que tout va bien ; une pastille apparaît sur la fiche, les cartes de pièce, l'écran Pièces et le plan quand une pile est à changer ou une batterie à recharger, puis disparaît d'elle-même. Dans la Configuration matérielle : pile, batterie ou ignoré, référence, seuil par appareil (seuil de la maison : 20 %), bouton « Pile changée ». Aucune notification ; pour vos automatisations : `sensor.avantium_piles_a_changer` (nombre, appareils et pièces en attributs). |
+| **Appareils injoignables** | Une lampe, un capteur ou un volet d'une pièce gérée qui reste indisponible plus de 10 minutes : pastille discrète sur la fiche, les cartes et l'écran Pièces, rien de plus. `sensor.avantium_injoignables` pour vos automatisations. |
 | **Qualité de l'air** | Avantium trouve seul les capteurs de chaque pièce (CO₂, COV, formaldéhyde, PM2,5, humidité, température), en préférant l'appareil dédié à l'air ; chaque mesure peut être choisie à la main dans la Configuration de la pièce. Une pastille discrète (fiche, cartes de pièce, écran Pièces, plan) montre la température et l'humidité en vert tant que tout va bien (« 21° 47% »), puis la mesure en cause en orange ou en rouge, avec un conseil (« Aérer »…). Seuils de la maison dans Général › Qualité de l'air, avec les valeurs conseillées. Un capteur à écran qui a ses propres réglages de confort (Sonoff SNZB-02D) peut recevoir les seuils d'Avantium, pièce par pièce. Option de carte `air: false` pour cacher la pastille. |
 | **Végétaux** | Un mode à part, qu'on ouvre avec le bouton feuille du panneau : rien n'apparaît dans l'usage des pièces. Le plan passe en sourdine et seuls les pots de plantes ont de la couleur, avec un anneau qui se remplit selon l'humidité de la terre (vert, soif, sec, trop d'eau). Les capteurs d'humidité du sol (COOLO CS-201Z…) sont trouvés seuls et proposés ; on place chaque pot d'un appui sur le plan et on le glisse pour le déplacer. Chaque plante suit un genre (plante verte, tropicale, cactus, fleurie, aromatique) ou passe « sur mesure ». Fiche : jauge, courbe des 7 jours, air, pile, dernier arrosage (repéré seul quand l'humidité remonte d'un coup). Rappel quotidien et alerte « terre sèche » en option, `sensor.avantium_plantes_a_arroser`, carte `custom:avantium-plants-card` et option `layer: vegetaux` de la carte plan. |
 | **Diagnostic** | Dans la fiche de chaque pièce (mode Configuration) : pourquoi elle fait ce qu'elle fait, ce que le moteur voit, lampes réelles contre cibles, dernières commandes, journal. |
@@ -93,6 +94,7 @@ Mon thème:
 | `--avantium-amber` | `#ffb547` | Icônes ambrées des cartes |
 | `--avantium-ambiance` | `#8b6cff` | Ambiance active |
 | `--avantium-battery` / `--avantium-battery-empty` | `#ffb547` / `#ff6b6b` | Pastille pile faible / presque vide |
+| `--avantium-unreachable` | `#b0b3bb` | Pastille appareil injoignable (après 10 min) |
 | `--avantium-air-ok` / `--avantium-air-warn` / `--avantium-air-alert` | `#66bb6a` / `#ffb547` / `#ff6b6b` | Pastille qualité de l'air |
 | `--avantium-manual` | `#64b5f6` | Mode manuel, valeur figée |
 | `--avantium-simulation` | `#ce93d8` | Heure simulée, thèmes |
@@ -125,4 +127,18 @@ pytest
 
 Les tests tournent aussi sur GitHub à chaque push (`.github/workflows/tests.yml`) :
 pytest avec Home Assistant, erreurs Python, syntaxe JavaScript, JSON et
-cohérence des numéros de version (`const.py`, `manifest.json`, `pyproject.toml`).
+cohérence des numéros de version (`const.py`, `manifest.json`, `pyproject.toml`),
+et le panneau ouvert dans Chrome sur un faux Home Assistant.
+
+### Tester le panneau dans Chrome
+
+Les données viennent de la vraie intégration (une maison de test dans pytest),
+puis chaque vue et chaque carte est ouverte en grand écran et sur téléphone :
+aucune erreur JavaScript, textes attendus présents, une saisie en cours non
+effacée par un rafraîchissement.
+
+```bash
+pip install playwright && python -m playwright install chromium   # ou Chrome installé
+AVANTIUM_FRONTEND_FIXTURES=/tmp/fixtures.json pytest -q tests/test_frontend_fixtures.py
+AVANTIUM_FRONTEND_FIXTURES=/tmp/fixtures.json python tests_frontend/run.py --shots /tmp/shots
+```

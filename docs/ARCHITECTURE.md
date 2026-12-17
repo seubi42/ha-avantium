@@ -155,7 +155,16 @@ Module `modules/rooms/`, logique pure dans `core/discovery.py`.
 - **Variateur du Pilotage** : action `dimmer` calculée côté serveur avec
   `core/room_light.py` (puissance de chaque lampe et température), le niveau
   est mémorisé par profil.
-- Entité : `sensor.avantium_pieces_gerees`. Le panneau passe par
+- Entités : `sensor.avantium_pieces_gerees`, `sensor.avantium_piles_a_changer`,
+  `sensor.avantium_injoignables` (appareil indisponible depuis 10 min, `unreachable.py`).
+- Rafraîchissement (v0.52.0) : le panneau et les cartes suivent l'avis
+  `avantium/module/subscribe` ; une relecture de secours toutes les 2 min
+  seulement (`components/shared.js`, `ModuleStore`). Les vues se mettent à
+  jour par `morph()`, jamais par `innerHTML`.
+- Essai d'ambiance (v0.52.0) : `themes` › `try_theme` {area_id, theme}
+  montre un brouillon 2 min (`RoomEngine.async_try_theme`), puis la pièce
+  revient à son état ; un geste sur la pièce arrête l'essai.
+- Le panneau passe par
   `avantium/module/update` avec `{"action": ...}` : `create_labels`,
   `manage_area`, `set_bedroom`, `apply_labels`, `assign_entity` (range une entité dans la pièce, en changeant sa pièce HA si besoin, et lui donne son rôle), `validate_room`.
 

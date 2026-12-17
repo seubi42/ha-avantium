@@ -1,0 +1,186 @@
+/** Room cards: shared store of the rooms module and helpers (air, batteries, leaks…). */
+const V = new URL(import.meta.url).search;
+const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
+const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
+
+export const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "covers"];
+export const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets", air: "Qualité de l'air" };
+export const DEFAULT_ICONS = { room: "mdi:home-lightbulb-outline", power: "mdi:power", ambiance: "mdi:palette-outline", dimmer: "mdi:knob", presence: "mdi:motion-sensor", lights: "mdi:lightbulb-group-outline" };
+export const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
+/** "12 min", "2 h 05", "à l'instant": time elapsed since or left until an ISO date. */
+export const span = (ms) => {
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 1) return "moins d'une minute";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
+};
+/** Card look: the user's own style, else the house style (Général › Apparence), unless the card is "Sur mesure". */
+export const APPEARANCE = {
+  forme: [["pilule", "Pilule", "Tout en arrondi, l'esprit Bubble Card"], ["doux", "Doux", "Coins arrondis à 16 px"], ["net", "Net", "Coins à 8 px, plus technique"]],
+  fond: [["plein", "Plein", "La surface des cartes du thème Home Assistant"], ["verre", "Verre", "Translucide : l'image de fond du tableau transparaît"], ["teinte", "Teinté", "Toute la carte prend la couleur de la lumière"]],
+  accent: [["lumiere", "Lumière réelle", "La couleur envoyée aux lampes"], ["ambiance", "Ambiance", "La couleur de l'ambiance choisie"], ["fixe", "Fixe", "Une couleur choisie"]],
+  densite: [["confort", "Confort", "56 px, la taille par défaut"], ["compact", "Compact", "44 px, plus de cartes à l'écran"], ["mural", "Mural", "72 px, pour une tablette au mur"]],
+};
+export const LOOK_DEFAULTS = { forme: "pilule", fond: "plein", accent: "lumiere", densite: "confort", couleur: "#ffb547" };
+export const lookOf = (config, data) => {
+  const house = { ...LOOK_DEFAULTS, ...(data?.appearance || {}) }; // already the user's own style if they chose one
+  if (config?.apparence !== "sur_mesure") return house;
+  const own = {};
+  for (const k of Object.keys(LOOK_DEFAULTS)) if (config[k]) own[k] = config[k];
+  return { ...house, ...own };
+};
+export const SUB_BUTTONS = [["presence", "Présence"], ["covers", "Volets"], ["ambiance", "Ambiance"], ["auto", "Auto"], ["sleep", "Sommeil"], ["lamps", "Lampes"]];
+export const SUB_DEFAULT = ["presence", "covers", "ambiance"];
+
+// ------------------------------------------------------------------ store
+/** One store per HA connection, shared by the panel and every card. */
+export class RoomStore extends ModuleStore {
+  /** Without server push: reload when an Avantium room entity changes (engine decisions). */
+  signature(hass) {
+    const ids = this.data.rooms.flatMap((r) => r.engine_entities || []);
+    return ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.current_option ?? ""}` : ""; }).join(";");
+  }
+
+  room(area) {
+    return this.data?.rooms.find((r) => r.area_id === area || r.name.toLowerCase() === String(area).toLowerCase());
+  }
+}
+
+export const roomStore = (hass) => {
+  const store = sharedStore(hass, "rooms", RoomStore);
+  store.hass = hass;
+  return store;
+};
+
+// ---------------------------------------------------------------- helpers
+/** Water leak detectors of a room that say wet right now (live states). */
+export const leaksOf = (hass, r) => (r?.leaks || []).filter((l) => (hass?.states?.[l.entity_id]?.state ?? (l.wet ? "on" : "off")) === "on");
+export const LEAK_ICON = "mdi:water-alert";
+
+/** Window contacts of a room open right now (live states); `cover` = its shutter when set on the plan. */
+export const openWindows = (hass, r) => (r?.windows || []).filter((w) => (hass?.states?.[w.entity_id]?.state ?? (w.open ? "on" : "off")) === "on");
+export const WINDOW_OPEN_ICON = "mdi:window-open-variant";
+
+/** Batteries: icon of a room's bubble or of one device (cells, battery, empty). */
+/** Confirmed equipment unavailable for 10 min (server side): "1 injoignable". */
+export const unreachText = (r) => { const n = r?.unreachable?.length || 0; return n ? `${n} injoignable${n > 1 ? "s" : ""}` : ""; };
+export const UNREACH_ICON = "mdi:lan-disconnect";
+export const batteryIcon = (b) => (b.level === "vide" || b.status === "vide" ? "mdi:battery-alert-variant-outline" : b.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low");
+/** Air quality: icon of each measure, and the room's bubble read live from the sensors. */
+export const AIR_ICONS = { co2: "mdi:molecule-co2", voc: "mdi:chemical-weapon", hcho: "mdi:flask-outline", pm25: "mdi:blur", humidity: "mdi:water-percent", temperature: "mdi:thermometer" };
+export const AIR_NAMES = { co2: "CO₂", voc: "COV", hcho: "Formaldéhyde", pm25: "PM2,5", humidity: "Humidité", temperature: "Température" };
+export const frNum = (v, digits = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+/** One air reading as shown on a bubble: "52 %", "19,3°", "1 250 ppm". */
+export const airValue = (hass, s) => {
+  const st = hass?.states?.[s.entity_id];
+  const raw = st && !["unavailable", "unknown"].includes(st.state) ? Number(st.state) : s.value;
+  if (raw == null || !Number.isFinite(Number(raw))) return "—";
+  const unit = st?.attributes?.unit_of_measurement || s.unit || "";
+  if (s.metric === "humidity") return `${frNum(raw)} %`;
+  if (s.metric === "temperature") return `${frNum(raw, 1)}°`;
+  if (s.metric === "voc" && s.index) return frNum(raw);
+  return `${frNum(raw, Number(raw) < 10 && !Number.isInteger(Number(raw)) ? 1 : 0)}${unit ? ` ${unit}` : ""}`;
+};
+/** Coloured scale of a measure, from the house thresholds: { min, max, bands: [[from, to, level]] }. */
+export const airScale = (metric, settings, index = false) => {
+  const t = settings?.thresholds;
+  if (!t) return null;
+  if (metric === "humidity" || metric === "temperature") {
+    const [min, max] = metric === "humidity" ? [10, 90] : [10, 32];
+    const k = (x) => t[`${metric}_${x}`];
+    return { min, max, bands: [[min, k("low_alert"), "alert"], [k("low_alert"), k("low_warn"), "warn"], [k("low_warn"), k("high_warn"), "ok"], [k("high_warn"), k("high_alert"), "warn"], [k("high_alert"), max, "alert"]] };
+  }
+  const [warn, alert] = metric === "voc" && index ? settings.voc_index || [150, 250] : [t[`${metric}_warn`], t[`${metric}_alert`]];
+  if (warn == null || alert == null) return null;
+  const max = Math.round(alert * 1.6);
+  return { min: 0, max, bands: [[0, warn, "ok"], [warn, alert, "warn"], [alert, max, "alert"]] };
+};
+export const pctOf = (sc, v) => Math.max(0, Math.min(100, ((v - sc.min) * 100) / (sc.max - sc.min)));
+/** Gauge of one reading: green, orange, red bands with a white mark at the value (9A). */
+export const airGauge = (sc, value) => {
+  if (!sc) return "";
+  const v = Number(value);
+  return `<span class="air-gauge" aria-hidden="true">${sc.bands.map(([f, to, l]) => `<i class="${l}" style="left:${pctOf(sc, f)}%;width:${Math.max(0, pctOf(sc, to) - pctOf(sc, f))}%"></i>`).join("")}${Number.isFinite(v) ? `<em style="left:${pctOf(sc, v)}%"></em>` : ""}</span>`;
+};
+/** Last 24 hours of a sensor, drawn over its coloured bands (the row of the air popup, unfolded). */
+export const airChart = (sc, points) => {
+  if (!points?.length) return `<div class="air-chart empty">Pas encore d'historique sur 24 h.</div>`;
+  const W = 300, H = 90;
+  const t1 = Date.now(), t0 = t1 - 86_400_000;
+  const vals = points.map((p) => p[1]);
+  const lo = Math.min(sc.min, ...vals), hi = Math.max(sc.max, ...vals);
+  const y = (v) => H - ((v - lo) * H) / (hi - lo || 1);
+  const x = (t) => ((Math.max(t0, t) - t0) * W) / (t1 - t0);
+  const bands = sc.bands.map(([f, to, l]) => `<rect class="${l}" x="0" width="${W}" y="${y(Math.min(to, hi))}" height="${Math.max(0, y(Math.max(f, lo)) - y(Math.min(to, hi)))}"/>`).join("");
+  let d = "";
+  points.forEach(([t, v], i) => { d += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; if (points[i + 1]) d += `L${x(points[i + 1][0]).toFixed(1)} ${y(v).toFixed(1)}`; });
+  d += `L${W} ${y(vals[vals.length - 1]).toFixed(1)}`;
+  const minV = Math.min(...vals), maxV = Math.max(...vals);
+  return `<div class="air-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}<path d="${d}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="air-axis"><span>il y a 24 h</span><span>min ${frNum(minV, minV < 10 && !Number.isInteger(minV) ? 1 : 0)} · max ${frNum(maxV, maxV < 10 && !Number.isInteger(maxV) ? 1 : 0)}</span><span>maintenant</span></div></div>`;
+};
+/** 24 h of states of one entity, cached two minutes per entity. */
+export const AIR_HIST = new Map();
+export const airHistory = async (hass, entityId) => {
+  const hit = AIR_HIST.get(entityId);
+  if (hit && Date.now() - hit.at < 120_000) return hit.points;
+  const start = new Date(Date.now() - 86_400_000).toISOString();
+  const res = await hass.callWS({ type: "history/history_during_period", start_time: start, entity_ids: [entityId], minimal_response: true, no_attributes: true, significant_changes_only: false });
+  const points = (res?.[entityId] || []).map((e) => [((e.lu ?? e.lc) ? (e.lu ?? e.lc) * 1000 : Date.parse(e.last_updated || e.last_changed)), Number(e.s ?? e.state)]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
+  AIR_HIST.set(entityId, { at: Date.now(), points });
+  return points;
+};
+/** The room's air bubble, or null (no sensor, or nothing to show while fine). */
+export const airBubble = (hass, r) => {
+  const sum = r?.air?.summary;
+  if (!sum?.metric) return null;
+  const s = r.air.sensors.find((x) => x.metric === sum.metric);
+  const t = r.air.sensors.find((x) => x.metric === "temperature"), h = r.air.sensors.find((x) => x.metric === "humidity");
+  const climate = sum.metric === "climate" && t && h;
+  if (!s && !climate) return null;
+  const lines = r.air.sensors.map((x) => `${AIR_NAMES[x.metric]} : ${airValue(hass, x)}`);
+  const advice = sum.issues.map((i) => i.advice);
+  // Temperature and humidity side by side: « 21° 47% ».
+  const short = (x) => { const v = Number(hass?.states?.[x.entity_id]?.state ?? x.value); return Number.isFinite(v) ? Math.round(v) : "—"; };
+  const value = climate ? `${short(t)}° ${short(h)}%` : airValue(hass, s);
+  return { level: sum.level, metric: sum.metric, icon: climate ? "mdi:home-thermometer-outline" : AIR_ICONS[sum.metric], value, text: sum.text,
+    title: [sum.level === "ok" ? "Qualité de l'air : dans les recommandations" : sum.text, ...lines, ...advice].join("\n") };
+};
+export const ago = (iso) => {
+  if (!iso) return "";
+  const days = Math.floor((Date.now() - new Date(iso)) / 86_400_000);
+  return days < 1 ? "aujourd'hui" : days < 2 ? "hier" : days < 60 ? `il y a ${days} jours` : `il y a ${Math.round(days / 30)} mois`;
+};
+export const active = (r, kind) => r.equipment.filter((e) => e.source === "etiquette" && !e.excluded && e.kind === kind);
+
+export const glowOf = (r, data) => {
+  const en = r.engine;
+  if (!en?.on) return "";
+  if (en.ambiance === "naturel") return kelvinToHex(en.kelvin || r.reference_k);
+  if (en.ambiance === "blanc") return kelvinToHex(r.prefs.white_kelvin);
+  return data.ambiances?.find((a) => a.id === en.ambiance)?.color || "var(--avantium-light, #ffcc80)";
+};
+
+export const presenceOf = (hass, r) => {
+  // The door trigger (room preferences) speaks for the sensors: the engine knows.
+  if (r.engine?.presence_source === "porte") return r.engine.presence;
+  const sensors = active(r, "presence");
+  if (!sensors.length || r.manual_presence != null) return r.manual_presence === "planning" ? r.schedule_now?.presence ?? null : r.manual_presence ?? null;
+  const states = sensors.map((e) => hass.states[e.entity_id]).filter((st) => st && st.state !== "unavailable");
+  if (!states.length) return r.engine?.presence ?? null;
+  return states.some((st) => st.state === "on");
+};
+
+export const luxOf = (hass, r) => {
+  const vals = active(r, "illuminance").map((e) => Number(hass.states[e.entity_id]?.state)).filter(Number.isFinite);
+  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+};
+
+export const lampColor = (st) => {
+  const a = st?.attributes || {};
+  if (st?.state !== "on") return "";
+  if (a.rgb_color && a.color_mode !== "color_temp") return `rgb(${a.rgb_color.join(",")})`;
+  return a.color_temp_kelvin ? kelvinToHex(a.color_temp_kelvin) : "var(--avantium-bulb, #ffd54f)";
+};
+
+// ------------------------------------------------------------------- card
