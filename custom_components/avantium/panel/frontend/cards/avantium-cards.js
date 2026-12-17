@@ -940,7 +940,7 @@ class AvantiumCard extends HTMLElement {
       const cls = fillPos >= 100 ? "is-open" : fillPos <= 0 ? "is-closed" : "is-partial";
       return `<div class="cover-row soft-fill cover-fill ${cls} ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
         <button class="cover-ico ${cls}" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${fillPos}"><ha-icon icon="mdi:window-shutter${fillPos > 0 ? "-open" : ""}"></ha-icon></button>
-        <div class="cover-text"><b>${esc(e.name)}${win ? `<ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="Fenêtre ouverte (${esc(win.name)})"></ha-icon>` : ""}</b><span>${win ? `<em class="win-open-txt">Fenêtre ouverte</em> · ` : ""}${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
+        <div class="cover-text">${win ? `<b class="has-win"><ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="Fenêtre ouverte (${esc(win.name)})"></ha-icon><em class="nm">${esc(e.name)}</em></b>` : `<b>${esc(e.name)}</b>`}<span>${win ? `<em class="win-open-txt">Fenêtre ouverte</em> · ` : ""}${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
         <div class="cover-btns">
           <button class="round" data-act="cover" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="round" data-act="cover" data-value="stop_cover" data-entity="${esc(e.entity_id)}" aria-label="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
@@ -976,7 +976,7 @@ class AvantiumCard extends HTMLElement {
     const open = openWindows(this._hass, r);
     return `<div class="pill soft-fill cover-fill ${pos == null ? "" : pos >= 100 ? "is-open" : pos <= 0 ? "is-closed" : "is-partial"}" style="--fill:${pos ?? 0}">
       <button class="pill-icon ${tone ? "on" : ""}" data-act="covers-auto" title="Auto volets"><ha-icon icon="mdi:window-shutter-auto"></ha-icon></button>
-      <div class="pill-text"><b>${this._title(r)}${open.length ? `<ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="${esc(open.map((w) => w.name).join(", "))} : ouverte"></ha-icon>` : ""}</b><span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
+      <div class="pill-text">${open.length ? `<b class="has-win"><ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="${esc(open.map((w) => w.name).join(", "))} : ouverte"></ha-icon><em class="nm">${this._title(r)}</em></b>` : `<b>${this._title(r)}</b>`}<span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
       <button class="pill-btn" data-act="cover" data-value="open_cover" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
       <button class="pill-btn" data-act="cover" data-value="close_cover" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
     </div>`;
@@ -1191,7 +1191,9 @@ const STYLES = `
   .covers-head .grow { flex: 1; }
   .win-badge { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; font-size: 12px; font-weight: 600; color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 18%, transparent); animation: av-batt-in .4s ease; }
   .win-badge ha-icon { --mdc-icon-size: 15px; }
-  ha-icon.win-open { --mdc-icon-size: 15px; color: var(--avantium-danger, #ef5350); margin-left: 6px; vertical-align: -2px; }
+  b.has-win { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  b.has-win .nm { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ha-icon.win-open { --mdc-icon-size: 16px; flex: none; display: flex; color: var(--avantium-danger, #ef5350); }
   .win-open-txt { font-style: normal; color: var(--avantium-danger-text, #ff8a80); font-weight: 600; }
   .covers-head .mini { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .covers-head .mini ha-icon { --mdc-icon-size: 15px; }
