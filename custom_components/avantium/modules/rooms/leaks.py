@@ -13,7 +13,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, Event, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
-from ...core.discovery import Kind, Room, active_equipment
+from ...core.discovery import Kind, Role, Room, active_equipment
 
 LEAK_NOTIFICATION_ID = "avantium_fuite_eau"
 
@@ -87,3 +87,22 @@ class LeakMixin:
             title="Avantium · Fuite d'eau",
             notification_id=LEAK_NOTIFICATION_ID,
         )
+
+    def _window_room(self, room: Room) -> list[dict[str, Any]]:
+        """Window contacts of a room: those set on a shutter's window in the plan
+        (with that shutter), then the room's own window sensors (role Ouverture)."""
+        covers = {eq.entity.entity_id for eq in active_equipment(room, Kind.COVER)}
+        found: dict[str, dict[str, Any]] = {}
+        plan = getattr(self.runtime.modules.get("plan"), "plan", None) or {}
+        for floor in plan.get("floors") or []:
+            for o in floor.get("openings") or []:
+                if o.get("type") == "window" and o.get("sensor") and o.get("entity") in covers:
+                    found.setdefault(o["sensor"], {"entity_id": o["sensor"], "cover": o["entity"]})
+        for eq in active_equipment(room, Kind.SECURITY):
+            if eq.classification.role == Role.OPENING and eq.entity.device_class == "window":
+                found.setdefault(eq.entity.entity_id, {"entity_id": eq.entity.entity_id, "cover": None})
+        for item in found.values():
+            state = self.hass.states.get(item["entity_id"])
+            item["name"] = state.name if state else item["entity_id"]
+            item["open"] = bool(state and state.state == "on")
+        return list(found.values())

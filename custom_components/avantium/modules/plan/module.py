@@ -60,4 +60,7 @@ class PlanModule(AvantiumModule):
             raise ValueError(f"Action inconnue : {action}")
         self.plan = plan
         self.runtime.store.save_section(self.key, {"plan": plan})
+        rooms = self.runtime.modules.get("rooms")
+        if rooms is not None:
+            rooms._notify()  # window sensors set on a shutter show on the room cards
         return self.snapshot()

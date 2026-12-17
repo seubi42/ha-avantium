@@ -1269,6 +1269,7 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
             "batteries": battery_items or [],
             "battery_alert": batteries.summary(battery_items or []),
             "leaks": self._leak_room(room),
+            "windows": self._window_room(room),
         }
 
     def _equipment_data(self, eq: Equipment, room: Room) -> dict[str, Any]:

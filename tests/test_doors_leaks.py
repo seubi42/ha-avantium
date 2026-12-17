@@ -128,3 +128,23 @@ async def test_water_leak(hass: HomeAssistant, house, entry, hass_ws_client) -> 
     hass.states.async_set(leak, "off", {"device_class": "moisture"})
     await hass.async_block_till_done()
     assert "avantium_fuite_eau" not in persistent_notification._async_get_or_create_notifications(hass)
+
+
+async def test_window_sensor_of_a_shutter(hass: HomeAssistant, house, entry, hass_ws_client) -> None:  # noqa: F811
+    """A contact set on a shutter's window in the plan shows on the room's shutter."""
+    _c, prime, ids, _door, window, _engine = await _room(hass, house, hass_ws_client, radar=True)
+    client = await hass_ws_client(hass)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["cover"], "role": "cover"}])
+    floor = {"id": "f", "name": "RDC", "width": 1000, "height": 800, "grid": 20, "walls": [], "rooms": [], "lights": [],
+             "openings": [{"type": "window", "x": 10, "y": 10, "length": 80, "angle": 0, "entity": ids["cover"], "sensor": "binary_sensor.velux"}]}
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "plan", "changes": {"action": "set_plan", "plan": {"floors": [floor]}}})
+    assert (await client.receive_json())["success"]
+    hass.states.async_set("binary_sensor.velux", "on", {"friendly_name": "Velux", "device_class": "window"})
+    hass.states.async_set(window, "off", {"friendly_name": "Fenêtre", "device_class": "window"})
+    await hass.async_block_till_done()
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    room = next(r for r in (await client.receive_json())["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["windows"] == [
+        {"entity_id": "binary_sensor.velux", "cover": ids["cover"], "name": "Velux", "open": True},
+        {"entity_id": window, "cover": None, "name": "Fenêtre", "open": False},
+    ]

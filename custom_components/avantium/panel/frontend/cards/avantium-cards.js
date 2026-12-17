@@ -144,6 +144,10 @@ export const roomStore = (hass) => {
 export const leaksOf = (hass, r) => (r?.leaks || []).filter((l) => (hass?.states?.[l.entity_id]?.state ?? (l.wet ? "on" : "off")) === "on");
 export const LEAK_ICON = "mdi:water-alert";
 
+/** Window contacts of a room open right now (live states); `cover` = its shutter when set on the plan. */
+export const openWindows = (hass, r) => (r?.windows || []).filter((w) => (hass?.states?.[w.entity_id]?.state ?? (w.open ? "on" : "off")) === "on");
+const WINDOW_OPEN_ICON = "mdi:window-open-variant";
+
 /** Batteries: icon of a room's bubble or of one device (cells, battery, empty). */
 export const batteryIcon = (b) => (b.level === "vide" || b.status === "vide" ? "mdi:battery-alert-variant-outline" : b.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low");
 /** Air quality: icon of each measure, and the room's bubble read live from the sensors. */
@@ -242,7 +246,7 @@ class AvantiumCard extends HTMLElement {
     // Live states (lamps, sensors) without waiting for the store.
     const r = this._room();
     if (r) {
-      const ids = [...r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id), ...(r.air?.sensors || []).map((x) => x.entity_id)];
+      const ids = [...r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id), ...(r.air?.sensors || []).map((x) => x.entity_id), ...(r.windows || []).map((w) => w.entity_id)];
       const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.color_temp_kelvin}|${s.attributes.rgb_color}|${s.attributes.current_position}` : ""; }).join(";");
       if (sig !== this._sig) {
         this._sig = sig;
@@ -927,14 +931,16 @@ class AvantiumCard extends HTMLElement {
   _coversD(r, inRoom) {
     const c = r.engine.covers;
     const [tone, text] = this._coversState(r);
+    const open = openWindows(this._hass, r);
     const rows = active(r, "cover").map((e) => {
       const st = this._hass.states[e.entity_id];
+      const win = open.find((w) => w.cover === e.entity_id);
       const pos = st?.attributes.current_position;
       const fillPos = typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0;
       const cls = fillPos >= 100 ? "is-open" : fillPos <= 0 ? "is-closed" : "is-partial";
       return `<div class="cover-row soft-fill cover-fill ${cls} ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
         <button class="cover-ico ${cls}" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${fillPos}"><ha-icon icon="mdi:window-shutter${fillPos > 0 ? "-open" : ""}"></ha-icon></button>
-        <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
+        <div class="cover-text"><b>${esc(e.name)}${win ? `<ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="Fenêtre ouverte (${esc(win.name)})"></ha-icon>` : ""}</b><span>${win ? `<em class="win-open-txt">Fenêtre ouverte</em> · ` : ""}${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
         <div class="cover-btns">
           <button class="round" data-act="cover" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="round" data-act="cover" data-value="stop_cover" data-entity="${esc(e.entity_id)}" aria-label="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
@@ -948,7 +954,7 @@ class AvantiumCard extends HTMLElement {
       : c.auto && c.next_event ? `<span class="mini"><ha-icon icon="${c.next_event.kind === "open" ? "mdi:weather-sunset-up" : "mdi:weather-sunset-down"}"></ha-icon>${c.next_event.kind === "open" ? "Ouverture" : "Fermeture"} ${hhmm(c.next_event.at)}</span>`
       : !c.auto ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>` : "";
     return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
-      <div class="covers-head">${info}<span class="grow"></span>${this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null)}</div>
+      <div class="covers-head">${info}<span class="grow"></span>${open.length ? `<span class="win-badge" title="${esc(open.map((w) => w.name).join(", "))}"><ha-icon icon="${WINDOW_OPEN_ICON}"></ha-icon>${open.length > 1 ? `${open.length} fenêtres ouvertes` : "Fenêtre ouverte"}</span>` : ""}${this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null)}</div>
       <div class="covers">${rows}</div>`;
   }
 
@@ -967,9 +973,10 @@ class AvantiumCard extends HTMLElement {
     if (!c) return `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:window-shutter-alert"></ha-icon></span><span>Aucun volet dans cette pièce.</span></div>`;
     const [tone, text] = this._coversState(r);
     const pos = c.position;
+    const open = openWindows(this._hass, r);
     return `<div class="pill soft-fill cover-fill ${pos == null ? "" : pos >= 100 ? "is-open" : pos <= 0 ? "is-closed" : "is-partial"}" style="--fill:${pos ?? 0}">
       <button class="pill-icon ${tone ? "on" : ""}" data-act="covers-auto" title="Auto volets"><ha-icon icon="mdi:window-shutter-auto"></ha-icon></button>
-      <div class="pill-text"><b>${this._title(r)}</b><span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
+      <div class="pill-text"><b>${this._title(r)}${open.length ? `<ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="${esc(open.map((w) => w.name).join(", "))} : ouverte"></ha-icon>` : ""}</b><span>${pos != null ? `${pos} % · ` : ""}${esc(text)}</span></div>
       <button class="pill-btn" data-act="cover" data-value="open_cover" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
       <button class="pill-btn" data-act="cover" data-value="close_cover" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
     </div>`;
@@ -1182,6 +1189,10 @@ const STYLES = `
   .bar .ghost { position: absolute; top: 3px; bottom: 3px; width: 0; border-left: 2px dashed color-mix(in srgb, var(--av-green) 60%, #fff); pointer-events: none; }
   .covers-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .covers-head .grow { flex: 1; }
+  .win-badge { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; font-size: 12px; font-weight: 600; color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 18%, transparent); animation: av-batt-in .4s ease; }
+  .win-badge ha-icon { --mdc-icon-size: 15px; }
+  ha-icon.win-open { --mdc-icon-size: 15px; color: var(--avantium-danger, #ef5350); margin-left: 6px; vertical-align: -2px; }
+  .win-open-txt { font-style: normal; color: var(--avantium-danger-text, #ff8a80); font-weight: 600; }
   .covers-head .mini { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary-text-color); }
   .covers-head .mini ha-icon { --mdc-icon-size: 15px; }
   .auto-opt .auto-ico { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-amber) 18%, transparent); color: var(--av-amber); }
