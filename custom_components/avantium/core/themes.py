@@ -153,17 +153,22 @@ def model_rule(theme: dict[str, Any], lamp: Lamp) -> dict[str, Any] | None:
 
 
 def pick_effect(rule: dict[str, Any], lamp: Lamp, current: str | None = None,
-                rng: random.Random | None = None, keep: bool = False) -> str | None:
+                rng: random.Random | None = None, keep: bool = False,
+                prefer: frozenset[str] | set[str] = frozenset()) -> str | None:
     """A random effect of the rule, different from ``current`` when possible.
 
     With ``keep``, ``current`` stays when the rule still has it (a new level
-    is no reason to change the scene). Returns the lamp's own spelling.
+    is no reason to change the scene). ``prefer`` (normalised names) holds
+    what the other lamps of the room just took: a lamp that has the same scene
+    takes it too, so lamps play together. Returns the lamp's own spelling.
     """
     rng = rng or random.Random()
     by_norm = {norm(e): e for e in lamp.effects}
     choices = [by_norm[norm(e)] for e in rule["effects"] if norm(e) in by_norm]
     if keep and current is not None and (same := [c for c in choices if norm(c) == norm(current)]):
         return same[0]
+    if together := [c for c in choices if norm(c) in prefer]:
+        return rng.choice(together)
     if len(choices) > 1 and current is not None:
         choices = [c for c in choices if norm(c) != norm(current)] or choices
     return rng.choice(choices) if choices else None
@@ -178,7 +183,8 @@ def wled_scenes(theme: dict[str, Any], lamp: Lamp) -> list[dict[str, Any]]:
 
 
 def pick_wled(theme: dict[str, Any], lamp: Lamp, current: str | None = None,
-              rng: random.Random | None = None, keep: bool = False) -> dict[str, Any] | None:
+              rng: random.Random | None = None, keep: bool = False,
+              prefer: frozenset[str] | set[str] = frozenset()) -> dict[str, Any] | None:
     """A random WLED scene, with a different effect from ``current`` when possible.
 
     With ``keep``, the scene of ``current`` stays when the theme still has it.
@@ -188,6 +194,8 @@ def pick_wled(theme: dict[str, Any], lamp: Lamp, current: str | None = None,
     scenes = wled_scenes(theme, lamp)
     if keep and current is not None and (same := [s for s in scenes if norm(s["effect"]) == norm(current)]):
         scenes = same[:1]
+    elif together := [s for s in scenes if norm(s["effect"]) in prefer]:
+        scenes = together  # same effect as the other strips of the room
     if len(scenes) > 1 and current is not None:
         scenes = [s for s in scenes if norm(s["effect"]) != norm(current)] or scenes
     if not scenes:
@@ -210,7 +218,7 @@ def family(theme: dict[str, Any], lamp: Lamp) -> str:
 
 def plan(theme: dict[str, Any], lamp: Lamp, index: int, step: int = 0,
          current_effect: str | None = None, rng: random.Random | None = None,
-         keep: bool = False) -> dict[str, Any] | None:
+         keep: bool = False, prefer: frozenset[str] | set[str] = frozenset()) -> dict[str, Any] | None:
     """Attributes to send to one lamp (besides brightness); None = keep it off.
 
     For a WLED strip the ``wled`` key holds what goes to its sibling entities
@@ -218,11 +226,12 @@ def plan(theme: dict[str, Any], lamp: Lamp, index: int, step: int = 0,
 
     ``index`` spreads the palette over the lamps of the room, ``step`` moves it
     along at each animation period. ``keep``: the lamp keeps ``current_effect``
-    when the theme still has it (level change, not a new draw).
+    when the theme still has it (level change, not a new draw); ``prefer``:
+    effects the other lamps of the room just took (same name = played together).
     """
     kind = family(theme, lamp)
     if kind == "wled":
-        scene = pick_wled(theme, lamp, current_effect, rng, keep)
+        scene = pick_wled(theme, lamp, current_effect, rng, keep, prefer)
         attrs: dict[str, Any] = {"effect": scene["effect"],
                                  "wled": {k: scene[k] for k in ("palette", "speed", "intensity")}}
         colors = theme["rgb"]["colors"]
@@ -231,7 +240,7 @@ def plan(theme: dict[str, Any], lamp: Lamp, index: int, step: int = 0,
             attrs["rgb_color"] = hex_to_rgb(colors[index % len(colors)])
         return attrs
     if kind == "model":
-        effect = pick_effect(model_rule(theme, lamp), lamp, current_effect, rng, keep)
+        effect = pick_effect(model_rule(theme, lamp), lamp, current_effect, rng, keep, prefer)
         return {"effect": effect}
     if kind == "rgb":
         colors = theme["rgb"]["colors"]

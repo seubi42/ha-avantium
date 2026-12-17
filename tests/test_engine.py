@@ -915,3 +915,47 @@ async def test_dimmer_keeps_the_scene(hass: HomeAssistant, house, entry, hass_ws
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert [c.data["effect"] for c in on if c.data["entity_id"] == table.entity_id and "effect" in c.data][-1] != first
+
+
+async def test_lamps_with_the_same_scene_play_together(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    """Two Govee lamps with Night and Mysterious always play the same one, draw and rotation."""
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    cfg = er.async_get(hass).async_get(ids["bedside"]).config_entry_id
+    lamps = []
+    for key, model in (("table", "H6022"), ("plafond", "H1270")):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=cfg, identifiers={("demo", key)}, manufacturer="Govee", model=model
+        )
+        entity = er.async_get(hass).async_get_or_create("light", "demo", key, device_id=device.id,
+                                                        suggested_object_id=key, original_name=key)
+        er.async_get(hass).async_update_entity(entity.entity_id, area_id=prime.id)
+        hass.states.async_set(entity.entity_id, "off", {"supported_color_modes": ["hs"], "effect_list": ["Night", "Mysterious", "Fire"]})
+        lamps.append(entity.entity_id)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": e, "role": "ambient"} for e in lamps])
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="cinema")
+    await _ws(client, action="power", area_id=prime.id, on=True)
+
+    def last() -> list[str]:
+        return [[c.data["effect"] for c in on if c.data["entity_id"] == e and "effect" in c.data][-1] for e in lamps]
+
+    seen = []
+    for _ in range(6):
+        freezer.tick(timedelta(seconds=2))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        a, b = last()
+        assert a == b, (a, b)
+        seen.append(a)
+        await _ws(client, action="room_control", area_id=prime.id, ambiance="cinema")
+    assert all(x != y for x, y in zip(seen, seen[1:])), seen
+    # Rotation (60 min in Cinéma): still together, and a new scene.
+    before = last()[0]
+    freezer.tick(timedelta(minutes=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    a, b = last()
+    assert a == b != before, (a, b, before)
