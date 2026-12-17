@@ -178,6 +178,7 @@ class AvantiumPanel extends HTMLElement {
         .logo { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-accent) 16%, transparent); color: var(--av-accent); --mdc-icon-size: 20px; }
         header h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: 0; }
         header .grow { flex: 1; }
+        header .ver { font-size: 12px; color: var(--secondary-text-color); background: var(--av-soft); padding: 2px 8px; border-radius: 10px; }
         header avantium-house-bar[hidden] { display: none; }
         header .cfg { all: unset; cursor: pointer; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--av-soft); color: var(--secondary-text-color); transition: background .2s, color .2s; --mdc-icon-size: 20px; }
         header .cfg:hover { color: var(--primary-text-color); }
@@ -197,7 +198,7 @@ class AvantiumPanel extends HTMLElement {
       <header>
         <ha-menu-button></ha-menu-button>
         <span class="logo version" title="Avantium v${version}"><ha-icon icon="${veg ? "mdi:sprout" : "avantium:logo"}"></ha-icon></span>
-        <h1>${veg ? "Végétaux" : "Avantium"}</h1>
+        <h1>${veg ? "Végétaux" : "Avantium"}</h1>${version ? `<span class="ver" title="Version d'Avantium installée">v${version}</span>` : ""}
         <span class="grow"></span>
         ${veg ? "" : `<avantium-house-bar compact></avantium-house-bar>`}
         <button class="cfg leaf" role="switch" aria-checked="${veg}" aria-label="Mode Végétaux"><ha-icon icon="${veg ? "mdi:close" : "mdi:sprout-outline"}"></ha-icon><sup hidden></sup></button>
