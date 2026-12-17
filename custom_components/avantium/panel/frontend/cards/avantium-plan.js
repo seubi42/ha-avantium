@@ -16,7 +16,7 @@
  * `planSvg()` is shared with the panel's editor.
  */
 const V = new URL(import.meta.url).search;
-const { kelvinToHex, morph: morphHtml } = await import(`../components/theme.js${V}`);
+const { kelvinToHex, morph: morphHtml, closeOnBackdrop } = await import(`../components/theme.js${V}`);
 const { roomStore, airBubble, leaksOf } = await import(`./avantium-cards.js${V}`);
 const { plantsStore, potSvg, potRadius, openPlantDialog, DIALOG_STYLES, statusOf, needsWater, PLANT_ACCENT, plantColor, STATUS_TEXT } = await import(`./avantium-plants.js${V}`);
 const { houseStore } = await import(`./avantium-house.js${V}`);
@@ -935,7 +935,7 @@ class AvantiumPlanCard extends HTMLElement {
         <div class="profs">${Object.entries(d.profiles).map(([id, pr]) => `<button type="button" class="prof ${id === "verte" ? "on" : ""}" data-act="add-profile" data-id="${esc(id)}"><ha-icon icon="${esc(pr.icon)}"></ha-icon><span>${esc(pr.name)}<small>${esc(pr.hint || "")}</small></span></button>`).join("")}</div></div>
       <div class="add-foot"><button type="button" class="sum" data-act="add-cancel">Annuler</button><span class="grow"></span><button type="submit" class="all-off add"><ha-icon icon="mdi:check"></ha-icon>Ajouter</button></div>
       <div class="add-err"></div></form>`;
-    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+    closeOnBackdrop(dlg, () => dlg.close());
     dlg.addEventListener("close", () => dlg.remove());
     this.shadowRoot.appendChild(dlg);
     dlg.showModal();
@@ -984,7 +984,7 @@ class AvantiumPlanCard extends HTMLElement {
       card.hass = this._hass;
       dlg.querySelector(".pop-body").appendChild(card);
     }
-    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+    closeOnBackdrop(dlg, () => dlg.close());
     dlg.addEventListener("close", () => dlg.remove());
     this.shadowRoot.appendChild(dlg);
     dlg.showModal();

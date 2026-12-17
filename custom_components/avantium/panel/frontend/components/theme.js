@@ -202,3 +202,25 @@ export const morph = (parent, html) => {
   if (!parent.firstChild) { parent.appendChild(tpl.content); return; }
   morphChildren(parent, tpl.content);
 };
+
+/**
+ * Close a popup by a tap or click on its backdrop, but only when the press
+ * started there too: a text selection dragged out of the popup, or a slider
+ * released beyond its edge, must not close it. `el` is the <dialog> (its own
+ * padding counts as inside) or a full-screen overlay element.
+ */
+export const closeOnBackdrop = (el, close) => {
+  const outside = (ev) => {
+    if (ev.target !== el) return false;
+    if (el.localName !== "dialog") return true;
+    const r = el.getBoundingClientRect();
+    return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+  };
+  let pressedOut = false;
+  el.addEventListener("pointerdown", (ev) => { pressedOut = outside(ev); });
+  el.addEventListener("click", (ev) => {
+    const ok = pressedOut && outside(ev);
+    pressedOut = false;
+    if (ok) close();
+  });
+};

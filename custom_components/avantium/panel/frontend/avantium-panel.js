@@ -7,7 +7,7 @@
  */
 const V = new URL(import.meta.url).search;
 await import(`./cards/avantium-icons.js${V}`);
-await import(`./components/theme.js${V}`);
+const { closeOnBackdrop } = await import(`./components/theme.js${V}`);
 await import(`./tabs/natural-light.js${V}`);
 await import(`./tabs/rooms.js${V}`);
 await import(`./tabs/themes.js${V}`);
@@ -247,7 +247,7 @@ class AvantiumPanel extends HTMLElement {
         dlg.classList.add("open");
       });
       this.shadowRoot.querySelector("button.look-close").addEventListener("click", close);
-      dlg.addEventListener("click", (ev) => { if (ev.target === dlg) close(); });
+      closeOnBackdrop(dlg, close);
       dlg.addEventListener("keydown", (ev) => { if (ev.key === "Escape") close(); });
     }
     page.route = this._rest || [];

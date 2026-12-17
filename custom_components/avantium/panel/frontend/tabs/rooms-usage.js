@@ -1,6 +1,6 @@
 /** Usage view of the "Pièces" tab: room cards, plan, Pilotage (live cards), YAML popup. Methods mixed into AvantiumTabRooms. */
 const V = new URL(import.meta.url).search;
-const { emptyState } = await import(`../components/theme.js${V}`);
+const { emptyState, closeOnBackdrop } = await import(`../components/theme.js${V}`);
 const { airBubble, leaksOf, LEAK_ICON } = await import(`../cards/avantium-cards.js${V}`);
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
@@ -363,8 +363,9 @@ export class UsageMethods {
     const ta = dlg.querySelector("textarea");
     ta.value = yaml;
     ta.rows = Math.min(12, yaml.split("\n").length + 1);
+    closeOnBackdrop(dlg, () => dlg.close());
     dlg.addEventListener("click", async (ev) => {
-      if (ev.target === dlg) return dlg.close();
+      if (ev.target === dlg) return; // backdrop: see closeOnBackdrop above
       const b = ev.target.closest("[data-yaml]");
       if (!b) return;
       if (b.dataset.yaml === "close") return dlg.close();

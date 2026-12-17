@@ -13,7 +13,7 @@
  * store when a status changes or a watering is noticed.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, paintRanges, helpText, morph } = await import(`../components/theme.js${V}`);
+const { cardStyles, paintRanges, helpText, morph, closeOnBackdrop } = await import(`../components/theme.js${V}`);
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 
 const num = (v, d = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
@@ -391,7 +391,7 @@ export const openPlantDialog = (root, hass, id, { place = false } = {}) => {
   const sheet = dlg.querySelector("avantium-plant-sheet");
   sheet.hass = hass;
   dlg.querySelector(".x").addEventListener("click", () => dlg.close());
-  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+  closeOnBackdrop(dlg, () => dlg.close());
   dlg.addEventListener("close", () => dlg.remove());
   // Removing or moving the plant closes its sheet.
   dlg.addEventListener("avantium-plant-removed", () => dlg.close());

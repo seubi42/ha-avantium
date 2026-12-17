@@ -2,7 +2,7 @@
 const V = new URL(import.meta.url).search;
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
-const { helpText } = await import(`../components/theme.js${V}`);
+const { helpText, closeOnBackdrop } = await import(`../components/theme.js${V}`);
 const { batteryIcon, airValue, AIR_ICONS, AIR_NAMES } = await import(`../cards/avantium-cards.js${V}`);
 const AIR_ORDER = ["co2", "voc", "hcho", "pm25", "humidity", "temperature"];
 const COMFORT_NAMES = { comfort_humidity_min: "Humidité mini", comfort_humidity_max: "Humidité maxi", comfort_temperature_min: "Température mini", comfort_temperature_max: "Température maxi" };
@@ -353,8 +353,9 @@ export class ConfigMethods {
     const dlg = document.createElement("dialog");
     dlg.className = "cmd-pop";
     this._cmd = { entity_id: entityId, area: this._view.area, opened: Date.now() };
+    closeOnBackdrop(dlg, () => dlg.close());
     dlg.addEventListener("click", (ev) => {
-      if (ev.target === dlg) return dlg.close();
+      if (ev.target === dlg) return; // backdrop: see closeOnBackdrop above
       const b = ev.target.closest("[data-cmd]");
       if (!b) return;
       if (b.dataset.cmd === "close") dlg.close();
