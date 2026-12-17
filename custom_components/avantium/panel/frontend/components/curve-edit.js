@@ -6,7 +6,9 @@
  *   marker   current x (now, or the room's lux): a dot on the curve with its value
  *   threshold (lux) the switch-on threshold: above it the room stays off
  *
- * Drag a point to move it, click the empty chart to add one, double-click
+ * Drag a point to move it, drag the line between two points to raise or
+ * lower that whole segment, click the empty chart (or the line, without
+ * moving) to add a point, double-click
  * (or right-click) a point to remove it. Fires "curve-change" {points} when a
  * gesture ends, and "curve-drag" {active} around a drag (the parent must not
  * redraw meanwhile).
@@ -90,6 +92,14 @@ class AvantiumCurveEdit extends HTMLElement {
     return i == null ? null : Number(i);
   }
 
+  /** Segment under the pointer: [i, j] indexes of its two points (j = 0 for the one over midnight). */
+  _segment(ev) {
+    const s = ev.composedPath()[0]?.dataset?.s;
+    if (s == null) return null;
+    const i = Number(s);
+    return [i, (i + 1) % this._points.length];
+  }
+
   get points() { return this._points.map((p) => [...p]); }
 
   _svgPoint(ev) {
@@ -109,6 +119,17 @@ class AvantiumCurveEdit extends HTMLElement {
     if (ev.button !== 0) return;
     const k = KINDS[this._kind];
     let i = this._index(ev);
+    const seg = i == null ? this._segment(ev) : null;
+    if (seg) {
+      // The line between two points: dragged up or down as a whole, or a click adds a point.
+      const [, py] = this._svgPoint(ev);
+      this._drag = { seg, id: ev.pointerId, startY: py, orig: seg.map((n) => this._points[n][1]), moved: false, down: ev };
+      this._changed = false;
+      this.setPointerCapture?.(ev.pointerId);
+      this.dispatchEvent(new CustomEvent("curve-drag", { detail: { active: true }, bubbles: true, composed: true }));
+      ev.preventDefault();
+      return;
+    }
     if (i == null) {
       const [px, py] = this._svgPoint(ev);
       if (px < L - 4 || px > W - R + 4 || py < T - 4 || py > H - B + 4) return;
@@ -133,6 +154,18 @@ class AvantiumCurveEdit extends HTMLElement {
     if (!this._drag || ev.pointerId !== this._drag.id) return;
     const k = KINDS[this._kind];
     const [px, py] = this._svgPoint(ev);
+    if (this._drag.seg) {
+      const d = this._drag;
+      if (!d.moved && Math.abs(py - d.startY) < 4) return;
+      d.moved = true;
+      // Same shift for both ends, kept inside 1–100 % without changing the slope.
+      let delta = Math.round(((d.startY - py) / PH) * 100);
+      delta = Math.max(1 - Math.min(...d.orig), Math.min(100 - Math.max(...d.orig), delta));
+      d.seg.forEach((n, j) => { this._points[n][1] = d.orig[j] + delta; });
+      this._changed = true;
+      this._render();
+      return;
+    }
     const i = this._drag.i;
     this._points[i] = [this._clampX(i, k.fromX(px)), fromY(py)];
     this._changed = true;
@@ -141,10 +174,29 @@ class AvantiumCurveEdit extends HTMLElement {
 
   _up(ev) {
     if (!this._drag || ev.pointerId !== this._drag.id) return;
+    const seg = this._drag.seg && !this._drag.moved ? this._drag.down : null;
     this._drag = null;
+    if (seg) {
+      // A simple click on the line: add a point there, as on the empty chart.
+      this.dispatchEvent(new CustomEvent("curve-drag", { detail: { active: false }, bubbles: true, composed: true }));
+      this._addAt(seg);
+      return;
+    }
     this._render();
     this.dispatchEvent(new CustomEvent("curve-drag", { detail: { active: false }, bubbles: true, composed: true }));
     if (this._changed) this._emit();
+  }
+
+  _addAt(ev) {
+    const k = KINDS[this._kind];
+    const [px, py] = this._svgPoint(ev);
+    if (this._points.length >= MAX_POINTS) return;
+    const x = Math.round(Math.max(0, Math.min(k.max, k.fromX(px))) / k.snap) * k.snap;
+    if (this._points.some((p) => p[0] === x)) return;
+    this._points.push([x, fromY(py)]);
+    this._points.sort((a, b) => a[0] - b[0]);
+    this._render();
+    this._emit();
   }
 
   _remove(ev) {
@@ -191,6 +243,23 @@ class AvantiumCurveEdit extends HTMLElement {
         <circle cx="${x}" cy="${y}" r="6" class="now-dot"/>
         <text x="${anchor === "end" ? x - 10 : x + 10}" y="${Math.max(T + 12, y - 10)}" class="now-label" text-anchor="${anchor}">${text}</text>`;
     }
+    // Hit area of each segment (between two points, and over midnight for the time curve).
+    const segPath = (x0, x1) => {
+      const out = [];
+      for (let s = 0; s <= 24; s++) {
+        const t = s / 24;
+        const x = this._kind === "lux" ? Math.pow(Math.sqrt(x0) + (Math.sqrt(x1) - Math.sqrt(x0)) * t, 2) : x0 + (x1 - x0) * t;
+        out.push(`${k.toX(x).toFixed(1)},${toY(valueAt(pts, x, wrap)).toFixed(1)}`);
+      }
+      return out.join(" ");
+    };
+    const dragSeg = this._drag?.seg?.[0];
+    const segs = pts.length < 2 ? "" : pts.map((p, i) => {
+      const last = i === pts.length - 1;
+      if (last && !wrap) return "";
+      const pieces = last ? [[p[0], k.max], [0, pts[0][0]]] : [[p[0], pts[i + 1][0]]];
+      return pieces.map(([a, b]) => `<polyline points="${segPath(a, b)}" class="seg ${dragSeg === i ? "active" : ""}" data-s="${i}"><title>Glisser pour monter ou baisser ce segment</title></polyline>`).join("");
+    }).join("");
     const dots = pts.map(([x, p], i) => {
       const active = this._drag?.i === i;
       return `<circle cx="${k.toX(x)}" cy="${toY(p)}" r="${active ? 9 : 7}" class="pt ${active ? "active" : ""}" data-i="${i}"><title>${k.label(x)} · ${p} %</title></circle>
@@ -204,6 +273,8 @@ class AvantiumCurveEdit extends HTMLElement {
       .axis { fill: var(--secondary-text-color, #9aa0a6); font-size: 11px; }
       .area { fill: url(#cg); }
       .line { fill: none; stroke: var(--avantium-accent, #ffb74d); stroke-width: 2.5; stroke-linejoin: round; }
+      .seg { fill: none; stroke: transparent; stroke-width: 16; cursor: ns-resize; pointer-events: stroke; stroke-linecap: round; }
+      .seg:hover, .seg.active { stroke: color-mix(in srgb, var(--avantium-accent, #ffb74d) 22%, transparent); }
       .pt { fill: #1c1f26; stroke: var(--avantium-accent, #ffb74d); stroke-width: 3; cursor: grab; }
       .pt.active { cursor: grabbing; fill: var(--avantium-accent, #ffb74d); }
       .drag-label, .now-label { font-size: 12px; font-weight: 600; fill: var(--primary-text-color, #e8eaed); paint-order: stroke; stroke: #1c1f26; stroke-width: 4px; }
@@ -218,7 +289,7 @@ class AvantiumCurveEdit extends HTMLElement {
       ${grid}${ticks}${extra}
       <polygon points="${area}" class="area" pointer-events="none"/>
       <polyline points="${line.join(" ")}" class="line" pointer-events="none"/>
-      ${dots}
+      ${segs}${dots}
     </svg>`;
   }
 }
