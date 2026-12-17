@@ -20,6 +20,7 @@ per lamp per period at most).
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -129,6 +130,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._last_sent: dict[str, float] = {}
         self._queued: dict[str, tuple[str, dict[str, Any]]] = {}
         self._flush: dict[str, CALLBACK_TYPE] = {}
+        self._inflight: dict[str, asyncio.Task[None]] = {}  # last command sent to each lamp
 
     # ------------------------------------------------------------ lifecycle
     @callback
@@ -509,6 +511,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self.reason = "Vacances : fin de la plage simulée"
         room = self.room()
         ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
+        self._drop_queued(ids)
         if ids and (was_on or source == "user"):
             await self._call("turn_off", {"entity_id": ids})
         self._changed()
@@ -585,6 +588,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
     async def _lamps_off(self) -> None:
         room = self.room()
         ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
+        self._drop_queued(ids)
         if ids:
             await self._call("turn_off", {"entity_id": ids})
 

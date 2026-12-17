@@ -144,7 +144,15 @@ class AvantiumCard extends HTMLElement {
     const { act, value, entity } = el.dataset;
     if (act !== "pop" && act !== "close") window.dispatchEvent(new CustomEvent("haptic", { detail: "light" }));
     switch (act) {
-      case "power": this._act({ action: "power", on: !r.engine.on }); break;
+      case "power": {
+        // A double tap must not switch the room off then on again: a second
+        // press within a second of the first is ignored.
+        const now = Date.now();
+        if (now - (this._powerAt || 0) < 1000) break;
+        this._powerAt = now;
+        this._act({ action: "power", on: !r.engine.on });
+        break;
+      }
       case "control": this._act({ action: "room_control", control: value }); break;
       case "auto-item":
         if (value === "lighting") this._act({ action: "room_control", control: r.engine.control === "auto" ? "manuel" : "auto" });

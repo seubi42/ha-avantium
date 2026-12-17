@@ -131,6 +131,16 @@ class LampOutput:
         await self._send(domain, service, data)
 
     @callback
+    def _drop_queued(self, entity_ids: list[str]) -> None:
+        """Forget the paced commands still waiting for these lamps: once the
+        room is switched off, a turn_on held back by the pacing must never be
+        sent after the turn_off (the lamp would light up again)."""
+        for entity_id in entity_ids:
+            if (unsub := self._flush.pop(entity_id, None)) is not None:
+                unsub()
+            self._queued.pop(entity_id, None)
+
+    @callback
     def _flush_lamp(self, entity_id: str) -> None:
         self._flush.pop(entity_id, None)
         queued = self._queued.pop(entity_id, None)
@@ -164,7 +174,16 @@ class LampOutput:
         self.commands.appendleft(entry)
         line = trace.command(self.area_id, entry, context) if trace else None
 
+        # One lamp gets its commands in the order they were decided: a cloud lamp
+        # (Govee…) can take seconds to answer, and a turn_off sent while a turn_on
+        # is still on its way could otherwise be overtaken by it (the lamp would
+        # go off, then light up again).
+        lamps = ([ids] if isinstance(ids, str) else list(ids or [])) if domain == "light" else []
+        before = {task for lamp in lamps if (task := self._inflight.get(lamp)) is not None and not task.done()}
+
         async def _run() -> None:
+            if before:
+                await asyncio.wait(before, timeout=SERVICE_TIMEOUT_S)
             try:
                 async with asyncio.timeout(SERVICE_TIMEOUT_S):
                     await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
@@ -175,10 +194,11 @@ class LampOutput:
                     line["error"] = entry["error"]
                 _LOGGER.warning("Avantium %s: %s.%s %s refusé : %s", self.area_id, domain, service, data, entry["error"])
 
+        # Not waited for (the room goes on) unless blocking, but its error is still seen.
+        task = self.hass.async_create_background_task(_run(), f"avantium {self.area_id} {service}")
+        for lamp in lamps:
+            self._inflight[lamp] = task
         if blocking:
-            await _run()
-        else:
-            # Not waited for (the room goes on), but its error is still seen.
-            self.hass.async_create_background_task(_run(), f"avantium {self.area_id} {service}")
+            await task
 
     # ----------------------------------------------------------- diagnostic

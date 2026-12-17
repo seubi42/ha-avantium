@@ -959,3 +959,39 @@ async def test_lamps_with_the_same_scene_play_together(hass: HomeAssistant, hous
     await hass.async_block_till_done()
     a, b = last()
     assert a == b != before, (a, b, before)
+
+
+async def test_switch_off_never_followed_by_a_turn_on(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    """Plafonnier Lab (Seb, 17/12): switched off from the card, it lit up again.
+    A turn_on still held back by the pacing, or still on its way to a slow cloud
+    lamp, must never reach the lamp after the turn_off."""
+    import asyncio
+
+    calls: list[str] = []
+    gate = asyncio.Event()
+
+    async def slow_on(call) -> None:  # a Govee cloud lamp: seconds to answer
+        await gate.wait()
+        calls.append("on")
+
+    async def off(call) -> None:
+        calls.append("off")
+
+    hass.services.async_register("light", "turn_on", slow_on)
+    hass.services.async_register("light", "turn_off", off)
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="set_prefs", area_id=prime.id, changes={"absence_delay_s": 0})
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    # Two dimmer moves in a row: the second one waits for the pacing gap.
+    await _ws(client, action="dimmer", area_id=prime.id, level=40)
+    await _ws(client, action="dimmer", area_id=prime.id, level=60)
+    await _ws(client, action="power", area_id=prime.id, on=False)
+    await hass.async_block_till_done(wait_background_tasks=False)
+    assert "off" not in calls  # the turn_off waits for the turn_on still on its way
+    gate.set()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls and calls[-1] == "off", calls
+    assert hass.states.get("light.prime_eclairage").state == "off"
