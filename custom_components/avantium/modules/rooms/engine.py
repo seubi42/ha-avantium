@@ -495,7 +495,6 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self._interrupt()
         self._cancel_pending()
         self._stop_animation()
-        self._effects.clear()  # lit again: a new draw (still not the last one, see _played)
         was_on = self.state["on"] or self._drop_trial()
         self.state["on"] = False
         self._clear_auto()
@@ -648,8 +647,9 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             if theme:
                 lamp = self._lamp(entity_id)
                 # Same ambiance still playing (new level, room re-applied): each
-                # lamp keeps its scene and its rotation timer. A new draw comes
-                # with the rotation or when the ambiance is chosen again.
+                # lamp keeps its scene and its rotation timer; lit again, it
+                # comes back with the same scene. A new draw comes with the
+                # rotation or when the ambiance is chosen again (Seb, 17/12).
                 kept = self._effects.get(entity_id)
                 attrs = plan(theme, lamp, index, self._step, self._last_effect(entity_id), self._rng, keep=kept is not None)
                 keep = kept is not None and attrs is not None and attrs.get("effect") == kept

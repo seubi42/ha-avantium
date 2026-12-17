@@ -900,6 +900,15 @@ async def test_dimmer_keeps_the_scene(hass: HomeAssistant, house, entry, hass_ws
         await hass.async_block_till_done()
     calls = [c.data for c in on[before:] if c.data["entity_id"] == table.entity_id]
     assert calls and all("effect" not in c for c in calls), calls
+    # Off and on again: the same scene comes back.
+    await _ws(client, action="power", area_id=prime.id, on=False)
+    hass.states.async_set(table.entity_id, "off", attrs)
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [c.data["effect"] for c in on if c.data["entity_id"] == table.entity_id and "effect" in c.data][-1] == first
+    hass.states.async_set(table.entity_id, "on", {**attrs, "effect": first})
     # Choosing the ambiance again still draws a new scene.
     await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
     freezer.tick(timedelta(seconds=2))
