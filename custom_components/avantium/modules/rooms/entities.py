@@ -132,7 +132,7 @@ from homeassistant.components.switch import SwitchEntity  # noqa: E402
 from homeassistant.helpers.device_registry import DeviceInfo  # noqa: E402
 
 from ...const import DOMAIN  # noqa: E402
-from ...core.discovery import Room, slugify  # noqa: E402
+from ...core.discovery import Kind, Room, active_equipment, slugify  # noqa: E402
 
 
 class _RoomEntity(Entity):
@@ -356,6 +356,30 @@ class ReevaluateButton(_RoomEntity, ButtonEntity):
         await self._run(self.engine.async_reevaluate())
 
 
+class PresenceTriggerSensor(_RoomEntity, SensorEntity):
+    """Detector that made the room occupied last time (presence from false to true)."""
+
+    _attr_icon = "mdi:motion-sensor"
+
+    def __init__(self, module, engine, room: Room) -> None:
+        super().__init__(module, engine, room, Platform.SENSOR, "piece_presence_declencheur", "presence_declencheur")
+
+    @property
+    def native_value(self) -> str | None:
+        trigger = self.engine.state.get("trigger")
+        return trigger["name"] if trigger else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        trigger = self.engine.state.get("trigger") or {}
+        return {"entity_id": trigger.get("entity_id"), "depuis": trigger.get("at")}
+
+
+def has_detector(engine, room: Room) -> bool:
+    """The room has a presence sensor or a door contact."""
+    return bool(active_equipment(room, Kind.PRESENCE)) or bool(engine.door_sensors())
+
+
 def optional_switches(module, engine, room: Room) -> list[Entity]:
     """Switches that exist only when the room has the matching feature."""
     out: list[Entity] = []
@@ -372,5 +396,6 @@ def build_room_entities(module, engine, room: Room) -> dict[Platform, list[Entit
         Platform.BUTTON: [ReevaluateButton(module, engine, room)],
         Platform.LIGHT: [RoomLight(module, engine, room)],
         Platform.SELECT: [AmbianceSelect(module, engine, room)],
+        Platform.SENSOR: [PresenceTriggerSensor(module, engine, room)] if has_detector(engine, room) else [],
         Platform.SWITCH: switches,
     }

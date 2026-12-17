@@ -148,3 +148,36 @@ async def test_window_sensor_of_a_shutter(hass: HomeAssistant, house, entry, has
         {"entity_id": "binary_sensor.velux", "cover": ids["cover"], "name": "Velux", "open": True},
         {"entity_id": window, "cover": None, "name": "Fenêtre", "open": False},
     ]
+
+
+async def test_presence_trigger_names_the_sensor(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:  # noqa: F811
+    client, prime, ids, door, _w, engine = await _room(hass, house, hass_ws_client, radar=True, door_trigger=True, door_hold_s=60)
+    pir = _add(hass, prime, "prime_pir", "PIR fond", "motion")
+    msg = await _ws(client, action="apply_labels", assignments=[{"entity_id": pir, "role": "presence"}])
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    sensor = "sensor.prime_presence_declencheur"
+    assert hass.states.get(sensor) is not None
+    # The PIR sees someone first: it is the trigger; the radar after it is not.
+    hass.states.async_set(pir, "on", {"device_class": "motion", "friendly_name": "PIR fond"})
+    await hass.async_block_till_done()
+    hass.states.async_set(ids["radar"], "on", {"device_class": "occupancy"})
+    await hass.async_block_till_done()
+    state = hass.states.get(sensor)
+    assert state.state == "PIR fond" and state.attributes["entity_id"] == pir
+    assert sum(1 for line in engine.journal if line["kind"] == "presence") == 1
+    # Everyone gone, then the radar first.
+    hass.states.async_set(pir, "off", {"device_class": "motion", "friendly_name": "PIR fond"})
+    hass.states.async_set(ids["radar"], "off", {"device_class": "occupancy"})
+    await hass.async_block_till_done()
+    hass.states.async_set(ids["radar"], "on", {"device_class": "occupancy"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor).attributes["entity_id"] == ids["radar"]
+    # Empty again, then the door: the door is the trigger.
+    hass.states.async_set(ids["radar"], "off", {"device_class": "occupancy"})
+    await hass.async_block_till_done()
+    hass.states.async_set(door, "on", {"device_class": "door", "friendly_name": "Porte WC"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor).state == "Porte WC"
+    assert any(line["kind"] == "presence" and line["text"] == "Présence détectée par Porte WC" for line in engine.journal)
+    assert engine.snapshot()["presence_trigger"]["entity_id"] == door

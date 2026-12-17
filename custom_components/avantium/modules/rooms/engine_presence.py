@@ -176,6 +176,8 @@ class PresenceRules:
         sensors = active_equipment(room, Kind.PRESENCE) if room else []
         if any((st := self.hass.states.get(eq.entity.entity_id)) and st.state == "on" for eq in sensors):
             return  # someone is already detected inside (going out, most likely)
+        if not self.door_active():
+            self._set_trigger(new.entity_id, new.name)
         hold = int(self.prefs()["door_hold_s"])
         self.door_until = dt_util.now() + timedelta(seconds=hold)
         self.door_last = new.name
@@ -190,6 +192,28 @@ class PresenceRules:
 
         self._door_timer = async_call_later(self.hass, hold + 1, _end)
         self.evaluate()
+
+    # ------------------------------------------------------- trigger sensor
+    def _note_trigger(self, event: Event) -> None:
+        """A presence sensor went from off to on while nothing else saw anyone:
+        it is the one that made the room occupied (handy with several sensors)."""
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new is None or new.state != "on" or (old is not None and old.state == "on"):
+            return
+        room = self.room()
+        sensors = active_equipment(room, Kind.PRESENCE) if room else []
+        if new.entity_id not in {eq.entity.entity_id for eq in sensors}:
+            return
+        others = [st for eq in sensors if eq.entity.entity_id != new.entity_id
+                  and (st := self.hass.states.get(eq.entity.entity_id)) is not None]
+        if any(st.state == "on" for st in others) or self.door_active():
+            return  # the room was already occupied
+        self._set_trigger(new.entity_id, new.name)
+
+    def _set_trigger(self, entity_id: str, name: str) -> None:
+        self.state["trigger"] = {"entity_id": entity_id, "name": name, "at": dt_util.now().isoformat()}
+        self._log("presence", f"Présence détectée par {name}")
+        self.module.save_engine_state(self.area_id, self.state)
 
     def _end_door(self) -> None:
         self.door_until = None

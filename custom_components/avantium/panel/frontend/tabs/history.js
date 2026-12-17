@@ -22,6 +22,7 @@ const KINDS = {
   start: ["mdi:restart", "var(--secondary-text-color)", "modes"],
   power: ["mdi:lightbulb-on-outline", "var(--avantium-light, #ffcc80)", "light"],
   decision: ["mdi:head-lightbulb-outline", "var(--av-accent)", "light"],
+  presence: ["mdi:motion-sensor", "var(--avantium-ok-text, #81c784)", "light"],
   mode: ["mdi:tune-variant", "var(--avantium-ok-text, #81c784)", "modes"],
   phase: ["mdi:weather-night", "var(--avantium-night, #9fa8da)", "modes"],
   covers: ["mdi:window-shutter", "var(--avantium-covers, #64b5f6)", "covers"],

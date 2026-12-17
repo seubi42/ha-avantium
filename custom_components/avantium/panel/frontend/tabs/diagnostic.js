@@ -252,7 +252,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
 
       <h3 class="section">Ce que le moteur voit</h3>
       <div class="grid">
-        ${this._fact("mdi:motion-sensor", "Présence", e.presence === true ? "Quelqu'un" : e.presence === false ? "Personne" : "Inconnue", e.presence_source ? `Source : ${SOURCES[e.presence_source] || e.presence_source}` : "Aucune source", e.presence === true ? "ok" : e.presence === false ? "" : "warn")}
+        ${this._fact("mdi:motion-sensor", "Présence", e.presence === true ? "Quelqu'un" : e.presence === false ? "Personne" : "Inconnue", `${e.presence_source ? `Source : ${SOURCES[e.presence_source] || e.presence_source}` : "Aucune source"}${e.presence_trigger ? ` · déclenchée par ${e.presence_trigger.name} à ${hm(e.presence_trigger.at)}` : ""}`, e.presence === true ? "ok" : e.presence === false ? "" : "warn")}
         ${this._fact("mdi:brightness-5", "Luminosité", e.lux == null ? "Pas de capteur" : `${Math.round(e.lux)} lx`, `Seuil ${e.lux_threshold} lx · ${e.dark ? "assez sombre pour allumer" : "trop clair pour allumer"}`, e.dark ? "ok" : "warn")}
         ${this._fact("mdi:calendar-week", "Habitudes", e.habit_presence ? "Présence habituelle" : "Hors présence habituelle", e.habit_sleep ? "Heures de sommeil" : "Hors heures de sommeil", "")}
         ${this._fact("mdi:timer-sand", "Minuterie", e.pending === "on" ? "Allumage prévu" : e.pending === "off" ? "Extinction prévue" : "Aucune", `Délais : allumage ${dur(e.presence_delay_s)} · extinction ${dur(e.absence_delay_s)}`, e.pending ? "warn" : "")}

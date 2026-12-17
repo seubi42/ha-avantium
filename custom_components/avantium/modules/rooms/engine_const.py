@@ -38,6 +38,7 @@ STATE_DEFAULTS: dict[str, Any] = {
     "t_kind": None,  # bedtime / wake-up running, kept to recover from a restart (§15.4)
     "t_end": None,
     "wake_exit_at": None,  # wake-up cut by a restart: leave Sommeil at this time, no light
+    "trigger": None,  # last detector that made the room occupied ({entity_id, name, at})
 }
 
 

@@ -12,6 +12,9 @@
   },
   "entity": {
     "sensor": {
+      "piece_presence_declencheur": {
+        "name": "Déclencheur de présence"
+      },
       "eclairage_temperature_couleur": {
         "name": "Éclairage température de couleur",
         "state_attributes": {

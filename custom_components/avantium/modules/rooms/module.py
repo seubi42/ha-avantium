@@ -300,11 +300,14 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
                 self.runtime.async_add_entities(platform, group)
 
     def _sync_bedroom_entities(self, area_id: str, room: Room) -> None:
-        """Sommeil/Réveil (bedrooms) and Auto volets (rooms with shutters) follow the room."""
+        """Sommeil/Réveil (bedrooms), Auto volets (rooms with shutters) and the
+        presence trigger (rooms with a detector) follow the room."""
         from .entities import (  # local import: avoids a cycle
             CoversAutoSwitch,
+            PresenceTriggerSensor,
             SleepSwitch,
             WakeupSwitch,
+            has_detector,
             optional_switches,
         )
 
@@ -316,6 +319,14 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
         if new:
             current.extend(new)
             self.runtime.async_add_entities(Platform.SWITCH, new)
+        # « Déclencheur de présence »: rooms with a presence sensor or a door contact.
+        trigger = next((e for e in current if isinstance(e, PresenceTriggerSensor)), None)
+        if trigger is None and has_detector(engine, room):
+            trigger = PresenceTriggerSensor(self, engine, room)
+            current.append(trigger)
+            self.runtime.async_add_entities(Platform.SENSOR, [trigger])
+        elif trigger is not None and not has_detector(engine, room):
+            have[PresenceTriggerSensor] = trigger
         ent_reg = er.async_get(self.hass)
         for kind, entity in have.items():
             if kind not in wanted:
@@ -431,7 +442,7 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
     def save_engine_state(self, area_id: str, state: dict[str, Any]) -> None:
         self._engine_state[area_id] = {k: state[k] for k in ("control", "on", "ambiance", "profile", "suspended", "asleep", "wake_done",
                                                      "covers_override", "covers_ramp", "t_kind", "t_end", "wake_exit_at", "auto_level",
-                                                     "auto_source", "auto_lux_part", "auto_lux", "power_manual") if k in state}
+                                                     "auto_source", "auto_lux_part", "auto_lux", "power_manual", "trigger") if k in state}
         self._save()
 
     def notify(self) -> None:

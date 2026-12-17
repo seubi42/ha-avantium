@@ -812,3 +812,31 @@ async def test_try_draft_ambiance_then_back(hass: HomeAssistant, house, entry, h
     await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
     rooms = (await client.receive_json())["result"]
     assert next(r for r in rooms["rooms"] if r["area_id"] == prime.id)["engine"]["trial"] is None
+
+
+async def test_theme_effect_never_twice_in_a_row(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    """Choosing the same ambiance again draws a new effect for each lamp when it can."""
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    cfg = er.async_get(hass).async_get(ids["bedside"]).config_entry_id
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=cfg, identifiers={("demo", "table")}, manufacturer="Govee", model="H6022"
+    )
+    table = er.async_get(hass).async_get_or_create("light", "demo", "table", device_id=device.id,
+                                                   suggested_object_id="table", original_name="Table")
+    er.async_get(hass).async_update_entity(table.entity_id, area_id=prime.id)
+    hass.states.async_set(table.entity_id, "off", {"supported_color_modes": ["hs"], "effect_list": ["Venus", "Fire", "Milky\xa0Way"]})
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": table.entity_id, "role": "ambient"}])
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    effects = []
+    for _ in range(8):
+        freezer.tick(timedelta(seconds=2))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        effects.append([c.data["effect"] for c in on if c.data["entity_id"] == table.entity_id and "effect" in c.data][-1])
+        await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
+    assert all(a != b for a, b in zip(effects, effects[1:])), effects
