@@ -10,7 +10,7 @@ from datetime import datetime
 import logging
 from typing import Any
 
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
@@ -141,6 +141,12 @@ class LampOutput:
             self._queued.pop(entity_id, None)
 
     @callback
+    def _watch_late(self, entity_ids: list[str]) -> None:
+        """The room goes off: a lamp lit again by a late turn_on of ours is caught."""
+        self._reoff = set(entity_ids)
+        self._off_at = dt_util.utcnow()
+
+    @callback
     def _flush_lamp(self, entity_id: str) -> None:
         self._flush.pop(entity_id, None)
         queued = self._queued.pop(entity_id, None)
@@ -170,7 +176,9 @@ class LampOutput:
         ids = data.get("entity_id")
         entry["entity_id"] = ids if isinstance(ids, str) else ", ".join(ids or [])
         trace = self.module.trace()
-        context = trace.new_context() if trace else None
+        context = trace.new_context() if trace else Context()
+        if domain == "light" and service == "turn_on":
+            self._on_contexts.append(context.id)
         self.commands.appendleft(entry)
         line = trace.command(self.area_id, entry, context) if trace else None
 

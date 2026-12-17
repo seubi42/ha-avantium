@@ -56,6 +56,7 @@ from .engine_const import (
 from .engine_output import LampOutput
 
 TRIAL_S = 120  # an ambiance tried from the editor stays this long
+REOFF_WINDOW = timedelta(seconds=20)  # a late turn_on seen this long after the room went off
 from .engine_presence import PresenceRules
 from .engine_report import RoomReport
 from .engine_sleep import SleepWake
@@ -131,6 +132,11 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._queued: dict[str, tuple[str, dict[str, Any]]] = {}
         self._flush: dict[str, CALLBACK_TYPE] = {}
         self._inflight: dict[str, asyncio.Task[None]] = {}  # last command sent to each lamp
+        # A cloud lamp (Govee…) can report a turn_on of ours after the room went off
+        # (Lab, 17/12): such a lamp is switched off once more, for a short while.
+        self._on_contexts: deque[str] = deque(maxlen=60)
+        self._reoff: set[str] = set()
+        self._off_at: datetime | None = None
 
     # ------------------------------------------------------------ lifecycle
     @callback
@@ -214,6 +220,8 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
     def _async_sensor_changed(self, event: Event) -> None:
         entity_id = event.data.get("entity_id", "")
         if entity_id.startswith("light."):
+            if self._late_turn_on(event):
+                return
             # A lamp back after a power cut or a reboot (a WLED strip restarts on
             # its boot preset…) gets the room's light again.
             old, new = event.data.get("old_state"), event.data.get("new_state")
@@ -234,6 +242,24 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             return
         self._note_trigger(event)
         self.evaluate()
+
+    @callback
+    def _late_turn_on(self, event: Event) -> bool:
+        """A lamp lit by one of our turn_on commands after the room went off: the
+        command reached it late (cloud lamp). Switched off again, once per lamp."""
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        entity_id = event.data.get("entity_id", "")
+        if self.lit() or self.transition or entity_id not in self._reoff or self._off_at is None:
+            return False
+        if dt_util.utcnow() - self._off_at > REOFF_WINDOW:
+            self._reoff.clear()
+            return False
+        if old is None or new is None or old.state != "off" or new.state != "on" or new.context.id not in self._on_contexts:
+            return False
+        self._reoff.discard(entity_id)
+        self._log("decision", f"{new.name} rallumée par une commande arrivée en retard : éteinte de nouveau")
+        self.hass.async_create_task(self._call("turn_off", {"entity_id": entity_id}))
+        return True
 
     @callback
     def _async_minute(self, _now: datetime | None = None) -> None:
@@ -512,6 +538,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         room = self.room()
         ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
         self._drop_queued(ids)
+        self._watch_late(ids)
         if ids and (was_on or source == "user"):
             await self._call("turn_off", {"entity_id": ids})
         self._changed()
@@ -589,6 +616,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         room = self.room()
         ids = [eq.entity.entity_id for eq in active_equipment(room, Kind.LIGHT)] if room else []
         self._drop_queued(ids)
+        self._watch_late(ids)
         if ids:
             await self._call("turn_off", {"entity_id": ids})
 

@@ -995,3 +995,40 @@ async def test_switch_off_never_followed_by_a_turn_on(hass: HomeAssistant, house
     await hass.async_block_till_done(wait_background_tasks=True)
     assert calls and calls[-1] == "off", calls
     assert hass.states.get("light.prime_eclairage").state == "off"
+
+
+async def test_late_turn_on_switched_off_again(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    """Govee Cloud (Lab, 17/12 trace): the lamp reported our earlier turn_on after
+    the room went off. It is switched off once more, and only once."""
+    from homeassistant.core import Context
+
+    async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    hass.states.async_set("binary_sensor.prime_radar", "off", {"device_class": "occupancy"})
+    prime, ids = await _setup(hass, house, client)
+    engine = entry.runtime_data.modules["rooms"].engines[prime.id]
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    await hass.async_block_till_done()
+    ours = Context(id=engine._on_contexts[-1])
+    await _ws(client, action="power", area_id=prime.id, on=False)
+    await hass.async_block_till_done()
+    sent = len(off)
+    hass.states.async_set(ids["bedside"], "off")
+    await hass.async_block_till_done()
+    # A lamp lit by someone else is left alone.
+    hass.states.async_set(ids["bedside"], "on", context=Context())
+    await hass.async_block_till_done()
+    assert len(off) == sent
+    hass.states.async_set(ids["bedside"], "off")
+    hass.states.async_set(ids["bedside"], "on", context=ours)  # our turn_on, late
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1))  # pacing gap
+    await hass.async_block_till_done()
+    assert len(off) == sent + 1 and off[-1].data["entity_id"] == ids["bedside"]
+    hass.states.async_set(ids["bedside"], "off")
+    hass.states.async_set(ids["bedside"], "on", context=ours)  # only once
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
+    await hass.async_block_till_done()
+    assert len(off) == sent + 1
