@@ -43,6 +43,24 @@ def test_status_and_hysteresis() -> None:
     assert "froid" in p.advice(p.OK, cold=True)
 
 
+def test_rest_after_watering() -> None:
+    """14A: soaked soil just after a watering is « Vient d'être arrosée », not « Trop d'eau »."""
+    now = 1_000_000.0
+    assert p.resting(now - 3600, now, 24)
+    assert not p.resting(now - 25 * 3600, now, 24)
+    assert not p.resting(now - 3600, now, 0)
+    assert not p.resting(None, now, 24)
+    assert p.status_of(83, T, None, resting=True) == p.WATERED
+    assert p.status_of(83, T, p.WATERED, resting=False) == p.WET
+    assert p.status_of(74, T, p.WATERED, resting=True) == p.WATERED  # hysteresis kept
+    assert p.status_of(50, T, p.WATERED, resting=True) == p.OK
+    assert p.WATERED not in p.NEEDS_WATER
+    assert p.validate_settings({"rest_hours": "48"}, {})["rest_hours"] == 48
+    assert p.validate_settings({}, {})["rest_hours"] == 24
+    with pytest.raises(ValueError):
+        p.validate_settings({"rest_hours": 100}, {})
+
+
 def test_watering() -> None:
     base = 1_000_000.0
     readings = [(base, 20), (base + 600, 19), (base + 1200, 45)]

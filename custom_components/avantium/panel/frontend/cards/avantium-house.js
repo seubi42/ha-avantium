@@ -1,7 +1,8 @@
 /**
  * Modes Maison: Présent, Absent, Vacances.
  *
- *   <avantium-house-bar>         the pills and a status line (panel header)
+ *   <avantium-house-bar>         the pills and a status line; with `compact`
+ *                                  (panel header): one pill, a tap opens a menu
  *   custom:avantium-maison-card  the same on a dashboard:
  *                                  detaille  pills, status, openings left open
  *                                  compact   one pill; a tap shows the pills
@@ -119,6 +120,24 @@ const STYLE = `
   .vac .go { background: var(--avantium-vacation, #4fc3f7); color: #06202b; }
   .vac .no { color: var(--secondary-text-color); font-weight: 500; }
   .err { color: var(--avantium-danger, #ef5350); font-size: 12px; }
+  /* compact: one pill in the panel header, the rest in a menu */
+  :host([compact]) { position: relative; display: inline-block; }
+  .one { all: unset; cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 12px; border-radius: 18px; font-size: 13px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--mode) 20%, transparent); color: var(--mode); --mdc-icon-size: 18px; transition: background .2s; }
+  .one:hover { background: color-mix(in srgb, var(--mode) 28%, transparent); }
+  .one:focus-visible { outline: 2px solid var(--mode); outline-offset: 2px; }
+  .one .chev { --mdc-icon-size: 16px; opacity: .8; transition: transform .2s; }
+  .one[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .one sup { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--avantium-danger, #ef5350); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; line-height: 1; }
+  .menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(320px, calc(100vw - 24px)); padding: 8px; box-sizing: border-box; border-radius: 22px; background: var(--card-background-color, #1c1d20); box-shadow: 0 12px 36px rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 4px; }
+  .menu .status { padding: 6px 10px 8px; }
+  .menu .opt { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 14px; font-size: 14px; color: var(--primary-text-color); --mdc-icon-size: 20px; }
+  .menu .opt ha-icon { color: var(--mode); }
+  .menu .opt:hover { background: color-mix(in srgb, var(--primary-text-color, #fff) 6%, transparent); }
+  .menu .opt.active { background: color-mix(in srgb, var(--mode) 18%, transparent); color: var(--mode); font-weight: 600; }
+  .menu .opt .grow { flex: 1; }
+  .menu .opt:focus-visible { outline: 2px solid var(--mode); outline-offset: -2px; }
+  .menu .alerts { padding: 4px 4px 0; }
+  .menu .vac { margin-top: 4px; }
 `;
 
 /** The pills, the status line, the openings left open, the Vacances form. */
@@ -140,11 +159,22 @@ class AvantiumHouseBar extends HTMLElement {
 
   connectedCallback() {
     if (this._store && !this._unsub) this._unsub = this._store.subscribe(() => this._render());
+    // compact: a tap outside or Échap closes the menu.
+    this._outside = (ev) => {
+      if (this._menu && !ev.composedPath().includes(this)) { this._menu = false; this._vac = false; this._render(); }
+    };
+    this._esc = (ev) => {
+      if (this._menu && ev.key === "Escape") { this._menu = false; this._vac = false; this._render(); this.shadowRoot.querySelector(".one")?.focus(); }
+    };
+    document.addEventListener("pointerdown", this._outside, true);
+    document.addEventListener("keydown", this._esc);
   }
 
   disconnectedCallback() {
     this._unsub?.();
     this._unsub = null;
+    document.removeEventListener("pointerdown", this._outside, true);
+    document.removeEventListener("keydown", this._esc);
   }
 
   _defaultReturn() {
@@ -154,6 +184,12 @@ class AvantiumHouseBar extends HTMLElement {
   }
 
   async _click(ev) {
+    if (ev.target.closest(".one")) {
+      this._menu = !this._menu;
+      if (!this._menu) this._vac = false;
+      this._render();
+      return;
+    }
     const btn = ev.target.closest("[data-mode], [data-vac]");
     if (!btn || !this._store) return;
     try {
@@ -165,12 +201,16 @@ class AvantiumHouseBar extends HTMLElement {
       }
       if (btn.dataset.mode) {
         this._vac = false;
+        this._menu = false;
         await this._store.act({ action: "set_mode", mode: btn.dataset.mode });
+        this._render();
       } else if (btn.dataset.vac === "go") {
         const day = this.shadowRoot.querySelector("#vday").value;
         const time = this.shadowRoot.querySelector("#vtime").value || "18:00";
         await this._store.act({ action: "set_mode", mode: "vacances", until: `${day}T${time}` });
         this._vac = false;
+        this._menu = false;
+        this._render();
       } else if (btn.dataset.vac === "no") {
         this._vac = false;
         this._render();
@@ -187,6 +227,7 @@ class AvantiumHouseBar extends HTMLElement {
     const mode = d?.mode || "present";
     const [day, time] = d?.until ? [d.until.slice(0, 10), d.until.slice(11, 16)] : this._defaultReturn();
     const alerts = d?.alerts || [];
+    if (this.hasAttribute("compact")) return this._renderCompact(d, modes, mode, day, time, alerts);
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <div class="bar" style="--mode:${MODE_COLORS[mode]}">
         <div class="pills" role="radiogroup" aria-label="Mode Maison">${modes.map((m) => `<button role="radio" aria-checked="${m.id === mode}" data-mode="${m.id}" class="${m.id === mode ? "active" : ""}" style="--mode:${MODE_COLORS[m.id]}" title="${esc(m.label)}"><ha-icon icon="${m.icon}"></ha-icon><span>${esc(m.label)}</span></button>`).join("")}</div>
@@ -197,6 +238,19 @@ class AvantiumHouseBar extends HTMLElement {
       </div>`;
   }
 }
+AvantiumHouseBar.prototype._renderCompact = function (d, modes, mode, day, time, alerts) {
+  const cur = modes.find((m) => m.id === mode) || modes[0];
+  const status = d ? houseStatus(d) : "";
+  this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+    <button class="one" style="--mode:${MODE_COLORS[mode]}" aria-haspopup="true" aria-expanded="${!!this._menu}" title="${esc(status || "Mode Maison")}"><ha-icon icon="${cur.icon}"></ha-icon><span>${esc(cur.label)}</span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>${alerts.length ? `<sup>${alerts.length}</sup>` : ""}</button>
+    ${this._menu ? `<div class="menu" role="menu" aria-label="Mode Maison" style="--mode:${MODE_COLORS[mode]}">
+      ${status ? `<div class="status"><span class="dot"></span>${esc(status)}</div>` : ""}
+      ${modes.map((m) => `<button class="opt ${m.id === mode ? "active" : ""}" role="menuitemradio" aria-checked="${m.id === mode}" data-mode="${m.id}" style="--mode:${MODE_COLORS[m.id]}"><ha-icon icon="${m.icon}"></ha-icon><span class="grow">${esc(m.label)}${m.id === "vacances" ? "…" : ""}</span>${m.id === mode ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</button>`).join("")}
+      ${alerts.length ? `<div class="alerts">${alerts.map((o) => `<span class="alert"><ha-icon icon="${o.kind === "lock" ? "mdi:lock-open-variant-outline" : "mdi:window-open-variant"}"></ha-icon>${esc(o.name)} · ${esc(o.room)}</span>`).join("")}</div>` : ""}
+      ${this._vac ? `<div class="vac"><ha-icon icon="mdi:island"></ha-icon><span>Retour le</span><input id="vday" type="date" value="${day}"><input id="vtime" type="time" value="${time}"><button class="go" data-vac="go">${mode === "vacances" ? "Changer la date" : "Partir en vacances"}</button><button class="no" data-vac="no">Annuler</button></div>` : ""}
+      ${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}
+    </div>` : ""}`;
+};
 if (!customElements.get("avantium-house-bar")) customElements.define("avantium-house-bar", AvantiumHouseBar);
 
 // ------------------------------------------------------------------- card

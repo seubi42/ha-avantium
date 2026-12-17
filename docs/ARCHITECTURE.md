@@ -454,6 +454,11 @@ Règles pures dans `core/air.py`, suivi dans `modules/rooms/air.py` (mixin
   `*comfort_humidity_min/max` et `*comfort_temperature_min/max` de l'appareil
   qui mesure l'humidité ou la température reçoivent les seuils orange, à
   chaque changement de seuil et au démarrage.
+- **Affichage** (v0.51.0) : la popup d'air montre une jauge par mesure
+  (`airScale`, `airGauge`) ; toucher une ligne la déplie avec la courbe 24 h
+  sur les bandes de couleur (`airChart`, historique HA mis en cache 2 min).
+  Carte `custom:avantium-air-card` (bloc `air`). Dans Général, les seuils se
+  règlent par des poignées sur l'échelle, avec la valeur de chaque pièce.
 
 ## Végétaux (v0.47.0)
 
@@ -462,6 +467,7 @@ Un module à part (`modules/plants`, règles pures dans `core/plants.py`) : rien
 - **Plante** : nom, capteur (`sensor` d'humidité du sol, classe `moisture` en % ; jamais un `binary_sensor`, la fuite d'eau a la même classe), genre (`profile`) ou seuils sur mesure (`custom`), position sur un étage du plan (`floor`, `x`, `y`, gardés par le module plantes, pas dans le plan), 12 derniers arrosages. Pièce : celle où le pot est dessiné, sinon celle du capteur.
 - **Seuils** (`thirst`, `dry`, `wet`, `cold`) : statut `dry` ≤ sec, `thirst` ≤ soif, `wet` ≥ trop d'eau, sinon `ok` ; marge de 2 points pour sortir d'un statut. Cinq genres par défaut, modifiables et restaurables (`set_profile`, `reset_profiles`).
 - **Arrosage** : une hausse d'au moins 15 points en moins d'une heure, pas plus d'un toutes les 3 h.
+- **Repos** (v0.51.0, réglage `rest_hours`, 24 h par défaut, 0 à 72) : après un arrosage, un sol détrempé donne le statut `watered` (« Vient d'être arrosée », vert) au lieu de `wet` ; `rest_until` dans l'instantané.
 - **Capteurs** : tous trouvés seuls ; ceux qui ne sont dans aucun pot sont proposés (`candidates`), à ajouter ou ignorer (`ignore_sensor`). Les autres entités de l'appareil (température et humidité de l'air, pile, `number.*_soil_warning`) sont reprises seules. Un capteur en pot sort de la qualité de l'air des pièces (`plant_devices()`, lu par `AirMixin._collect_air`).
 - **Rappels** (`set_settings`) : notification quotidienne à l'heure choisie s'il y a des plantes à arroser (coupée par défaut), notification dès qu'une plante passe « sèche » (une fois), recopie du seuil soif dans le `soil_warning` du capteur (option). `sensor.avantium_plantes_a_arroser` (noms en attributs).
 - **Droits** : lecture pour tous ; ajout, déplacement et réglages pour les admins (`add_plant`, `update_plant`, `remove_plant`).

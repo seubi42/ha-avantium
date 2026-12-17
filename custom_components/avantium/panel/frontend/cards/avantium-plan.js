@@ -8,7 +8,7 @@
  *                               a room opens its Avantium card in a popup.
  *
  * Config: { title, floor (id; default: tabs when several floors), names (true),
- * levels (true), banner (true), manage (false: admins add and move pots),
+ * levels (true), banner (true; "alerts": leaks and openings only), manage (false: admins add and move pots),
  * layer ("vegetaux": the mode Végétaux, pots instead of lights) }; visual
  * editor in avantium-editors.js. The plan itself is kept by Avantium (plan module), never in
  * the card's YAML.
@@ -125,7 +125,7 @@ const coverOpen = (st) => {
  */
 export const planSvg = (plan, ctx = {}) => {
   readPlanTokens();
-  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false, hilite = null, veg = false } = ctx;
+  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false, hilite = null, veg = false, labelMin = 0 } = ctx;
   // Mode Végétaux: the house goes quiet (no light, presence, badges), only the pots have colour.
   const calm = editing || veg;
   const defs = [];
@@ -173,7 +173,14 @@ export const planSvg = (plan, ctx = {}) => {
     // Label size: fits the room's width (small rooms keep a readable name).
     const xs = room.points.map(([x]) => x);
     const roomW = Math.max(...xs) - Math.min(...xs);
-    const size = Math.max(8, Math.min(18, plan.width / 70, (roomW * 0.85) / Math.max(4, label.length * 0.72)));
+    let size = Math.max(8, Math.min(18, plan.width / 70, (roomW * 0.85) / Math.max(4, label.length * 0.72)));
+    // 12A: on a small screen, names keep a readable size on screen (labelMin, in
+    // plan units); a name that would not fit its room waits for a zoom.
+    let showName = names;
+    if (labelMin && size < labelMin) {
+      if (label.length * 0.72 * labelMin <= roomW * 0.95) size = labelMin;
+      else showName = false;
+    }
     // Green figure when a presence sensor of the room detects someone (manual presence ignored).
     const detected = !calm && sensorsOf(r).some((id) => hass?.states?.[id]?.state === "on");
     const ps = size * 1.5;
@@ -195,7 +202,7 @@ export const planSvg = (plan, ctx = {}) => {
     const aq = !calm && names && r ? airBubble(hass, r) : null;
     let airPill = "";
     if (aq) {
-      const fs = size * 0.62;
+      const fs = Math.max(size * 0.62, labelMin * 0.85);
       const w = aq.value.length * fs * 0.62 + fs * 1.1;
       const ax = cx + ps * 0.62;
       const ay = cy - size * 1.15 - ps / 2 - fs * 0.85;
@@ -222,14 +229,15 @@ export const planSvg = (plan, ctx = {}) => {
     if (alert) outlines.push(`<polygon class="hilite ${alert}" points="${pts}" fill="none" stroke-width="${WALL + 3}" stroke-linejoin="round" pointer-events="none"/>`);
     return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
       <polygon class="floor" points="${pts}" fill="${fill}" ${sel ? `stroke="${COLORS.selection}" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
-      ${person}${batt}${airPill}${names ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}${veg ? ";opacity:.55" : ""}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      ${person}${batt}${airPill}${showName ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}${veg ? ";opacity:.3" : ""}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
       ${levels && r && !calm ? `<text class="level" x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" style="fill:${glow ? glow.color : "transparent"};opacity:${glow ? 1 : 0}" pointer-events="none">${glow ? Math.round(glow.level) : 0} %</text>` : ""}
       ${badge}
     </g>`;
   });
   const walls = plan.walls.map((w) => {
     const sel = selected?.kind === "wall" && selected.id === w.id;
-    return `<line data-wall="${esc(w.id)}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="${sel ? COLORS.selection : COLORS.wall}" stroke-width="${WALL}" stroke-linecap="round"/>`;
+    // 13A: in the mode Végétaux the house is really quiet, only the pots have colour.
+    return `<line data-wall="${esc(w.id)}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="${sel ? COLORS.selection : veg ? "#3a3f49" : COLORS.wall}" stroke-width="${WALL}" stroke-linecap="round"/>`;
   });
   const openings = plan.openings.map((o) => {
     const [x1, y1, x2, y2] = openingEnds(o);
@@ -469,7 +477,7 @@ class AvantiumPlanCard extends HTMLElement {
     if (!this._resize) {
       this._resize = new ResizeObserver(() => {
         const w = this.clientWidth;
-        if (!this._veg || w === this._lastWidth) return;
+        if (w === this._lastWidth) return; // names and pots are sized for the screen
         this._lastWidth = w;
         this._sig = null;
         this._render();
@@ -528,7 +536,15 @@ class AvantiumPlanCard extends HTMLElement {
 
   _banner(sum) {
     if (this._config.banner === false) return "";
+    // "alerts": the panel already has its house summary (lit, occupied, Tout
+    // éteindre): the plan only keeps what needs looking at.
+    const alertsOnly = this._config.banner === "alerts";
+    if (alertsOnly && !sum.leaks.length && !sum.openings.length) return "";
     const pill = (key, icon, n, one, many, alert) => `<button class="sum ${alert ? alert : ""} ${this._focus === key ? "focus" : ""}" data-act="focus" data-key="${key}" ${n ? "" : "disabled"} title="Entourer les pièces concernées"><ha-icon icon="${icon}"></ha-icon>${n} ${n > 1 ? many : one}</button>`;
+    if (alertsOnly) return `<div class="banner">
+      ${sum.leaks.length ? pill("leak", "mdi:water-alert", sum.leaks.length, "fuite d'eau", "fuites d'eau", "alarm") : ""}
+      ${sum.openings.length ? pill("open", "mdi:window-open-variant", sum.openings.length, "ouverture", "ouvertures", sum.alerts.length ? "alarm" : "") : ""}
+    </div>`;
     return `<div class="banner">
       ${pill("lit", "mdi:lightbulb-on-outline", sum.lit.length, "allumée", "allumées", sum.empty.length ? "warn" : "")}
       ${pill("busy", "mdi:account-outline", sum.busy.length, "occupée", "occupées", "")}
@@ -584,10 +600,13 @@ class AvantiumPlanCard extends HTMLElement {
       const shown = (this._root?.querySelector(".wrap")?.clientWidth || 700) - 24;
       const r = Math.min(Math.max(potRadius(plan), 13 / (shown / vb[2])), potRadius(plan) * 2.2);
       const pots = this._floorPlants(plan).map((pl) => potSvg(pl, this._hass, r, { names: this._config.names !== false, manage: this._manage() })).join("");
-      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, areaNames, veg: true, overlay: `<g class="pots">${pots}</g>` })
+      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, areaNames, veg: true, labelMin: 11 / (shown / vb[2]), overlay: `<g class="pots">${pots}</g>` })
         .replace(/viewBox="[^"]*"/, `viewBox="${this._viewBox(plan).join(" ")}"`);
     } else {
-      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames, hilite: this._hilite(sum) })
+      // 12A: names at least ~12 px on screen, whatever the scale of the plan.
+      const vb = this._viewBox(plan);
+      const shown = (this._root?.querySelector(".wrap")?.clientWidth || 700) - 24;
+      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames, hilite: this._hilite(sum), labelMin: 12 / (shown / vb[2]) })
         .replace(/viewBox="[^"]*"/, `viewBox="${this._viewBox(plan).join(" ")}"`);
     }
     // The card is redrawn inside its own root, never the popup: moving an open

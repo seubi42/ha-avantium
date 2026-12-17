@@ -25,7 +25,7 @@ const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "covers"];
-const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets" };
+const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets", air: "Qualité de l'air" };
 const DEFAULT_ICONS = { room: "mdi:home-lightbulb-outline", power: "mdi:power", ambiance: "mdi:palette-outline", dimmer: "mdi:knob", presence: "mdi:motion-sensor", lights: "mdi:lightbulb-group-outline" };
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
 /** "12 min", "2 h 05", "à l'instant": time elapsed since or left until an ISO date. */
@@ -165,6 +165,55 @@ export const airValue = (hass, s) => {
   if (s.metric === "voc" && s.index) return frNum(raw);
   return `${frNum(raw, Number(raw) < 10 && !Number.isInteger(Number(raw)) ? 1 : 0)}${unit ? ` ${unit}` : ""}`;
 };
+/** Coloured scale of a measure, from the house thresholds: { min, max, bands: [[from, to, level]] }. */
+export const airScale = (metric, settings, index = false) => {
+  const t = settings?.thresholds;
+  if (!t) return null;
+  if (metric === "humidity" || metric === "temperature") {
+    const [min, max] = metric === "humidity" ? [10, 90] : [10, 32];
+    const k = (x) => t[`${metric}_${x}`];
+    return { min, max, bands: [[min, k("low_alert"), "alert"], [k("low_alert"), k("low_warn"), "warn"], [k("low_warn"), k("high_warn"), "ok"], [k("high_warn"), k("high_alert"), "warn"], [k("high_alert"), max, "alert"]] };
+  }
+  const [warn, alert] = metric === "voc" && index ? settings.voc_index || [150, 250] : [t[`${metric}_warn`], t[`${metric}_alert`]];
+  if (warn == null || alert == null) return null;
+  const max = Math.round(alert * 1.6);
+  return { min: 0, max, bands: [[0, warn, "ok"], [warn, alert, "warn"], [alert, max, "alert"]] };
+};
+const pctOf = (sc, v) => Math.max(0, Math.min(100, ((v - sc.min) * 100) / (sc.max - sc.min)));
+/** Gauge of one reading: green, orange, red bands with a white mark at the value (9A). */
+export const airGauge = (sc, value) => {
+  if (!sc) return "";
+  const v = Number(value);
+  return `<span class="air-gauge" aria-hidden="true">${sc.bands.map(([f, to, l]) => `<i class="${l}" style="left:${pctOf(sc, f)}%;width:${Math.max(0, pctOf(sc, to) - pctOf(sc, f))}%"></i>`).join("")}${Number.isFinite(v) ? `<em style="left:${pctOf(sc, v)}%"></em>` : ""}</span>`;
+};
+/** Last 24 hours of a sensor, drawn over its coloured bands (the row of the air popup, unfolded). */
+const airChart = (sc, points) => {
+  if (!points?.length) return `<div class="air-chart empty">Pas encore d'historique sur 24 h.</div>`;
+  const W = 300, H = 90;
+  const t1 = Date.now(), t0 = t1 - 86_400_000;
+  const vals = points.map((p) => p[1]);
+  const lo = Math.min(sc.min, ...vals), hi = Math.max(sc.max, ...vals);
+  const y = (v) => H - ((v - lo) * H) / (hi - lo || 1);
+  const x = (t) => ((Math.max(t0, t) - t0) * W) / (t1 - t0);
+  const bands = sc.bands.map(([f, to, l]) => `<rect class="${l}" x="0" width="${W}" y="${y(Math.min(to, hi))}" height="${Math.max(0, y(Math.max(f, lo)) - y(Math.min(to, hi)))}"/>`).join("");
+  let d = "";
+  points.forEach(([t, v], i) => { d += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; if (points[i + 1]) d += `L${x(points[i + 1][0]).toFixed(1)} ${y(v).toFixed(1)}`; });
+  d += `L${W} ${y(vals[vals.length - 1]).toFixed(1)}`;
+  const minV = Math.min(...vals), maxV = Math.max(...vals);
+  return `<div class="air-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}<path d="${d}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="air-axis"><span>il y a 24 h</span><span>min ${frNum(minV, minV < 10 && !Number.isInteger(minV) ? 1 : 0)} · max ${frNum(maxV, maxV < 10 && !Number.isInteger(maxV) ? 1 : 0)}</span><span>maintenant</span></div></div>`;
+};
+/** 24 h of states of one entity, cached two minutes per entity. */
+const AIR_HIST = new Map();
+const airHistory = async (hass, entityId) => {
+  const hit = AIR_HIST.get(entityId);
+  if (hit && Date.now() - hit.at < 120_000) return hit.points;
+  const start = new Date(Date.now() - 86_400_000).toISOString();
+  const res = await hass.callWS({ type: "history/history_during_period", start_time: start, entity_ids: [entityId], minimal_response: true, no_attributes: true, significant_changes_only: false });
+  const points = (res?.[entityId] || []).map((e) => [((e.lu ?? e.lc) ? (e.lu ?? e.lc) * 1000 : Date.parse(e.last_updated || e.last_changed)), Number(e.s ?? e.state)]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
+  AIR_HIST.set(entityId, { at: Date.now(), points });
+  return points;
+};
 /** The room's air bubble, or null (no sensor, or nothing to show while fine). */
 export const airBubble = (hass, r) => {
   const sum = r?.air?.summary;
@@ -226,6 +275,10 @@ class AvantiumCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
+    // Rows that act as buttons (role="button"): Entrée or Espace too.
+    this.shadowRoot.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.('[role="button"][data-act]')) { ev.preventDefault(); ev.target.click(); }
+    });
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._slideStart(ev));
@@ -275,7 +328,7 @@ class AvantiumCard extends HTMLElement {
 
   getCardSize() {
     if (this._config?.mode === "compact") return 1;
-    return { room: 8, power: 2, ambiance: 2, dimmer: 2, presence: 2, lights: 3 }[this.block] || 2;
+    return { room: 8, power: 2, ambiance: 2, dimmer: 2, presence: 2, lights: 3, air: 4 }[this.block] || 2;
   }
 
   getGridOptions() {
@@ -346,7 +399,8 @@ class AvantiumCard extends HTMLElement {
         break;
       case "toggle-profile": this._act({ action: "room_control", profile: r.engine.profile === "sommeil" ? "standard" : "sommeil" }); break;
       case "presence": this._act({ action: "set_presence", present: { on: true, off: false, planning: "planning", capteur: null }[value] }); break;
-      case "pop": this._open(value); break;
+      case "pop": this._airOpen = null; this._open(value); break;
+      case "air-expand": this._airExpand(value); break;
       case "batt-done": this._act({ action: "battery_replaced", id: value }); break;
       case "close": this._close(); break;
       case "lamp": this._service("light", "toggle", { entity_id: entity }); break;
@@ -522,9 +576,12 @@ class AvantiumCard extends HTMLElement {
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
+      <div class="cols" data-key="cols"><div class="col" data-key="col-a">
       ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
       ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true)}` : ""}
-      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}`;
+      </div><div class="col" data-key="col-b">
+      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}
+      </div></div>`;
   }
 
   _compact(r) {
@@ -802,17 +859,72 @@ class AvantiumCard extends HTMLElement {
     return a ? `<button class="chip air ${a.level}" data-act="pop" data-value="air" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}${a.level !== "ok" ? `<span class="air-why">${esc(a.text)}</span>` : ""}</button>` : "";
   }
 
+  /** Rows of the room's air measures: a gauge each, a tap unfolds the last 24 h (9A). */
+  _airRows(r) {
+    const air = r.air || { sensors: [], summary: null };
+    const sum = air.summary;
+    const settings = this._store.data?.air_settings;
+    return air.sensors.map((s) => {
+      const issue = sum?.issues.find((i) => i.metric === s.metric);
+      const st = this._hass.states[s.entity_id];
+      const live = st && !["unavailable", "unknown"].includes(st.state) ? Number(st.state) : s.value;
+      const sc = s.level == null ? null : airScale(s.metric, settings, s.index);
+      const open = this._airOpen === s.metric;
+      // The gauge says where the value stands; words only when something is wrong.
+      const facts = issue ? issue.advice : s.level == null ? "Ne répond pas en ce moment" : sc ? "" : "Dans les recommandations";
+      const hist = open ? AIR_HIST.get(s.entity_id) : null;
+      return `<div class="option air-row ${s.level || "off"} ${open ? "open" : ""}" data-act="air-expand" data-value="${s.metric}" data-key="air-${s.metric}" role="button" tabindex="0" aria-expanded="${open}"><ha-icon icon="${AIR_ICONS[s.metric]}"></ha-icon><span class="air-main"><b>${esc(AIR_NAMES[s.metric])}</b>${sc ? airGauge(sc, live) : ""}${facts ? `<small>${esc(facts)}</small>` : ""}</span><b class="air-val">${esc(airValue(this._hass, s))}</b><ha-icon class="air-chev" icon="mdi:chevron-down"></ha-icon></div>
+        ${open ? `<div class="air-more" data-key="air-more-${s.metric}">${hist ? airChart(sc || { min: 0, max: 1, bands: [] }, hist.points) : `<div class="air-chart empty">Chargement des dernières 24 h…</div>`}<button class="wide-btn small" data-act="more-info" data-entity="${esc(s.entity_id)}"><ha-icon icon="mdi:chart-line"></ha-icon>Historique complet</button></div>` : ""}`;
+    }).join("");
+  }
+
   _popAir(r) {
     const air = r.air || { sensors: [], summary: null };
     const sum = air.summary;
-    const row = (s) => {
-      const issue = sum?.issues.find((i) => i.metric === s.metric);
-      const facts = issue ? issue.advice : s.level == null ? "Ne répond pas en ce moment" : "Dans les recommandations";
-      return `<div class="option air-row ${s.level || "off"}" data-act="more-info" data-entity="${esc(s.entity_id)}" role="button"><ha-icon icon="${AIR_ICONS[s.metric]}"></ha-icon><span><b>${esc(AIR_NAMES[s.metric])}</b><small>${esc(facts)}</small></span><b class="air-val">${esc(airValue(this._hass, s))}</b></div>`;
-    };
     return [`<ha-icon icon="mdi:air-filter"></ha-icon>`, "Qualité de l'air", sum ? esc(sum.text) : "",
-      air.sensors.length ? `<div class="options">${air.sensors.map(row).join("")}</div><p class="batt-hint">Les seuils se règlent dans Avantium › Général › Qualité de l'air. Touchez une mesure pour voir son historique.</p>`
+      air.sensors.length ? `<div class="options">${this._airRows(r)}</div><p class="batt-hint">Touchez une mesure pour voir ses dernières 24 heures. ${this._hass.user?.is_admin ? "Les seuils se règlent dans Avantium › Général › Qualité de l'air." : ""}</p>`
         : `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:air-filter"></ha-icon></span>Aucun capteur de qualité de l'air dans cette pièce.</div>`];
+  }
+
+  // ----- air quality card (15A): temperature and humidity large, then a gauge per measure
+  _airHead(r) {
+    const sens = r.air?.sensors || [];
+    const read = (m) => { const x = sens.find((y) => y.metric === m); return x ? airValue(this._hass, x) : ""; };
+    const level = r.air?.summary?.level || "ok";
+    return { level, temp: read("temperature"), hum: read("humidity"), text: r.air?.summary?.text || (sens.length ? "" : "Aucun capteur") };
+  }
+
+  _airD(r) {
+    const h = this._airHead(r);
+    return `<div class="air-card ${h.level}">
+      <div class="air-top"><span class="air-ic"><ha-icon icon="mdi:air-filter"></ha-icon></span>
+        <div class="air-t"><b>${this._config.name ? esc(this._config.name) : esc(r.name)}</b><span>${esc(h.text)}</span></div>
+        ${h.temp ? `<b class="air-big">${esc(h.temp)}</b>` : ""}${h.hum ? `<span class="air-hum">${esc(h.hum)}</span>` : ""}</div>
+      ${(r.air?.sensors || []).length ? `<div class="options">${this._airRows(r)}</div>` : `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:air-filter"></ha-icon></span>Aucun capteur de qualité de l'air dans cette pièce.</div>`}
+    </div>`;
+  }
+
+  _airC(r) {
+    const h = this._airHead(r);
+    const a = airBubble(this._hass, r);
+    return `<div class="pill air-pill-c ${h.level}" data-act="pop" data-value="air" role="button" tabindex="0">
+      <span class="pill-icon air-ic"><ha-icon icon="${a?.icon || "mdi:air-filter"}"></ha-icon></span>
+      <div class="pill-text"><b>${this._config.name ? esc(this._config.name) : esc(r.name)}</b><span>${esc(h.text)}</span></div>
+      <b class="air-val">${esc(a?.value || [h.temp, h.hum].filter(Boolean).join(" "))}</b></div>`;
+  }
+
+  /** Air popup: a measure unfolds to its last 24 hours (one at a time). */
+  _airExpand(metric) {
+    this._airOpen = this._airOpen === metric ? null : metric;
+    if (this._pop === "air") this._renderPop();
+    else this._render();
+    const s = this._airOpen && this._room()?.air?.sensors.find((x) => x.metric === metric);
+    if (!s) return;
+    const redraw = () => (this._pop === "air" ? this._renderPop() : this._render());
+    airHistory(this._hass, s.entity_id).then(redraw).catch(() => {
+      AIR_HIST.set(s.entity_id, { at: Date.now(), points: [] });
+      redraw();
+    });
   }
 
   _popBatteries(r) {
@@ -935,7 +1047,7 @@ class AvantiumCard extends HTMLElement {
 
   _coversD(r, inRoom) {
     const c = r.engine.covers;
-    const [tone, text] = this._coversState(r);
+    // The next opening or closing is said once, in the head line (not on every shutter).
     const open = openWindows(this._hass, r);
     const rows = active(r, "cover").map((e) => {
       const st = this._hass.states[e.entity_id];
@@ -945,7 +1057,7 @@ class AvantiumCard extends HTMLElement {
       const cls = fillPos >= 100 ? "is-open" : fillPos <= 0 ? "is-closed" : "is-partial";
       return `<div class="cover-row soft-fill cover-fill ${cls} ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
         <button class="cover-ico ${cls}" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${fillPos}"><ha-icon icon="mdi:window-shutter${fillPos > 0 ? "-open" : ""}"></ha-icon></button>
-        <div class="cover-text">${win ? `<b class="has-win"><ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="Fenêtre ouverte (${esc(win.name)})"></ha-icon><em class="nm">${esc(e.name)}</em></b>` : `<b>${esc(e.name)}</b>`}<span>${win ? `<em class="win-open-txt">Fenêtre ouverte</em> · ` : ""}${this._coverStatus(st)}${text && tone !== "" ? ` · ${esc(text)}` : ""}</span></div>
+        <div class="cover-text">${win ? `<b class="has-win"><ha-icon class="win-open" icon="${WINDOW_OPEN_ICON}" title="Fenêtre ouverte (${esc(win.name)})"></ha-icon><em class="nm">${esc(e.name)}</em></b>` : `<b>${esc(e.name)}</b>`}<span>${win ? `<em class="win-open-txt">Fenêtre ouverte</em> · ` : ""}${this._coverStatus(st)}</span></div>
         <div class="cover-btns">
           <button class="round" data-act="cover" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
           <button class="round" data-act="cover" data-value="stop_cover" data-entity="${esc(e.entity_id)}" aria-label="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
@@ -1030,6 +1142,7 @@ define("avantium-dimmer-card", "dimmer", "Variateur", "Le variateur de la pièce
 define("avantium-presence-card", "presence", "Présence", "Présence, luminosité, et choix manuel ou planning sans capteur.");
 define("avantium-lights-card", "lights", "Lampes", "Les lampes de la pièce, une par une.");
 define("avantium-covers-card", "covers", "Volets", "Auto volets, pause manuelle et commandes de chaque volet.");
+define("avantium-air-card", "air", "Qualité de l'air", "Température et humidité en grand, puis une jauge par mesure (CO₂, COV…) ; touchez-en une pour ses dernières 24 h.");
 
 /** Styles of the visual editors of every Avantium card (light DOM, scoped by .ae). */
 export const EDITOR_STYLES = `
@@ -1160,7 +1273,14 @@ const STYLES = `
   select option:checked { background-color: var(--primary-color, #03a9f4); color: #fff; }
   select option:disabled { color: var(--secondary-text-color, #9aa0a6); }
   :host { display: block; --av-panel: var(--avantium-surface, var(--ha-card-background, var(--card-background-color, #222326))); --av-soft: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); --av-soft2: color-mix(in srgb, var(--primary-text-color, #fff) 13%, transparent); --av-green: var(--avantium-auto, #2f7d5b); --av-blue: var(--avantium-sleep, #1f6fbf); --av-violet: var(--avantium-ambiance, #8b6cff); --av-amber: var(--avantium-amber, #ffb547); }
-  ha-card { display: flex; flex-direction: column; gap: 10px; background: none; border: none; box-shadow: none; padding: 0; color: var(--primary-text-color); }
+  ha-card { display: flex; flex-direction: column; gap: 10px; background: none; border: none; box-shadow: none; padding: 0; color: var(--primary-text-color); container-type: inline-size; }
+  /* Detailed room card: one column, two from 820 px wide (what you adjust on the left, the ambiances on the right). */
+  .cols { display: flex; flex-direction: column; gap: 10px; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .col:not(:has(*)) { display: none; }
+  @container (min-width: 820px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 22px; align-items: start; }
+  }
   ha-icon { --mdc-icon-size: 20px; flex: none; }
   ha-icon.amber { color: var(--av-amber); }
   .msg { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 22px; background: var(--av-panel); color: var(--secondary-text-color); font-size: 13px; }
@@ -1400,6 +1520,40 @@ const STYLES = `
   .air-row.alert > ha-icon, .air-row.alert .air-val { color: var(--avantium-air-alert, #ff6b6b); }
   .air-row.off { opacity: .6; }
   .air-val { font-size: 15px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .air-card { display: flex; flex-direction: column; gap: 10px; }
+  .air-top { display: flex; align-items: center; gap: 12px; }
+  .air-ic { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 16%, transparent); --mdc-icon-size: 22px; }
+  .warn .air-ic { color: var(--avantium-air-warn, #ffb547); background: color-mix(in srgb, var(--avantium-air-warn, #ffb547) 16%, transparent); }
+  .alert .air-ic { color: var(--avantium-air-alert, #ff6b6b); background: color-mix(in srgb, var(--avantium-air-alert, #ff6b6b) 16%, transparent); }
+  .air-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+  .air-t b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .air-t span { font-size: 12.5px; color: var(--secondary-text-color); }
+  .air-big { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .air-hum { font-size: 14px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .air-pill-c { cursor: pointer; }
+  .air-pill-c .pill-icon { color: var(--avantium-air-ok, #66bb6a); }
+  .air-pill-c.warn .pill-icon, .air-pill-c.warn .air-val { color: var(--avantium-air-warn, #ffb547); }
+  .air-pill-c.alert .pill-icon, .air-pill-c.alert .air-val { color: var(--avantium-air-alert, #ff6b6b); }
+  .air-pill-c .air-val { padding-right: 10px; }
+  .air-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .air-gauge { position: relative; display: block; height: 6px; border-radius: 3px; overflow: visible; background: var(--av-soft); }
+  .air-gauge i { position: absolute; top: 0; bottom: 0; }
+  .air-gauge i:first-child { border-radius: 3px 0 0 3px; }
+  .air-gauge i:last-of-type { border-radius: 0 3px 3px 0; }
+  .air-gauge i.ok, .air-chart rect.ok { background: var(--avantium-air-ok, #66bb6a); fill: var(--avantium-air-ok, #66bb6a); }
+  .air-gauge i.warn, .air-chart rect.warn { background: var(--avantium-air-warn, #ffb547); fill: var(--avantium-air-warn, #ffb547); }
+  .air-gauge i.alert, .air-chart rect.alert { background: var(--avantium-air-alert, #ff6b6b); fill: var(--avantium-air-alert, #ff6b6b); }
+  .air-gauge i { opacity: .55; }
+  .air-gauge em { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--card-background-color, #1c1d20), 0 1px 3px rgba(0, 0, 0, .5); }
+  .air-chev { flex: none; color: var(--secondary-text-color); --mdc-icon-size: 18px; transition: transform .2s; }
+  .air-row.open .air-chev { transform: rotate(180deg); }
+  .air-row.open { border-radius: 18px 18px 6px 6px; }
+  .air-more { margin-top: -6px; padding: 10px 14px 12px; border-radius: 6px 6px 18px 18px; background: var(--av-soft); display: flex; flex-direction: column; gap: 10px; }
+  .air-chart svg { display: block; width: 100%; height: 90px; border-radius: 10px; overflow: hidden; }
+  .air-chart rect { opacity: .14; }
+  .air-chart path { fill: none; stroke: var(--primary-text-color); stroke-width: 2; stroke-linejoin: round; }
+  .air-chart.empty { font-size: 12.5px; color: var(--secondary-text-color); padding: 18px 0; text-align: center; }
+  .air-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   @keyframes av-batt-in { from { opacity: 0; transform: scale(.9); } }
   .batt-row > ha-icon { color: var(--avantium-battery, #ffb547); }
   .batt-row.vide > ha-icon { color: var(--avantium-battery-empty, #ff6b6b); }

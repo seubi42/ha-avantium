@@ -137,14 +137,14 @@ class AvantiumTabPlants extends HTMLElement {
     }
     if (el.dataset.profileName != null && el.value.trim()) this._act({ action: "set_profile", id: el.dataset.profileName, changes: { name: el.value.trim() } });
     if (el.dataset.setting) {
-      const value = el.type === "checkbox" ? el.checked : el.value;
+      const value = el.type === "checkbox" ? el.checked : el.dataset.setting === "rest_hours" ? Number(el.value) : el.value;
       this._act({ action: "set_settings", changes: { [el.dataset.setting]: value } }, "Enregistré");
     }
   }
 
   // ------------------------------------------------------------ views
   _planView() {
-    return `<p class="intro">Le plan de la maison, en sourdine : seules vos plantes ont de la couleur. L'anneau autour de chaque pot se remplit avec l'humidité de la terre. ${this._hass.user?.is_admin ? "Glissez un pot pour le déplacer." : ""} Touchez un pot pour voir sa fiche.</p>
+    return `<div class="intro">${helpText(`Le plan de la maison, en sourdine : seules vos plantes ont de la couleur. L'anneau autour de chaque pot se remplit avec l'humidité de la terre. ${this._hass.user?.is_admin ? "Glissez un pot pour le déplacer. " : ""}Touchez un pot pour voir sa fiche.`)}</div>
       <div class="legend">${[["ok", "Tout va bien"], ["thirst", "Soif"], ["dry", "Sec"], ["wet", "Trop d'eau"]].map(([s, t]) => `<span><i style="background:${plantColor(s)}"></i>${t}</span>`).join("")}</div>
       <div class="plan-slot" data-keep></div>`;
   }
@@ -218,6 +218,8 @@ class AvantiumTabPlants extends HTMLElement {
       <section class="card"><h2>Rappels</h2><p class="subtitle">Hors du mode Végétaux, rien n'apparaît dans les pièces : seul le bouton feuille montre combien de plantes ont soif.</p>
         ${this._toggle("remind", "Rappel quotidien", "Une notification Home Assistant par jour, à l'heure choisie, seulement si des plantes ont soif. Elle disparaît d'elle-même une fois tout arrosé.", s.remind)}
         <div class="trow sub ${s.remind ? "" : "off"}"><span class="tt"><b>Heure du rappel</b></span><input type="time" value="${esc(s.remind_time)}" data-setting="remind_time" ${s.remind ? "" : "disabled"}></div>
+        <div class="trow"><span class="tt"><b>Repos après un arrosage</b><span class="muted">${helpText("Juste après un arrosage, la terre dépasse toujours un moment le seuil « trop d'eau ». Pendant ce temps, la plante est « Vient d'être arrosée » (en vert) au lieu de « Trop d'eau ». Si la terre reste détrempée après ce délai, le bleu revient.")}</span></span>
+          <select data-setting="rest_hours">${[[0, "Aucun"], [12, "12 h"], [24, "24 h"], [48, "48 h"], [72, "72 h"]].map(([v, l]) => `<option value="${v}" ${Number(s.rest_hours ?? 24) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         ${this._toggle("dry_alert", "Prévenir quand une plante est sèche", "Une notification dès qu'une plante passe sous son seuil « sec », une seule fois par plante, sans attendre le rappel.", s.dry_alert)}
         <p class="muted small">Pour vos automatisations : <code>sensor.avantium_plantes_a_arroser</code> compte les plantes qui ont soif (leurs noms en attributs).</p></section>
       <section class="card"><h2>Capteurs</h2>
@@ -294,7 +296,7 @@ const STYLES = `
   .scale i { display: block; height: 100%; }
   .pb { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
   label.f { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--secondary-text-color); }
-  input[type=text], input[type=time] { font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--card-background-color); border: none; border-radius: 12px; padding: 8px 12px; min-height: 44px; box-sizing: border-box; color-scheme: dark light; }
+  input[type=text], input[type=time], .trow select { font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--card-background-color); border: none; border-radius: 12px; padding: 8px 12px; min-height: 44px; box-sizing: border-box; color-scheme: dark light; }
   .srow .sh { display: flex; justify-content: space-between; font-size: 13px; }
   .srow .sh i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--c); }
   .srow .val { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }

@@ -212,12 +212,27 @@ class PlantsModule(AvantiumModule):
         state = self.hass.states.get(sib["temperature"]) if sib.get("temperature") else None
         return p.number(state.state) if state else None
 
+    @staticmethod
+    def _last_watered(plant: dict[str, Any]) -> float | None:
+        last = dt_util.parse_datetime(plant["waterings"][-1]) if plant.get("waterings") else None
+        return last.timestamp() if last else None
+
+    def _rest_until(self, plant: dict[str, Any]) -> str | None:
+        """End of the rest after the last watering (14A), while it lasts."""
+        last = self._last_watered(plant)
+        rest_s = self.settings.get("rest_hours", 0) * 3600
+        if last is None or not rest_s or time.time() >= last + rest_s:
+            return None
+        return dt_util.utc_from_timestamp(last + rest_s).isoformat()
+
     def _refresh_status(self) -> bool:
         """Recompute every plant's status; True when one changed."""
         new = {}
+        now = time.time()
         for plant in self.plants:
             t = p.thresholds(plant, self.profiles)
-            new[plant["id"]] = p.status_of(self._moisture(plant), t, self._status.get(plant["id"]))
+            rest = p.resting(self._last_watered(plant), now, self.settings.get("rest_hours", 0))
+            new[plant["id"]] = p.status_of(self._moisture(plant), t, self._status.get(plant["id"]), rest)
         changed = new != self._status
         self._status = new
         return changed
@@ -385,6 +400,7 @@ class PlantsModule(AvantiumModule):
                 "area_id": area,
                 "area_name": self._area_name(area),
                 "last_watered": plant["waterings"][-1] if plant["waterings"] else None,
+                "rest_until": self._rest_until(plant),
             })
         out_plants.sort(key=lambda pl: (p.URGENCY[pl["status"]], pl["name"].lower()))
         return {

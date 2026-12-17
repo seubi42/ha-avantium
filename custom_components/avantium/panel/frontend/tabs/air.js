@@ -5,7 +5,7 @@
  * (recommended defaults in core/air.py).
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, paintRanges, helpText } = await import(`../components/theme.js${V}`);
+const { cardStyles, helpText } = await import(`../components/theme.js${V}`);
 const { roomStore, AIR_ICONS } = await import(`../cards/avantium-cards.js${V}`);
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -30,6 +30,9 @@ class AvantiumAirSettings extends HTMLElement {
     this.shadowRoot.addEventListener("input", (ev) => this._input(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._change(ev));
     this.shadowRoot.addEventListener("click", (ev) => this._click(ev));
+    // 10A: one scale per measure, its thresholds are handles dragged along it.
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._grab(ev));
+    this.shadowRoot.addEventListener("keydown", (ev) => this._key(ev));
   }
 
   set hass(hass) {
@@ -83,21 +86,64 @@ class AvantiumAirSettings extends HTMLElement {
     return this._draft[key] ?? this._s.thresholds[key];
   }
 
-  _input(ev) {
-    const el = ev.target;
-    if (el.type !== "range") return;
-    this._dragging = true;
-    this._draft[el.dataset.key] = Number(el.value);
-    el.closest(".srow").querySelector(".val").textContent = `${num(el.value)} ${el.dataset.unit}`;
-    const card = el.closest(".card");
-    card.querySelector(".zones").outerHTML = this._zones(card.dataset.metric);
+  /** Order of the handles on a scale (low → high). */
+  _keys(m) {
+    return ["humidity", "temperature"].includes(m) ? ["low_alert", "low_warn", "high_warn", "high_alert"].map((k) => `${m}_${k}`) : [`${m}_warn`, `${m}_alert`];
   }
 
-  _change(ev) {
-    const el = ev.target;
-    if (el.type !== "range") return;
-    this._dragging = false;
-    this._save({ [el.dataset.key]: Number(el.value) });
+  /** A value moved, kept between its neighbours and on the step. */
+  _set(m, key, raw) {
+    const [lo, hi, step] = this._s.ranges[m];
+    const keys = this._keys(m);
+    const i = keys.indexOf(key);
+    const min = i > 0 ? this._value(keys[i - 1]) + step : lo;
+    const max = i < keys.length - 1 ? this._value(keys[i + 1]) - step : hi;
+    const v = Math.max(min, Math.min(max, Math.round(raw / step) * step));
+    this._draft[key] = Number(v.toFixed(2));
+    const card = this.shadowRoot.querySelector(`.card[data-metric="${m}"]`);
+    card.querySelector(".scale").outerHTML = this._scale(m);
+    card.querySelector(".legend").outerHTML = this._legend(m);
+  }
+
+  _grab(ev) {
+    const h = ev.target.closest(".handle");
+    const track = h?.closest(".scale");
+    if (!h) return;
+    ev.preventDefault();
+    const m = track.dataset.metric, key = h.dataset.key;
+    const [lo, hi] = this._s.ranges[m];
+    this._dragging = true;
+    const move = (e) => {
+      const box = this.shadowRoot.querySelector(`.scale[data-metric="${m}"] .track`).getBoundingClientRect();
+      this._set(m, key, lo + ((e.clientX - box.left) / box.width) * (hi - lo));
+      this.shadowRoot.querySelector(`.scale[data-metric="${m}"] .handle[data-key="${key}"]`)?.classList.add("active");
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      this._dragging = false;
+      this.shadowRoot.querySelector(`.scale[data-metric="${m}"] .handle[data-key="${key}"]`)?.classList.remove("active");
+      if (this._draft[key] != null && this._draft[key] !== this._s.thresholds[key]) this._save({ [key]: this._draft[key] });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  _key(ev) {
+    const h = ev.target.closest?.(".handle");
+    if (!h) return;
+    const m = h.closest(".scale").dataset.metric, key = h.dataset.key;
+    const [lo, hi, step] = this._s.ranges[m];
+    const big = Math.max(step, (hi - lo) / 20);
+    const d = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -big, PageUp: big }[ev.key];
+    if (d == null) return;
+    ev.preventDefault();
+    this._set(m, key, this._value(key) + d);
+    this.shadowRoot.querySelector(`.scale[data-metric="${m}"] .handle[data-key="${key}"]`)?.focus();
+    clearTimeout(this._keyTimer);
+    this._keyTimer = setTimeout(() => this._save({ [key]: this._draft[key] }), 600);
   }
 
   _click(ev) {
@@ -107,46 +153,55 @@ class AvantiumAirSettings extends HTMLElement {
     if (btn.dataset.reset) this._save(null, CARDS.find((c) => c.m === btn.dataset.reset).keys);
   }
 
-  /** The scale of a measure, painted green, orange and red where its thresholds fall. */
-  _zones(m) {
+  /** The scale of a measure, painted green, orange and red where its thresholds
+   *  fall; each threshold is a handle; a white mark per room shows its value now. */
+  _scale(m) {
     const [lo, hi] = this._s.ranges[m];
     const pct = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100)).toFixed(2);
     const G = "var(--avantium-air-ok, #66bb6a)", O = "var(--avantium-air-warn, #ffb547)", R = "var(--avantium-air-alert, #ff6b6b)";
+    const keys = this._keys(m);
     let stops;
-    if (["humidity", "temperature"].includes(m)) {
-      const [la, lw, hw, ha] = ["low_alert", "low_warn", "high_warn", "high_alert"].map((k) => pct(this._value(`${m}_${k}`)));
+    if (keys.length === 4) {
+      const [la, lw, hw, ha] = keys.map((k) => pct(this._value(k)));
       stops = `${R} 0 ${la}%, ${O} ${la}% ${lw}%, ${G} ${lw}% ${hw}%, ${O} ${hw}% ${ha}%, ${R} ${ha}% 100%`;
     } else {
-      const [w, a] = ["warn", "alert"].map((k) => pct(this._value(`${m}_${k}`)));
+      const [w, a] = keys.map((k) => pct(this._value(k)));
       stops = `${G} 0 ${w}%, ${O} ${w}% ${a}%, ${R} ${a}% 100%`;
     }
     const unit = this._s.metrics[m].unit;
-    return `<div class="zones"><i style="background:linear-gradient(90deg, ${stops})"></i><span>${num(lo)} ${esc(unit)}</span><span>${num(hi)} ${esc(unit)}</span></div>`;
+    const marks = (this._store.data?.rooms || []).flatMap((r) => (r.air?.sensors || []).filter((x) => x.metric === m && !x.index).map((x) => {
+      const v = Number(this._hass?.states?.[x.entity_id]?.state ?? x.value);
+      return Number.isFinite(v) ? `<span class="mark" style="left:${pct(v)}%" title="${esc(r.name)} : ${num(v)} ${esc(unit)}"><small>${esc(r.name)} ${num(v)}</small></span>` : "";
+    })).join("");
+    const label = (k) => ({ warn: "Orange à partir de", alert: "Rouge à partir de", low_alert: "Rouge en dessous de", low_warn: "Orange en dessous de", high_warn: "Orange au-dessus de", high_alert: "Rouge au-dessus de" })[k.slice(m.length + 1)];
+    return `<div class="scale ${marks ? "has-marks" : ""}" data-metric="${m}">
+      <div class="track" style="background:linear-gradient(90deg, ${stops})">${marks}
+        ${keys.map((k) => `<button class="handle ${k.endsWith("alert") ? "alert" : "warn"}" data-key="${k}" style="left:${pct(this._value(k))}%" role="slider" aria-label="${esc(label(k))}" aria-valuemin="${lo}" aria-valuemax="${hi}" aria-valuenow="${this._value(k)}" aria-valuetext="${num(this._value(k))} ${esc(unit)}"></button>`).join("")}
+      </div>
+      <div class="ends"><span>${num(lo)} ${esc(unit)}</span><span>${num(hi)} ${esc(unit)}</span></div>
+    </div>`;
   }
 
-  _slider(m, key, title) {
-    const [lo, hi, step] = this._s.ranges[m];
+  /** Under the scale, the thresholds in words. */
+  _legend(m) {
     const unit = this._s.metrics[m].unit;
-    const v = this._value(key);
-    const tone = key.endsWith("alert") ? "alert" : "warn";
-    return `<div class="srow"><div class="sh"><span><i class="dot ${tone}"></i>${esc(title)}</span><span class="val">${num(v)} ${esc(unit)}</span></div>
-      <input type="range" min="${lo}" max="${hi}" step="${step}" value="${v}" data-key="${key}" data-unit="${esc(unit)}"></div>`;
+    const keys = this._keys(m);
+    const txt = keys.length === 4
+      ? [["alert", `Rouge sous ${num(this._value(keys[0]))}`], ["warn", `orange sous ${num(this._value(keys[1]))}`], ["warn", `orange au-dessus de ${num(this._value(keys[2]))}`], ["alert", `rouge au-dessus de ${num(this._value(keys[3]))} ${unit}`]]
+      : [["warn", `Orange dès ${num(this._value(keys[0]))} ${unit}`], ["alert", `rouge dès ${num(this._value(keys[1]))} ${unit}`]];
+    return `<p class="legend">${txt.map(([t, x]) => `<span><i class="dot ${t}"></i>${esc(x)}</span>`).join("")}</p>`;
   }
 
   _card(c) {
     const m = c.m;
     c.keys = c.two ? ["low_alert", "low_warn", "high_warn", "high_alert"].map((k) => `${m}_${k}`) : [`${m}_warn`, `${m}_alert`];
     const isDefault = c.keys.every((k) => this._s.thresholds[k] === this._s.defaults[k]);
-    const sliders = c.two
-      ? [this._slider(m, `${m}_low_alert`, "Rouge en dessous de"), this._slider(m, `${m}_low_warn`, "Orange en dessous de"),
-         this._slider(m, `${m}_high_warn`, "Orange au-dessus de"), this._slider(m, `${m}_high_alert`, "Rouge au-dessus de")]
-      : [this._slider(m, `${m}_warn`, "Orange à partir de"), this._slider(m, `${m}_alert`, "Rouge à partir de")];
     return `<div class="card" data-metric="${m}">
       <div class="head"><span class="hic"><ha-icon icon="${AIR_ICONS[m]}"></ha-icon></span><h2>${esc(c.title)}</h2>
         <button class="btn ghost" data-reset="${m}" ${isDefault ? "disabled" : ""} title="${isDefault ? "Déjà aux valeurs conseillées" : "Remettre les valeurs conseillées"}"><ha-icon icon="mdi:restore"></ha-icon>Conseillées</button></div>
       <p class="subtitle">${helpText(c.text)}</p>
-      ${this._zones(m)}
-      <div class="${c.two ? "grid2" : ""}">${sliders.join("")}</div>
+      ${this._scale(m)}
+      ${this._legend(m)}
     </div>`;
   }
 
@@ -164,18 +219,24 @@ class AvantiumAirSettings extends HTMLElement {
         .seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 14px; background: var(--av-soft); flex-wrap: wrap; }
         .seg button { all: unset; cursor: pointer; padding: 8px 14px; border-radius: 11px; font-size: 13px; color: var(--secondary-text-color); }
         .seg button.on { background: var(--av-soft2); color: var(--primary-text-color); }
-        .zones { position: relative; margin: 4px 0 10px; padding-bottom: 16px; }
-        .zones i { display: block; height: 8px; border-radius: 4px; opacity: .85; }
-        .zones span { position: absolute; bottom: 0; font-size: 11px; color: var(--secondary-text-color); }
-        .zones span:last-child { right: 0; }
-        .srow { padding: 6px 0 2px; }
-        .sh { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
-        .sh .val { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .scale { margin: 10px 0 4px; padding: 0 11px; touch-action: none; user-select: none; }
+        .scale.has-marks { padding-top: 22px; }
+        .track { position: relative; height: 26px; border-radius: 13px; }
+        .track::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(0, 0, 0, .35); pointer-events: none; }
+        .handle { all: unset; position: absolute; z-index: 2; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #fff; cursor: grab; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); transition: transform .15s; }
+        .handle::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; }
+        .handle.warn::after { background: var(--avantium-air-warn, #ffb547); }
+        .handle.alert::after { background: var(--avantium-air-alert, #ff6b6b); }
+        .handle:focus-visible { outline: 2px solid var(--av-accent, #ffb547); outline-offset: 3px; }
+        .handle.active, .handle:active { cursor: grabbing; transform: scale(1.15); }
+        .mark { position: absolute; z-index: 1; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; border-radius: 1px; pointer-events: auto; }
+        .mark small { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--primary-text-color); white-space: nowrap; }
+        .ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--secondary-text-color); }
+        .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 0; font-size: 13px; color: var(--secondary-text-color); }
+        .legend span { white-space: nowrap; }
         .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
         .dot.warn { background: var(--avantium-air-warn, #ffb547); }
         .dot.alert { background: var(--avantium-air-alert, #ff6b6b); }
-        .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
-        @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
         .note { font-size: 12.5px; color: var(--secondary-text-color); margin: 10px 0 0; }
       </style>
       <p class="lead">Les capteurs de chaque pièce sont trouvés tout seuls (Configuration de la pièce › Qualité de l'air). Ici, les recommandations de la maison : une pastille verte tant que tout va bien, orange puis rouge quand une mesure s'en écarte.</p>
@@ -187,7 +248,6 @@ class AvantiumAirSettings extends HTMLElement {
       </div>
       ${CARDS.map((c) => this._card(c)).join("")}
       ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}`;
-    paintRanges(this.shadowRoot);
   }
 }
 if (!customElements.get("avantium-air-settings")) customElements.define("avantium-air-settings", AvantiumAirSettings);

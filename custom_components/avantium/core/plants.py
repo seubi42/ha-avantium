@@ -11,6 +11,9 @@ Status of a plant, from its soil moisture ``m`` (%):
 * ``dry`` (sec)          m ≤ dry
 * ``thirst`` (soif)      m ≤ thirst
 * ``wet`` (trop d'eau)   m ≥ wet
+* ``watered``            m ≥ wet, but watered less than ``rest_hours`` ago: the
+                         soil is always soaked for a while after a watering, it
+                         is no reason to worry (« Vient d'être arrosée »)
 * ``ok``                 otherwise
 * ``unknown``            no value
 
@@ -31,13 +34,14 @@ OK = "ok"
 THIRST = "thirst"
 DRY = "dry"
 WET = "wet"
+WATERED = "watered"
 UNKNOWN = "unknown"
-STATUSES = (OK, THIRST, DRY, WET, UNKNOWN)
+STATUSES = (OK, THIRST, DRY, WET, WATERED, UNKNOWN)
 # Most urgent first: the order of lists and the colour of a room.
-URGENCY = {DRY: 0, THIRST: 1, WET: 2, UNKNOWN: 3, OK: 4}
+URGENCY = {DRY: 0, THIRST: 1, WET: 2, UNKNOWN: 3, WATERED: 4, OK: 4}
 NEEDS_WATER = (THIRST, DRY)
 
-STATUS_TEXT = {OK: "Tout va bien", THIRST: "Soif", DRY: "Sec", WET: "Trop d'eau", UNKNOWN: "Pas de mesure"}
+STATUS_TEXT = {OK: "Tout va bien", THIRST: "Soif", DRY: "Sec", WET: "Trop d'eau", WATERED: "Vient d'être arrosée", UNKNOWN: "Pas de mesure"}
 MARGIN = 2.0
 WATERING_RISE = 15.0
 WATERING_WINDOW_S = 3600
@@ -67,7 +71,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "remind_time": "18:00",
     "dry_alert": True,        # a notification as soon as a plant is dry (once)
     "sync_warning": False,    # write the « soif » threshold into the sensor's own warning setting
+    "rest_hours": 24,         # after a watering, « trop d'eau » waits this long (0: never waits)
 }
+REST_HOURS_MAX = 72
 
 MAX_PLANTS = 200
 NAME_MAX = 40
@@ -112,8 +118,12 @@ def number(state: Any) -> float | None:
     return None if math.isnan(value) or math.isinf(value) else value
 
 
-def status_of(moisture: float | None, t: dict[str, float], previous: str | None = None) -> str:
-    """Status of a plant, with hysteresis from the previous one."""
+def status_of(moisture: float | None, t: dict[str, float], previous: str | None = None, resting: bool = False) -> str:
+    """Status of a plant, with hysteresis from the previous one.
+
+    ``resting``: watered less than ``rest_hours`` ago; too much water is then
+    expected and reads as ``watered``.
+    """
     if moisture is None:
         return UNKNOWN
     m = moisture
@@ -121,9 +131,14 @@ def status_of(moisture: float | None, t: dict[str, float], previous: str | None 
         return DRY
     if m <= t["thirst"] or (previous in (DRY, THIRST) and m <= t["thirst"] + MARGIN):
         return THIRST
-    if m >= t["wet"] or (previous == WET and m >= t["wet"] - MARGIN):
-        return WET
+    if m >= t["wet"] or (previous in (WET, WATERED) and m >= t["wet"] - MARGIN):
+        return WATERED if resting else WET
     return OK
+
+
+def resting(last_watered: float | None, now: float, rest_hours: float) -> bool:
+    """Is the plant still in its rest after a watering (timestamps in seconds)?"""
+    return bool(rest_hours) and last_watered is not None and 0 <= now - last_watered < rest_hours * 3600
 
 
 def is_cold(temperature: float | None, t: dict[str, float]) -> bool:
@@ -136,6 +151,7 @@ def advice(status: str, cold: bool = False) -> str:
         DRY: "Terre sèche : à arroser sans attendre.",
         THIRST: "La terre s'assèche : arrosez bientôt.",
         WET: "Trop d'eau : attendez que la terre sèche, videz la soucoupe.",
+        WATERED: "Arrosée récemment : la terre est encore gorgée d'eau, c'est normal. Rien à faire.",
         OK: "Humidité idéale.",
         UNKNOWN: "Le capteur ne donne pas de mesure.",
     }[status]
@@ -216,7 +232,15 @@ def validate_settings(values: dict[str, Any], base: dict[str, Any]) -> dict[str,
     for key, value in (values or {}).items():
         if key not in DEFAULT_SETTINGS:
             raise ValueError(f"Réglage inconnu : {key}")
-        out[key] = validate_time(value) if key == "remind_time" else bool(value)
+        if key == "remind_time":
+            out[key] = validate_time(value)
+        elif key == "rest_hours":
+            v = number(value)
+            if v is None or not 0 <= v <= REST_HOURS_MAX:
+                raise ValueError(f"Repos après arrosage : entre 0 et {REST_HOURS_MAX} h")
+            out[key] = int(round(v))
+        else:
+            out[key] = bool(value)
     return out
 
 

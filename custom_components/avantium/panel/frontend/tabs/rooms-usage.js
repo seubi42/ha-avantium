@@ -23,7 +23,8 @@ export class UsageMethods {
     if (!c?.entities?.length) return "";
     const pos = c.position;
     const open = pos == null ? c.entities.some((id) => ["open", "opening"].includes(this._hass.states[id]?.state)) : pos > 0;
-    const label = pos == null ? (open ? "Ouverts" : "Fermés") : pos === 0 ? "Fermés" : pos === 100 ? "Ouverts" : `${pos} %`;
+    // A percentage: shorter than a word, so the room name keeps the room on the card.
+    const label = pos == null ? (open ? "Ouverts" : "Fermés") : `${pos} %`;
     const p = pos ?? (open ? 100 : 0);
     return `<button class="ucover ${p >= 100 ? "open" : p <= 0 ? "" : "open partial"}" data-do="cover-toggle" data-area="${esc(r.area_id)}" data-value="${open ? "close_cover" : "open_cover"}" title="Volets : ${label}. ${open ? "Fermer" : "Ouvrir"}"><ha-icon icon="${open ? "mdi:window-shutter-open" : "mdi:window-shutter"}"></ha-icon><span>${label}</span></button>`;
   }
@@ -153,10 +154,12 @@ export class UsageMethods {
     </div>`;
   }
 
-  /** Air quality of the room, discreet: its humidity in green, or what needs attention. */
+  /** Air quality of the room, discreet: a green dot while all is well (values on hover), the measure that needs attention otherwise. */
   _airBadge(r) {
     const a = airBubble(this._hass, r);
-    return a ? `<span class="uair ${a.level}" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}</span>` : "";
+    if (!a) return "";
+    if (a.level === "ok") return `<span class="uair dot" title="${esc(`${a.value}\n${a.title}`)}" aria-label="${esc(a.title)}"></span>`;
+    return `<span class="uair ${a.level}" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}</span>`;
   }
 
   _renderPilot(r) {
@@ -174,6 +177,7 @@ export class UsageMethods {
       ["avantium-lights-card", "Lampes", "Ligne de résumé, ou une pastille par lampe en compact."],
       ["avantium-ambiance-card", "Ambiances", "Naturel, Blanc, ambiances récentes et « Autres ». En compact : une bulle."],
       ...(r.engine?.covers ? [["avantium-covers-card", "Volets", "Auto volets, pause manuelle et commandes. En compact : une pilule ↑ ↓."]] : []),
+      ...(r.air?.sensors?.length ? [["avantium-air-card", "Qualité de l'air", "Température et humidité en grand, une jauge par mesure. En compact : une pilule qui ouvre le détail."]] : []),
     ];
     const cell = (type, mode) => `<div class="cards-cell">
         <div class="slot-bar"><span>${mode === "compact" ? "Compact" : "Détaillé"}</span><button class="icon-btn mini" data-do="copy-card" data-type="${type}" data-mode="${mode}" title="Copier pour un tableau"><ha-icon icon="mdi:content-copy"></ha-icon></button></div>
@@ -192,7 +196,7 @@ export class UsageMethods {
     const cur = this._view.name === "room" && this._room(this._view.area);
     const line = cur && root.querySelector(".rh-line");
     if (line) {
-      const html = this._roomLine(cur);
+      const html = this._roomLine(cur, true);
       if (line.innerHTML !== html) line.innerHTML = html;
       const glow = roomGlow(cur, this._data);
       const icon = root.querySelector(".rh-icon");

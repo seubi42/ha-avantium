@@ -164,9 +164,7 @@ export class PrefsMethods {
     const warmEnd = G - p.warm_offset_k;
     const coolEnd = G + p.cool_offset_k;
     const lights = r.house ? [] : this._active(r, "light");
-    return `
-      ${r.house ? "" : this._houseNote()}
-      <div class="card ${this._inherited(r, "variateur") ? "inherited" : ""}">
+    const variateur = `<div class="card ${this._inherited(r, "variateur") ? "inherited" : ""}">
         ${this._blockHead(r, "variateur", "mdi:knob", "Variateur et couleur", ["dimmer_temperature", "neutral_pct", "warm_offset_k", "cool_offset_k"])}
         <p class="subtitle">Ce que fait le variateur de la pièce en ambiance Naturel, en plus de régler la puissance.</p>
         ${this._prefToggle(r, "dimmer_temperature", "Le variateur change aussi la température", "Plus chaud quand on baisse, plus froid quand on monte, autour de la lumière naturelle.")}
@@ -179,24 +177,21 @@ export class PrefsMethods {
           ${this._prefSlider(r, "warm_offset_k", "Écart chaud", "Combien la lumière se réchauffe variateur au minimum.", 0, 3000, 50)}
           ${this._prefSlider(r, "cool_offset_k", "Écart froid", "Combien la lumière se refroidit variateur au maximum.", 0, 3000, 50)}
         </div>
-      </div>
-
-      ${r.house ? "" : `<div class="card">
+      </div>`;
+    const repartition = r.house ? "" : `<div class="card">
         <div class="kind-head"><ha-icon icon="mdi:chart-bell-curve-cumulative"></ha-icon><h2>Répartition des lampes</h2>${this._resetBtn(r, [], true)}${this._profileSwitch()}</div>
         <p class="subtitle">Chaque lampe a une <b>part</b> (sa puissance quand le variateur est à fond${this._profile === "sommeil" ? `, dans la limite du plafond Sommeil de ${p.sleep_ceiling} %` : ""}) et un <b>seuil</b> (la position du variateur où elle s'allume). Le graphique montre qui s'allume, et à quel niveau.</p>
         ${lights.length ? this._distributionChart(r, lights) : `<div class="empty">Aucune lampe confirmée dans la pièce.</div>`}
         <div class="zones">${lights.map((e, i) => this._zoneRow(e, i)).join("")}</div>
-      </div>`}
-
-      <div class="prefs-cols">
-        <div class="card ${this._inherited(r, "sommeil") ? "inherited" : ""}">
+      </div>`;
+    const sommeil = `<div class="card ${this._inherited(r, "sommeil") ? "inherited" : ""}">
           ${this._blockHead(r, "sommeil", "mdi:weather-night", "Sommeil", ["sleep_ceiling", "sleep_kelvin", "sleep_duration_min"])}
           <p class="subtitle">${r.house ? "Profil de nuit des chambres et coucher naturel." : r.bedroom ? "Profil de nuit de la chambre et coucher naturel." : "Activez le profil chambre (en haut) pour le coucher et le réveil naturels."}</p>
           ${this._prefSlider(r, "sleep_ceiling", "Plafond de puissance", "Puissance maximale de chaque lampe en Sommeil, variateur à fond.", 1, 100)}
           ${this._prefSlider(r, "sleep_kelvin", "Température", "Blanc très chaud conseillé la nuit.", 1500, 6500, 50)}
           ${this._prefSlider(r, "sleep_duration_min", "Durée du coucher naturel", "Temps pour descendre doucement jusqu'à l'extinction.", 1, 60)}
-        </div>
-        <div class="card ${this._inherited(r, "reveil") ? "inherited" : ""}">
+        </div>`;
+    const reveil = `<div class="card ${this._inherited(r, "reveil") ? "inherited" : ""}">
           ${this._blockHead(r, "reveil", "mdi:weather-sunset-up", "Réveil", ["wakeup_enabled", "wakeup_time", "wakeup_schedule", "wakeup_weekend_time", "wakeup_days", "wakeup_duration_min", "wakeup_power"])}
           <p class="subtitle">Désactivé par défaut, pour ne réveiller personne sans le vouloir.</p>
           ${this._prefToggle(r, "wakeup_enabled", "Réveil programmé", "Lumière (et volets) qui montent progressivement avant l'heure.")}
@@ -205,20 +200,61 @@ export class PrefsMethods {
             ${this._prefSlider(r, "wakeup_duration_min", "Durée de la montée", "La lumière commence à monter cette durée avant l'heure.", 1, 120)}
             ${this._prefSlider(r, "wakeup_power", "Puissance à l'heure du réveil", "Niveau atteint à la fin de la montée.", 1, 100)}
           </div>
-        </div>
-        <div class="card ${this._inherited(r, "presence") ? "inherited" : ""}">
+        </div>`;
+    const presence = `<div class="card ${this._inherited(r, "presence") ? "inherited" : ""}">
           ${this._blockHead(r, "presence", "mdi:motion-sensor", "Présence", ["presence_delay_s", "absence_delay_s"])}
           <p class="subtitle">Quand allumer et éteindre automatiquement.</p>
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
           ${this._prefSlider(r, "absence_delay_s", "Délai d'absence", "Temps sans détection avant que le capteur passe à « Non détecté » et que la pièce s'éteigne.", 0, 3600, 10)}
-        </div>
-        ${r.house ? "" : this._doorCard(r)}
-        ${this._autoPowerCard(r)}
-      </div>
-      ${this._coversCard(r)}
-      ${r.house ? "" : `${this._orderCard(r)}
-      ${this._scheduleCard(r)}`}
-      <p class="hint center">${r.house ? "Les réglages sont enregistrés dès que vous relâchez un curseur, et s'appliquent aux pièces qui ne sont pas « sur mesure »." : "Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer."}</p>`;
+        </div>`;
+    const foot = `<p class="hint center">${r.house ? "Les réglages sont enregistrés dès que vous relâchez un curseur, et s'appliquent aux pièces qui ne sont pas « sur mesure »." : "Les préférences sont enregistrées dès que vous relâchez un curseur ; le planning, avec son bouton Enregistrer."}</p>`;
+    if (r.house) {
+      return `${variateur}
+      <div class="prefs-cols">${sommeil}${reveil}${presence}${this._autoPowerCard(r)}</div>
+      ${this._coversCard(r)}${foot}`;
+    }
+    // A room (8B): every block folded on one line with what it does; one open at a time.
+    const S = this._prefSummaries(r, lights);
+    const blocks = [["variateur", variateur], ["repartition", repartition], ["sommeil", sommeil], ["reveil", reveil], ["presence", presence],
+      ["porte", this._doorCard(r)], ["allumage", this._autoPowerCard(r)], ["volets", this._coversCard(r)], ["ordre", this._orderCard(r)], ["habitudes", this._scheduleCard(r)]];
+    return `${this._houseNote()}
+      <div class="prefs-fold">${blocks.filter(([, html]) => html).map(([key, html]) => this._fold(html, key, S[key] || "")).join("")}</div>
+      ${foot}`;
+  }
+
+  /** A folded block: the head (title, one-line summary, Maison / Sur mesure) opens it. */
+  _fold(html, key, summary) {
+    const open = this._openPref === key;
+    return html
+      .replace('<div class="card', `<div data-key="fold-${key}" class="fold ${open ? "open" : ""} card`)
+      .replace("<h2>", `<h2 data-do="pref-fold" data-fold="${key}" role="button" tabindex="0" aria-expanded="${open}">`)
+      .replace("</h2>", `<small class="fold-sum">${summary}</small></h2><button class="fold-btn" data-do="pref-fold" data-fold="${key}" aria-label="${open ? "Replier" : "Déplier"}" aria-expanded="${open}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>`);
+  }
+
+  /** One line per block, in plain words: what it does in this room right now. */
+  _prefSummaries(r, lights) {
+    const p = r.prefs;
+    const f = formatPref;
+    const names = { last: "dernière valeur", time: "selon l'heure", lux: "selon la luminosité", both: "heure × luminosité" };
+    const order = autoOrder(p.auto_power_order);
+    const days = p.wakeup_days || [];
+    const wake = !p.wakeup_enabled ? "Désactivé"
+      : p.wakeup_schedule === "week" ? `Semaine ${p.wakeup_time} · week-end ${p.wakeup_weekend_time || p.wakeup_time}`
+      : p.wakeup_schedule === "days" ? `Un horaire par jour · ${days.filter(Boolean).length} jour${days.filter(Boolean).length > 1 ? "s" : ""}`
+      : `Tous les jours à ${p.wakeup_time}`;
+    const hidden = (r.ambiance_hidden || []).length;
+    return {
+      variateur: p.dimmer_temperature ? `Point neutre ${p.neutral_pct} % · chaud −${p.warm_offset_k} K · froid +${p.cool_offset_k} K` : "Le variateur ne règle que la puissance",
+      repartition: `${lights.length} lampe${lights.length > 1 ? "s" : ""} · profil ${this._profile === "sommeil" ? "Sommeil" : "Standard"}`,
+      sommeil: r.bedroom ? `Plafond ${p.sleep_ceiling} % · ${p.sleep_kelvin} K · coucher en ${p.sleep_duration_min} min` : "Pièce sans profil chambre",
+      reveil: wake,
+      presence: `Allumage ${f("presence_delay_s", p.presence_delay_s)} · extinction après ${f("absence_delay_s", p.absence_delay_s)}`,
+      porte: p.door_trigger ? `La porte allume · ${f("door_hold_s", p.door_hold_s)}` : "Désactivé",
+      allumage: `Sous ${p.lux_threshold} lx · ${names[order[0]] || ""}`,
+      volets: p.covers_auto ? `Auto · ouverture ${f("covers_open_offset_min", p.covers_open_offset_min)} · fermeture ${f("covers_close_offset_min", p.covers_close_offset_min)}` : "À la main",
+      ordre: `${(r.ambiance_order || []).length ? "Ordre choisi" : "Naturel, Blanc et récentes"}${hidden ? ` · ${hidden} masquée${hidden > 1 ? "s" : ""}` : ""}`,
+      habitudes: r.schedule_saved ? "Grille enregistrée" : "Modèle par défaut",
+    };
   }
 
   // ----- white range

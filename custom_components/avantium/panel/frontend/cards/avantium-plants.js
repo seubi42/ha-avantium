@@ -18,11 +18,11 @@ const { cardStyles, paintRanges, helpText } = await import(`../components/theme.
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (v, d = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
 
-export const PLANT_COLORS = { ok: "#7bd88f", thirst: "#ffb547", dry: "#ef5350", wet: "#4fc3f7", unknown: "#8b95a5" };
+export const PLANT_COLORS = { ok: "#7bd88f", thirst: "#ffb547", dry: "#ef5350", wet: "#4fc3f7", watered: "#7bd88f", unknown: "#8b95a5" };
 /** Colour of a status, themable with --avantium-plant-<status>. */
 export const plantColor = (s) => `var(--avantium-plant-${s in PLANT_COLORS ? s : "unknown"}, ${PLANT_COLORS[s] || PLANT_COLORS.unknown})`;
 export const PLANT_ACCENT = "var(--avantium-plant-accent, #7bd88f)";
-export const STATUS_TEXT = { ok: "Tout va bien", thirst: "Soif", dry: "Sec", wet: "Trop d'eau", unknown: "Pas de mesure" };
+export const STATUS_TEXT = { ok: "Tout va bien", thirst: "Soif", dry: "Sec", wet: "Trop d'eau", watered: "Vient d'être arrosée", unknown: "Pas de mesure" };
 const SPROUT = "M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z";
 
 /** Soil moisture of a plant, live (null when unknown). */
@@ -38,10 +38,12 @@ export const statusOf = (hass, pl) => {
   if (m == null || !pl?.thresholds) return pl?.status || "unknown";
   const t = pl.thresholds;
   // The server's status wins near a threshold (it keeps a 2-point margin).
-  if (Math.abs(m - t.thirst) <= 2 || Math.abs(m - t.dry) <= 2 || Math.abs(m - t.wet) <= 2) return pl.status;
+  // After a watering, soaked soil is expected for a while (14A): « Vient d'être arrosée ».
+  const resting = pl.rest_until && Date.now() < Date.parse(pl.rest_until);
+  if (Math.abs(m - t.thirst) <= 2 || Math.abs(m - t.dry) <= 2 || Math.abs(m - t.wet) <= 2) return pl.status === "watered" && !resting ? "wet" : pl.status === "wet" && resting ? "watered" : pl.status;
   if (m <= t.dry) return "dry";
   if (m <= t.thirst) return "thirst";
-  if (m >= t.wet) return "wet";
+  if (m >= t.wet) return resting ? "watered" : "wet";
   return "ok";
 };
 
@@ -134,9 +136,12 @@ export const potSvg = (pl, hass, r, { names = true, selected = false, manage = f
   const fill = m == null ? 0 : Math.max(3, Math.min(100, m));
   const icon = r * 1.15;
   const fs = r * 0.62;
+  // 13A: one pill under the ring, « Name · 83 % », readable over a room name.
+  const text = `${pl.name} · ${m == null ? "–" : `${num(m)} %`}`;
+  const pw = text.length * fs * 0.56 + fs * 1.4, ph = fs * 1.7, py = r + 6;
   const label = names
-    ? `<text x="0" y="${r * 2.05}" font-size="${fs}" text-anchor="middle" font-weight="600" style="fill:var(--primary-text-color, #e6e6e9);paint-order:stroke;stroke:#14161b;stroke-width:${(fs * 0.28).toFixed(1)}px;stroke-linejoin:round">${esc(pl.name)}</text>
-       <text x="0" y="${r * 2.05 + fs * 1.2}" font-size="${fs * 0.92}" text-anchor="middle" style="fill:${c};paint-order:stroke;stroke:#14161b;stroke-width:${(fs * 0.28).toFixed(1)}px;stroke-linejoin:round">${m == null ? "–" : `${num(m)} %`}</text>`
+    ? `<rect x="${(-pw / 2).toFixed(1)}" y="${py.toFixed(1)}" width="${pw.toFixed(1)}" height="${ph.toFixed(1)}" rx="${(ph / 2).toFixed(1)}" fill="#14161b" fill-opacity=".92"/>
+       <text x="0" y="${(py + ph / 2).toFixed(1)}" dominant-baseline="central" font-size="${fs}" text-anchor="middle" font-weight="600"><tspan style="fill:var(--primary-text-color, #e6e6e9)">${esc(pl.name)}</tspan><tspan style="fill:${c}"> · ${m == null ? "–" : `${num(m)} %`}</tspan></text>`
     : "";
   return `<g class="pot ${manage ? "movable" : ""} ${needsWater(s) ? "thirsty" : ""}" data-plant="${esc(pl.id)}" transform="translate(${pl.x} ${pl.y})">
     <title>${esc(pl.name)} · ${esc(STATUS_TEXT[s])}${m == null ? "" : ` · ${num(m)} %`}</title>
@@ -222,7 +227,7 @@ const chartSvg = (points, t, waterings) => {
   const y = (v) => H - 4 - (Math.max(0, Math.min(100, v)) / 100) * (H - 8);
   const now = Date.now(), from = now - 7 * 86_400_000;
   const x = (ts) => ((ts - from) / (now - from)) * W;
-  const band = `<rect x="0" y="${y(t.wet)}" width="${W}" height="${Math.max(0, y(t.thirst) - y(t.wet))}" style="fill:${plantColor("ok")};fill-opacity:.08"/>`;
+  const band = `<rect x="0" y="${y(t.wet)}" width="${W}" height="${Math.max(0, y(t.thirst) - y(t.wet))}" style="fill:${plantColor("ok")};fill-opacity:.15"/>`;
   const line = `<line x1="0" x2="${W}" y1="${y(t.thirst)}" y2="${y(t.thirst)}" style="stroke:${plantColor("thirst")}" stroke-dasharray="4 4" stroke-width="1.2"/>`;
   const drops = (waterings || []).map((w) => new Date(w).getTime()).filter((ts) => ts >= from).map((ts) => `<circle cx="${x(ts).toFixed(1)}" cy="6" r="3.5" style="fill:${plantColor("wet")}"><title>Arrosée ${esc(agoText(new Date(ts).toISOString()))}</title></circle>`).join("");
   if (!points?.length) return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${band}${line}${drops}</svg>`;
@@ -519,7 +524,7 @@ class AvantiumPlantsCard extends HTMLElement {
     if (sig === this._sig && this.shadowRoot.querySelector("ha-card")) return;
     this._sig = sig;
     plants = [...plants].sort((a, b) => {
-      const order = { dry: 0, thirst: 1, wet: 2, unknown: 3, ok: 4 };
+      const order = { dry: 0, thirst: 1, wet: 2, unknown: 3, watered: 4, ok: 4 };
       return order[statusOf(this._hass, a)] - order[statusOf(this._hass, b)] || a.name.localeCompare(b.name, "fr");
     });
     const thirsty = plants.filter((p) => needsWater(statusOf(this._hass, p))).length;

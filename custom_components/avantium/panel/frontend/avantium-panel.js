@@ -183,19 +183,18 @@ class AvantiumPanel extends HTMLElement {
         .look-box { width: min(1000px, 100%); padding: 18px 18px 22px; border-radius: 28px; background: var(--primary-background-color); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); box-sizing: border-box; }
         .look-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
         .look-head h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
-        .house { max-width: 1100px; margin: 0 auto; padding: 4px 16px 0; box-sizing: border-box; }
       </style>
       <header>
         <ha-menu-button></ha-menu-button>
         <span class="logo version" title="Avantium v${version}"><ha-icon icon="${veg ? "mdi:sprout" : "avantium:logo"}"></ha-icon></span>
         <h1>${veg ? "Végétaux" : "Avantium"}</h1>
         <span class="grow"></span>
+        ${veg ? "" : `<avantium-house-bar compact></avantium-house-bar>`}
         <button class="cfg leaf" role="switch" aria-checked="${veg}" aria-label="Mode Végétaux"><ha-icon icon="${veg ? "mdi:close" : "mdi:sprout-outline"}"></ha-icon><sup hidden></sup></button>
         ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<button class="cfg conf ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" role="switch" aria-checked="${localStorage.getItem("avantium.config") === "1"}" aria-label="Configuration" title="Configuration : pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="${localStorage.getItem("avantium.config") === "1" ? "mdi:cog" : "mdi:cog-outline"}"></ha-icon></button>` : ""}
         ${this._hass?.user?.is_admin ? "" : `<button class="cfg look" aria-label="Mon apparence" title="Mon apparence : le style de vos cartes Avantium (réglage personnel)"><ha-icon icon="mdi:palette-outline"></ha-icon></button>`}
       </header>
       <nav aria-label="${veg ? "Mode Végétaux" : "Avantium"}">${nav}</nav>
-      ${veg ? "" : `<div class="house"><avantium-house-bar></avantium-house-bar></div>`}
       <div class="page"></div>
       ${this._hass?.user?.is_admin ? "" : `<div class="look-dlg" role="dialog" aria-modal="true" aria-label="Mon apparence"><div class="look-box">
         <div class="look-head"><ha-icon icon="mdi:palette-outline"></ha-icon><h2>Mon apparence</h2><button class="cfg look-close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>

@@ -60,6 +60,7 @@ class AvantiumTabRooms extends HTMLElement {
     });
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("keydown", (ev) => {
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.('h2[data-do="pref-fold"]')) { ev.preventDefault(); ev.target.click(); return; }
       if (ev.key === "Escape" && this._roomMenu) { this._roomMenu = false; this._render(); this.shadowRoot.querySelector(".room-pick")?.focus(); }
     });
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
@@ -75,6 +76,25 @@ class AvantiumTabRooms extends HTMLElement {
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._orderStart(ev));
     this.shadowRoot.addEventListener("pointerover", (ev) => this._paintMove(ev));
     window.addEventListener("pointerup", () => { this._painting = null; });
+    // Phone (11A): a horizontal swipe on a room goes to the previous or next room.
+    this.shadowRoot.addEventListener("touchstart", (ev) => {
+      const t = ev.touches[0];
+      const busy = ev.composedPath().some((n) => n.matches?.("input, select, textarea, dialog, .sched-grid, .order-list, avantium-curve-edit, .plan-slot, .chart, svg, [data-slide], [data-swipe-off]"));
+      this._swipe = this._view.name === "room" && ev.touches.length === 1 && !busy && window.matchMedia("(max-width: 600px)").matches ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+    }, { passive: true });
+    this.shadowRoot.addEventListener("touchend", (ev) => {
+      const s = this._swipe;
+      this._swipe = null;
+      if (!s || this._roomMenu) return;
+      const t = ev.changedTouches[0];
+      const dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.5 || Date.now() - s.at > 700) return;
+      const cfg = this._isConfig();
+      const list = this._data.rooms.filter((x) => x.managed || cfg);
+      const idx = list.findIndex((x) => x.area_id === this._view.area);
+      const to = list[idx + (dx < 0 ? 1 : -1)];
+      if (to) this._gotoRoom(to.area_id);
+    }, { passive: true });
   }
 
   set hass(hass) {
@@ -159,6 +179,13 @@ class AvantiumTabRooms extends HTMLElement {
         this._profile = this._room(area)?.engine?.profile || "standard";
         this._go({ name: "room", area });
         break;
+      case "pref-fold": {
+        const key = el.dataset.fold;
+        this._openPref = this._openPref === key ? null : key;
+        this._render();
+        if (this._openPref) requestAnimationFrame(() => this.shadowRoot.querySelector(`[data-key="fold-${key}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+        break;
+      }
       case "custom-set": {
         if (el.classList.contains("active")) break;
         const custom = el.dataset.value === "1";
@@ -603,7 +630,7 @@ class AvantiumTabRooms extends HTMLElement {
       let card = planCard;
       if (!card) {
         card = document.createElement("avantium-plan-card");
-        card.setConfig({});
+        card.setConfig({ banner: "alerts" }); // the house summary above already counts and switches off
       }
       if (card.parentNode !== slot) slot.appendChild(card);
       card.hass = this._hass;
@@ -650,8 +677,9 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   // ----- room
-  /** Live line under the room name: presence, level, ambiance. */
-  _roomLine(r) {
+  /** Live line under the room name: presence, level, ambiance. In the head of
+   *  Pilotage (`head`), the air bubble is left to the room card's own row. */
+  _roomLine(r, head = false) {
     const en = r.engine;
     const presence = this._presenceOf(r);
     const parts = [];
@@ -663,7 +691,7 @@ class AvantiumTabRooms extends HTMLElement {
       if (amb) parts.push(esc(amb.name) + (en.ambiance === "naturel" && en.kelvin ? ` ${Math.round(en.kelvin)} K` : ""));
     } else parts.push(en?.phase === "sommeil" ? "Sommeil" : "Éteinte");
     const b = r.battery_alert;
-    const a = airBubble(this._hass, r);
+    const a = head && this._roomTab === "pilotage" && r.managed ? null : airBubble(this._hass, r);
     const wet = leaksOf(this._hass, r);
     return parts.join(" · ") + (wet.length ? ` <span class="rh-leak" title="${esc(wet.map((l) => l.name).join(", "))}"><ha-icon icon="${LEAK_ICON}"></ha-icon>Fuite d'eau</span>` : "") + (a ? ` <button class="rh-air ${a.level}" data-do="air-open" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}${a.level !== "ok" ? ` · ${esc(a.text)}` : ""}</button>` : "")
       + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "");
@@ -731,7 +759,7 @@ class AvantiumTabRooms extends HTMLElement {
         <span class="rh-icon ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"}"><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : "mdi:sofa-outline"))}"></ha-icon></span>
         <div class="rh-text">
           <button class="room-pick ${this._roomMenu ? "open" : ""}" data-do="room-menu" aria-haspopup="menu" aria-expanded="${this._roomMenu ? "true" : "false"}" title="Changer de pièce"><h2>${esc(r.name)}</h2><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-          <span class="rh-line">${this._roomLine(r)}</span>
+          <span class="rh-line">${this._roomLine(r, true)}</span>
           ${this._roomMenu ? this._roomMenuHtml(list, r) : ""}
         </div>
         ${this._subtabs(r, cfg)}
@@ -745,7 +773,8 @@ class AvantiumTabRooms extends HTMLElement {
           ${r.managed ? `<button class="btn danger" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'Avantium</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button>`}
         </div>
       </div>` : ""}
-      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic data-key="diag-${esc(r.area_id)}" area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "historique" && r.managed ? `<avantium-room-history data-key="hist-${esc(r.area_id)}" area="${esc(r.area_id)}"></avantium-room-history>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
+      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic data-key="diag-${esc(r.area_id)}" area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "historique" && r.managed ? `<avantium-room-history data-key="hist-${esc(r.area_id)}" area="${esc(r.area_id)}"></avantium-room-history>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}
+      <div class="bnav-space"></div>`;
   }
 
 }
