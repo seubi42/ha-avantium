@@ -148,6 +148,7 @@ export class UsageMethods {
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
       ${leaksOf(this._hass, r).length ? `<span class="ubatt leak" title="Fuite d'eau : ${esc(leaksOf(this._hass, r).map((l) => l.name).join(", "))}"><ha-icon icon="${LEAK_ICON}"></ha-icon></span>` : ""}
       ${r.battery_alert ? `<span class="ubatt ${r.battery_alert.level}" title="${esc(r.battery_alert.text)} : ${esc(r.battery_alert.names.join(", "))}"><ha-icon icon="${r.battery_alert.level === "vide" ? "mdi:battery-alert-variant-outline" : r.battery_alert.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low"}"></ha-icon>${r.battery_alert.count > 1 ? `<b>${r.battery_alert.count}</b>` : ""}</span>` : ""}
+      ${r.unreachable?.length ? `<span class="ubatt unreach" title="Injoignable : ${esc(r.unreachable.map((i) => i.name).join(", "))}"><ha-icon icon="mdi:lan-disconnect"></ha-icon>${r.unreachable.length > 1 ? `<b>${r.unreachable.length}</b>` : ""}</span>` : ""}
       ${this._airBadge(r)}
       ${this._lockBadge(r)}
       ${en ? this._coverBtn(r) : ""}

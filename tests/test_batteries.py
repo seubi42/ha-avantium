@@ -130,6 +130,8 @@ async def test_silent_until_needed(hass: HomeAssistant, remote, entry, hass_ws_c
     assert event["type"] == "event"
     room = _room(await _get(client), prime.id)
     assert room["battery_alert"]["text"] == "1 pile à changer"
+    sensor = hass.states.get("sensor.avantium_piles_a_changer")
+    assert sensor.state == "1" and sensor.attributes["appareils"] == ["Télécommande salon"] and sensor.attributes["pieces"] == ["PRIME"]
 
     # Everyone may say it is done; the bubble goes until the next report.
     other = await hass_ws_client(hass, hass_read_only_access_token)

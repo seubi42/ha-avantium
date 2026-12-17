@@ -12,7 +12,7 @@ const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
-const { batteryIcon, airBubble, leaksOf, LEAK_ICON } = await import(`../cards/avantium-cards.js${V}`);
+const { batteryIcon, airBubble, leaksOf, LEAK_ICON, unreachText, UNREACH_ICON } = await import(`../cards/avantium-cards.js${V}`);
 const { paintRanges, skeletonCards, emptyState, morph } = await import(`../components/theme.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
@@ -223,6 +223,12 @@ class AvantiumTabRooms extends HTMLElement {
           if (this._isConfig()) root.querySelector(".air-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
           else root.querySelector("avantium-room-card")?._open?.("air");
         });
+        break;
+      case "unreach-open":
+        this._roomTab = "pilotage";
+        this._render();
+        this._syncUrl();
+        requestAnimationFrame(() => this.shadowRoot.querySelector("avantium-room-card")?._open?.("unreachable"));
         break;
       case "batt-open":
         // Admin in configuration: the room's list; otherwise the popup of the room card.
@@ -694,7 +700,8 @@ class AvantiumTabRooms extends HTMLElement {
     const a = head && this._roomTab === "pilotage" && r.managed ? null : airBubble(this._hass, r);
     const wet = leaksOf(this._hass, r);
     return parts.join(" · ") + (wet.length ? ` <span class="rh-leak" title="${esc(wet.map((l) => l.name).join(", "))}"><ha-icon icon="${LEAK_ICON}"></ha-icon>Fuite d'eau</span>` : "") + (a ? ` <button class="rh-air ${a.level}" data-do="air-open" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}${a.level !== "ok" ? ` · ${esc(a.text)}` : ""}</button>` : "")
-      + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "");
+      + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "")
+      + (r.unreachable?.length ? ` <button class="rh-batt unreach" data-do="unreach-open" title="${esc(r.unreachable.map((i) => i.name).join(", "))}"><ha-icon icon="${UNREACH_ICON}"></ha-icon>${esc(unreachText(r))}</button>` : "");
   }
 
   /** Another room, on the same sub-tab when it exists there. */

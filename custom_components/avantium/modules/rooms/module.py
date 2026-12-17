@@ -68,6 +68,7 @@ from ...core.room_light import (
 from ...module import AvantiumModule
 from .air import AIR_ACTIONS, AirMixin
 from .leaks import LeakMixin
+from .unreachable import UnreachableMixin
 from .engine import RoomEngine
 from .engine_const import BLANC, JOURNAL_KEEP, JOURNAL_MAX, JOURNAL_SAVE_DELAY_S, NATUREL
 
@@ -142,7 +143,7 @@ _REGISTRY_EVENTS = (
 )
 
 
-class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
+class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
     """Owner of the rooms view and of the validated room equipment."""
 
     key = "rooms"
@@ -198,6 +199,7 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
         self._batt_unsub: CALLBACK_TYPE | None = None
         self._air_init()
         self._leak_init()
+        self._unreach_init()
 
     # ------------------------------------------------------------ lifecycle
     async def async_start(self) -> None:
@@ -246,6 +248,7 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
         self._watch_batteries()
         self._watch_air()
         self._watch_leaks()
+        self._start_unreachable()
         self.hass.async_create_task(self._air_sync())
 
     @callback
@@ -1176,6 +1179,7 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
                 by_area.setdefault(item["area_id"], []).append(item)
         air_found = self._collect_air()
         self._air_refresh(air_found)
+        self._check_unreachable()
         data = [{**self._room_data(room, by_area.get(room.area.id, [])), "air": self._air_room(room.area.id, air_found)} for room in rooms]
         for item in data:
             if not item["managed"]:
@@ -1284,6 +1288,7 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
             "batteries": battery_items or [],
             "battery_alert": batteries.summary(battery_items or []),
             "leaks": self._leak_room(room),
+            "unreachable": self.unreachable_room(room.area.id),
             "windows": self._window_room(room),
         }
 

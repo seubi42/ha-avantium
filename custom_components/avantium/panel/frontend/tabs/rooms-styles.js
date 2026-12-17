@@ -273,6 +273,7 @@ export const STYLES = `
   .rh-batt ha-icon, .rh-leak ha-icon { --mdc-icon-size: 15px; }
   .rh-leak { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px 0 6px; margin-left: 4px; border-radius: 11px; font-size: 12px; font-weight: 600; color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 20%, transparent); }
   .ubatt.leak { color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 20%, var(--secondary-background-color)); }
+  .rh-batt.unreach, .ubatt.unreach { color: var(--avantium-unreachable, #b0b3bb); background: color-mix(in srgb, var(--avantium-unreachable, #b0b3bb) 14%, var(--secondary-background-color)); }
   .rh-batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 15%, transparent); }
   /* Configuration: air quality of the room */
   .air-count { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 11px; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 14%, transparent); }

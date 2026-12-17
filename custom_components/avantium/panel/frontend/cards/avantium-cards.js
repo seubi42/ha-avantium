@@ -83,6 +83,9 @@ export const openWindows = (hass, r) => (r?.windows || []).filter((w) => (hass?.
 const WINDOW_OPEN_ICON = "mdi:window-open-variant";
 
 /** Batteries: icon of a room's bubble or of one device (cells, battery, empty). */
+/** Confirmed equipment unavailable for 10 min (server side): "1 injoignable". */
+export const unreachText = (r) => { const n = r?.unreachable?.length || 0; return n ? `${n} injoignable${n > 1 ? "s" : ""}` : ""; };
+export const UNREACH_ICON = "mdi:lan-disconnect";
 export const batteryIcon = (b) => (b.level === "vide" || b.status === "vide" ? "mdi:battery-alert-variant-outline" : b.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low");
 /** Air quality: icon of each measure, and the room's bubble read live from the sensors. */
 export const AIR_ICONS = { co2: "mdi:molecule-co2", voc: "mdi:chemical-weapon", hcho: "mdi:flask-outline", pm25: "mdi:blur", humidity: "mdi:water-percent", temperature: "mdi:thermometer" };
@@ -479,6 +482,7 @@ class AvantiumCard extends HTMLElement {
       ambiances: () => this._popAmbiances(r, false),
       "ambiances-all": () => this._popAmbiances(r, true),
       batteries: () => this._popBatteries(r),
+      unreachable: () => this._popUnreachable(r),
       air: () => this._popAir(r),
       covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, "Volets", "", r.engine.covers ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
     }[this._pop]?.() || ["", "", "", ""];
@@ -506,7 +510,7 @@ class AvantiumCard extends HTMLElement {
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._unreachChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -768,7 +772,7 @@ class AvantiumCard extends HTMLElement {
     const b = r.battery_alert;
     const wet = leaksOf(this._hass, r);
     const leak = wet.length ? `<button class="sub-btn leak" data-act="more-info" data-entity="${esc(wet[0].entity_id)}" title="Fuite d'eau : ${esc(wet.map((l) => l.name).join(", "))}" aria-label="Fuite d'eau"><ha-icon icon="${LEAK_ICON}"></ha-icon></button>` : "";
-    const batt = leak + (b ? btn("pop", "batteries", batteryIcon(b), `batt ${b.level}`, b.text) : "");
+    const batt = leak + (b ? btn("pop", "batteries", batteryIcon(b), `batt ${b.level}`, b.text) : "") + (r.unreachable?.length ? btn("pop", "unreachable", UNREACH_ICON, "unreach", unreachText(r)) : "");
     const a = airBubble(this._hass, r);
     const airBtn = a && this._config.air !== false
       ? `<button class="sub-btn air-pill ${a.level}" data-act="pop" data-value="air" title="${esc(a.title)}" aria-label="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon><span>${esc(a.value)}</span></button>` : "";
@@ -785,6 +789,21 @@ class AvantiumCard extends HTMLElement {
   _batteryChip(r) {
     const b = r.battery_alert;
     return b ? `<button class="chip batt ${b.level}" data-act="pop" data-value="batteries" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "";
+  }
+
+  // ----- unreachable equipment: a grey bubble, only after 10 min without an answer
+  _unreachChip(r) {
+    const u = r.unreachable || [];
+    return u.length ? `<button class="chip unreach" data-act="pop" data-value="unreachable" title="${esc(u.map((i) => i.name).join(", "))}"><ha-icon icon="${UNREACH_ICON}"></ha-icon>${esc(unreachText(r))}</button>` : "";
+  }
+
+  _popUnreachable(r) {
+    const u = r.unreachable || [];
+    const since = (iso) => { const d = new Date(iso); return `depuis ${d.toLocaleDateString("fr-FR") === new Date().toLocaleDateString("fr-FR") ? "" : `le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} `}${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`; };
+    return [`<ha-icon icon="${UNREACH_ICON}"></ha-icon>`, "Appareils injoignables", u.length ? esc(unreachText(r)) : "Tout répond",
+      u.length ? `<div class="options">${u.map((i) => `<button class="option" data-act="more-info" data-entity="${esc(i.entity_id)}"><ha-icon icon="${UNREACH_ICON}"></ha-icon><span><b>${esc(i.name)}</b><small>${[i.kind, since(i.since)].filter(Boolean).map(esc).join(" · ")}</small></span></button>`).join("")}</div>
+        <p class="batt-hint">Ces équipements ne répondent plus depuis au moins 10 minutes : Avantium les saute sans bloquer la pièce. Vérifiez leur alimentation ou leur réseau (Wi-Fi, Zigbee). La pastille disparaît d'elle-même dès qu'ils reviennent.</p>`
+        : `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:check-network-outline"></ha-icon></span>Tous les équipements de la pièce répondent.</div>`];
   }
 
   // ----- air quality: a discreet bubble, green while the air is fine
@@ -1440,6 +1459,7 @@ const STYLES = `
   .sub-btn.batt, .chip.batt { color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 16%, transparent); }
   .sub-btn.batt.vide, .chip.batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 16%, transparent); }
   .chip.batt { animation: av-batt-in .4s ease; }
+  .sub-btn.unreach, .chip.unreach { color: var(--avantium-unreachable, #b0b3bb); background: color-mix(in srgb, var(--avantium-unreachable, #b0b3bb) 14%, transparent); }
   .sub-btn.leak, .chip.leak { color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 22%, transparent); animation: av-batt-in .4s ease; }
   /* Air quality: green while fine, orange or red when a measure is out of its recommendations. */
   .chip.air, .sub-btn.air-pill { color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 14%, transparent); font-variant-numeric: tabular-nums; }

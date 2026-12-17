@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from .test_air import air_sensor  # noqa: F401
 from .test_integration import entry  # noqa: F401
@@ -27,7 +28,7 @@ MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "p
 
 
 @pytest.mark.skipif(not TARGET, reason="only when generating the browser fixtures")
-async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, soil, entry, hass_ws_client) -> None:  # noqa: F811
+async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, soil, entry, hass_ws_client, freezer) -> None:  # noqa: F811
     prime, _hub, ids = house
     client = await hass_ws_client(hass)
     # A remote on cells in PRIME (battery pastille) and an unreachable confirmed lamp.
@@ -52,6 +53,9 @@ async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, so
     await _ws(client, action="power", area_id=prime.id, on=True)
     await hass.async_block_till_done()
     hass.states.async_set(ids["lamp"], "unavailable", {"friendly_name": "Lampe"})
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=11))  # unreachable for long enough to show
+    async_fire_time_changed(hass, fire_all=True)
     await hass.async_block_till_done()
 
     plan_text = (Path(__file__).parent / "plan_maison.yaml").read_text(encoding="utf-8")

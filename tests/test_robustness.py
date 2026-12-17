@@ -111,3 +111,28 @@ async def test_setup_logs_no_ha_deprecation(hass, house, entry, hass_ws_client, 
     room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
     assert room["device_id"]
     assert "Detected that custom integration 'avantium'" not in caplog.text
+
+
+async def test_unreachable_equipment_after_ten_minutes(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:  # noqa: F811
+    """A confirmed lamp unavailable for 10 min: listed in the room, counted by the sensor."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    rooms = _rooms(entry)
+    hass.states.async_set(ids["bedside"], "unavailable", {"friendly_name": "Chevet"})
+    await hass.async_block_till_done()
+    assert rooms.unreachable_room(prime.id) == []  # a short hiccup shows nothing
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass, fire_all=True)
+    await hass.async_block_till_done()
+    items = rooms.unreachable_room(prime.id)
+    assert [i["entity_id"] for i in items] == [ids["bedside"]] and items[0]["kind"] == "lampe"
+    sensor = hass.states.get("sensor.avantium_injoignables")
+    assert sensor.state == "1" and sensor.attributes["pieces"] == ["PRIME"]
+    hass.states.async_set(ids["bedside"], "on", {"friendly_name": "Chevet"})
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass, fire_all=True)
+    await hass.async_block_till_done()
+    assert rooms.unreachable_room(prime.id) == []
+    assert hass.states.get("sensor.avantium_injoignables").state == "0"

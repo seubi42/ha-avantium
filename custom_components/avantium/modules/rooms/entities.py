@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.button import ButtonEntity
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.const import Platform
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.entity import Entity
 from homeassistant.util import dt as dt_util
 
@@ -43,6 +44,66 @@ class ManagedRoomsSensor(AvantiumEntity, SensorEntity):
         }
 
 
+class BatteriesToChangeSensor(AvantiumEntity, SensorEntity):
+    """Cells to change and batteries to charge in the whole house (for your own automations)."""
+
+    _attr_icon = "mdi:battery-alert-variant-outline"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "appareils"
+
+    def __init__(self, module: RoomsModule) -> None:
+        super().__init__(Platform.SENSOR.value, "piles_a_changer")
+        self.module = module
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.module.add_listener(self.async_write_ha_state))
+
+    def _items(self) -> list[dict[str, Any]]:
+        return [i for i in self.module.battery_items() if i.get("alert")]
+
+    @property
+    def native_value(self) -> int:
+        return len(self._items())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        items = self._items()
+        return {
+            "appareils": [i["name"] for i in items],
+            "pieces": sorted({area.name for i in items if i.get("area_id") and (area := ar.async_get(self.hass).async_get_area(i["area_id"]))}),
+            "a_recharger": [i["name"] for i in items if i.get("kind") == "batterie"],
+            "vides": [i["name"] for i in items if i.get("status") == "vide"],
+        }
+
+
+class UnreachableSensor(AvantiumEntity, SensorEntity):
+    """Confirmed equipment of the managed rooms unavailable for 10 minutes or more."""
+
+    _attr_icon = "mdi:lan-disconnect"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "appareils"
+
+    def __init__(self, module: RoomsModule) -> None:
+        super().__init__(Platform.SENSOR.value, "injoignables")
+        self.module = module
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.module.add_listener(self.async_write_ha_state))
+
+    @property
+    def native_value(self) -> int:
+        return len(self.module.unreachable_all())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        items = self.module.unreachable_all()
+        return {
+            "appareils": [f"{i['room']} · {i['name']}" for i in items],
+            "entites": [i["entity_id"] for i in items],
+            "pieces": sorted({i["room"] for i in items}),
+        }
+
+
 class ReevaluateHouseButton(AvantiumEntity, ButtonEntity):
     """Decide again in every room: on or off, with the automatic power."""
 
@@ -58,7 +119,10 @@ class ReevaluateHouseButton(AvantiumEntity, ButtonEntity):
 
 
 def build_entities(module: RoomsModule) -> dict[Platform, list[Entity]]:
-    return {Platform.SENSOR: [ManagedRoomsSensor(module)], Platform.BUTTON: [ReevaluateHouseButton(module)]}
+    return {
+        Platform.SENSOR: [ManagedRoomsSensor(module), BatteriesToChangeSensor(module), UnreachableSensor(module)],
+        Platform.BUTTON: [ReevaluateHouseButton(module)],
+    }
 
 
 # ------------------------------------------------------------ room entities
