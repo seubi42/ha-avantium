@@ -46,6 +46,7 @@ PARTS: dict[str, str] = {
     "themes": "Ambiances",
     "plan": "Plan de la maison",
     "house": "Modes Maison",
+    "plants": "Végétaux",
 }
 # Managed rooms, bedrooms and equipment roles are HA labels, not store data:
 # they travel in the file under this key and come back with the "rooms" part.
@@ -106,6 +107,7 @@ def _summary(sections: dict[str, Any], area_names: dict[str, str]) -> dict[str, 
         "ambiances": len(themes) if isinstance(themes, list) else 0,
         "floors": len(floors) if isinstance(floors, list) else 0,
         "roles": len(labels.get("entities") or {}),
+        "plants": len((sections.get("plants") or {}).get("plants") or []),
     }
 
 

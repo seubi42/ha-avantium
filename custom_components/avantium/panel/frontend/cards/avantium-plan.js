@@ -8,7 +8,7 @@
  *                               a room opens its Avantium card in a popup.
  *
  * Config: { title, floor (id; default: tabs when several floors), names (true),
- * levels (true) }. The plan itself is kept by Avantium (plan module), never in
+ * levels (true), layer ("vegetaux": the mode Végétaux, pots instead of lights) }. The plan itself is kept by Avantium (plan module), never in
  * the card's YAML.
  *
  * `planSvg()` is shared with the panel's editor.
@@ -16,6 +16,7 @@
 const V = new URL(import.meta.url).search;
 const { kelvinToHex } = await import(`../components/theme.js${V}`);
 const { roomStore, airBubble, leaksOf } = await import(`./avantium-cards.js${V}`);
+const { plantsStore, potSvg, potRadius, openPlantDialog, DIALOG_STYLES, statusOf, needsWater, PLANT_ACCENT, plantColor, STATUS_TEXT } = await import(`./avantium-plants.js${V}`);
 const { houseStore } = await import(`./avantium-house.js${V}`);
 
 /** Presence sensors of a room (active, confirmed by the user or the label). */
@@ -122,21 +123,23 @@ const coverOpen = (st) => {
  */
 export const planSvg = (plan, ctx = {}) => {
   readPlanTokens();
-  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false, hilite = null } = ctx;
+  const { hass, rooms = {}, data, names = true, levels = true, areaNames = {}, selected = null, editing = false, hilite = null, veg = false } = ctx;
+  // Mode Végétaux: the house goes quiet (no light, presence, badges), only the pots have colour.
+  const calm = editing || veg;
   const defs = [];
   const outlines = [];
   const lamps = plan.lights || [];
   const roomEls = plan.rooms.map((room) => {
     const r = rooms[room.area_id];
-    const glow = !editing && roomGlow(r, data);
+    const glow = !calm && roomGlow(r, data);
     const pts = room.points.map((p) => p.join(",")).join(" ");
     const [cx, cy] = centroid(room.points);
     const label = room.name || areaNames[room.area_id] || r?.name || room.area_id || "Pièce";
-    const fill = r || editing ? COLORS.floor : COLORS.floorDim;
+    const fill = veg ? COLORS.floorDim : r || editing ? COLORS.floor : COLORS.floorDim;
     // The glow layer of a managed room is always drawn (transparent when off):
     // the card then only changes styles, and the light fades in and out (12A).
     let light = "";
-    if (r && !editing) {
+    if (r && !calm) {
       const g = glow || { color: r._lastGlow || COLORS.light, level: 0 };
       const on = glow ? 1 : 0;
       const id = `g_${room.id.replace(/[^\w-]/g, "")}`;
@@ -170,12 +173,12 @@ export const planSvg = (plan, ctx = {}) => {
     const roomW = Math.max(...xs) - Math.min(...xs);
     const size = Math.max(8, Math.min(18, plan.width / 70, (roomW * 0.85) / Math.max(4, label.length * 0.72)));
     // Green figure when a presence sensor of the room detects someone (manual presence ignored).
-    const detected = !editing && sensorsOf(r).some((id) => hass?.states?.[id]?.state === "on");
+    const detected = !calm && sensorsOf(r).some((id) => hass?.states?.[id]?.state === "on");
     const ps = size * 1.5;
-    const person = r && !editing ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" style="opacity:${detected ? 1 : 0}" pointer-events="none"><title>Présence détectée</title>
+    const person = r && !calm ? `<g class="person" transform="translate(${cx - ps / 2} ${cy - size * 1.15 - ps}) scale(${ps / 24})" style="opacity:${detected ? 1 : 0}" pointer-events="none"><title>Présence détectée</title>
       <circle cx="12" cy="12" r="12" fill="#66bb6a" fill-opacity=".22"/><path fill="#66bb6a" d="M12 4.5a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 0 1 0-5.2ZM12 11c2.9 0 5.2 1.4 5.2 3.2V17H6.8v-2.8C6.8 12.4 9.1 11 12 11Z"/></g>` : "";
     // Battery glyph after the name, only when a cell or a battery needs a hand.
-    const ba = !editing && names ? r?.battery_alert : null;
+    const ba = !calm && names ? r?.battery_alert : null;
     let batt = "";
     if (ba) {
       const bs = size * 0.95;
@@ -187,7 +190,7 @@ export const planSvg = (plan, ctx = {}) => {
         <rect x="${bs * 0.12}" y="${bs * 0.24}" width="${bs * 0.16}" height="${bs * 0.26}" rx="${bs * 0.04}" style="fill:${bc}"/></g>`;
     }
     // Air quality, discreet: a small pill beside the presence figure (humidity in green while fine).
-    const aq = !editing && names && r ? airBubble(hass, r) : null;
+    const aq = !calm && names && r ? airBubble(hass, r) : null;
     let airPill = "";
     if (aq) {
       const fs = size * 0.62;
@@ -201,7 +204,7 @@ export const planSvg = (plan, ctx = {}) => {
       }
     }
     // State pill under the name, only when out of the ordinary (10A).
-    const st = !editing && r ? roomBadge(r, data) : null;
+    const st = !calm && r ? roomBadge(r, data) : null;
     let badge = "";
     if (st && names) {
       const fs = size * 0.72;
@@ -212,13 +215,13 @@ export const planSvg = (plan, ctx = {}) => {
           <text x="${cx}" y="${by + fs * 0.85}" dominant-baseline="central" font-size="${fs}" text-anchor="middle" style="fill:${st.color}" font-weight="600">${esc(st.text)}</text></g>`;
       }
     }
-    const alert = !editing && hilite?.rooms?.[room.area_id];
+    const alert = !calm && hilite?.rooms?.[room.area_id];
     // Outlines go above the walls (drawn later), or the walls would hide them.
     if (alert) outlines.push(`<polygon class="hilite ${alert}" points="${pts}" fill="none" stroke-width="${WALL + 3}" stroke-linejoin="round" pointer-events="none"/>`);
     return `<g class="room ${r ? "managed" : ""}" data-room="${esc(room.id)}" data-area="${esc(room.area_id)}">
       <polygon class="floor" points="${pts}" fill="${fill}" ${sel ? `stroke="${COLORS.selection}" stroke-width="3" stroke-dasharray="8 6"` : ""}/>${light}
-      ${person}${batt}${airPill}${names ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
-      ${levels && r && !editing ? `<text class="level" x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" style="fill:${glow ? glow.color : "transparent"};opacity:${glow ? 1 : 0}" pointer-events="none">${glow ? Math.round(glow.level) : 0} %</text>` : ""}
+      ${person}${batt}${airPill}${names ? `<text class="name" x="${cx}" y="${cy}" font-size="${size}" text-anchor="middle" style="fill:${glow ? COLORS.litText : COLORS.text}${veg ? ";opacity:.55" : ""}" letter-spacing="1" pointer-events="none">${esc(label.toUpperCase())}</text>` : ""}
+      ${levels && r && !calm ? `<text class="level" x="${cx}" y="${cy + size * 1.4}" font-size="${size * 0.85}" text-anchor="middle" style="fill:${glow ? glow.color : "transparent"};opacity:${glow ? 1 : 0}" pointer-events="none">${glow ? Math.round(glow.level) : 0} %</text>` : ""}
       ${badge}
     </g>`;
   });
@@ -231,11 +234,11 @@ export const planSvg = (plan, ctx = {}) => {
     const st = o.entity ? hass?.states?.[o.entity] : null;
     const sel = selected?.kind === "opening" && selected.id === o.id;
     const cut = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${COLORS.floorDim}" stroke-width="${WALL + 1}"/>`;
-    const alarm = !editing && o.entity && hilite?.openings?.includes(o.entity)
+    const alarm = !calm && o.entity && hilite?.openings?.includes(o.entity)
       ? `<line class="alarm" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--avantium-danger, #ef5350)" stroke-width="${WALL + 8}" stroke-linecap="round" stroke-opacity=".55" pointer-events="none"/>` : "";
     const hit = `${alarm}<line data-opening="${esc(o.id)}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? "#90caf966" : "transparent"}" stroke-width="${WALL + 12}"/>`;
     if (o.type === "window") {
-      const open = o.entity?.startsWith("cover.") ? coverOpen(st) : null;
+      const open = !veg && o.entity?.startsWith("cover.") ? coverOpen(st) : null;
       const end = open == null ? 1 : open / 100;
       const mx = x1 + (x2 - x1) * end, my = y1 + (y2 - y1) * end;
       const len = Math.hypot(x2 - x1, y2 - y1) || 1;
@@ -255,7 +258,7 @@ export const planSvg = (plan, ctx = {}) => {
       };
       // Window open (contact sensor): a discreet red icon, right after the % when there is one.
       const ws = o.sensor ? hass?.states?.[o.sensor] : null;
-      const winOpen = !editing && ws?.state === "on";
+      const winOpen = !calm && ws?.state === "on";
       const icon = fs * 1.05;
       if (open == null) {
         // No shutter (or unknown): plain glass.
@@ -331,7 +334,7 @@ export const planSvg = (plan, ctx = {}) => {
       <circle cx="${l.x}" cy="${l.y}" r="${r}" fill="${lg ? lg.color : editing ? "#6f7f99" : "#3a414e"}" stroke="${lg ? "#fff8" : "#0006"}" stroke-width="1.5"/></g>`;
   });
   return `<svg class="plan" viewBox="0 0 ${plan.width} ${plan.height}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}${lampEls.join("")}<g class="outlines">${outlines.join("")}</g></svg>`;
+    <defs>${defs.join("")}</defs>${roomEls.join("")}${walls.join("")}${openings.join("")}${veg ? "" : lampEls.join("")}<g class="outlines">${outlines.join("")}</g>${ctx.overlay || ""}</svg>`;
 };
 
 /** Bounding box of the drawing, for a card without empty margins. */
@@ -401,10 +404,14 @@ class AvantiumPlanCard extends HTMLElement {
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) this.shadowRoot.addEventListener(type, (ev) => this._onUp(ev));
     this.shadowRoot.addEventListener("contextmenu", (ev) => { if (ev.target.closest?.("svg.plan")) ev.preventDefault(); });
     this.shadowRoot.addEventListener("wheel", (ev) => this._onWheel(ev), { passive: false });
+    // A plant sheet opened from the plan asks to move its pot.
+    this.shadowRoot.addEventListener("avantium-plant-place", (ev) => { ev.stopPropagation(); this.startPlacing(ev.detail.id); });
+    this.shadowRoot.addEventListener("submit", (ev) => this._addSubmit(ev));
   }
 
   setConfig(config) {
     this._config = { names: true, levels: true, banner: true, ...config };
+    this._veg = this._config.layer === "vegetaux";
     this._sig = null;
     this._render();
   }
@@ -429,7 +436,12 @@ class AvantiumPlanCard extends HTMLElement {
       planState.subs.add(() => this._render());
     }
     this._store.attach(hass);
-    if (this._config?.banner !== false) {
+    if (this._veg) {
+      if (!this._plants) {
+        this._plants = plantsStore(hass);
+        this._plants.subscribe(() => this._render());
+      } else this._plants.attach(hass);
+    } else if (this._config?.banner !== false) {
       if (!this._house) {
         this._house = houseStore(hass);
         this._house.subscribe(() => this._render());
@@ -439,16 +451,31 @@ class AvantiumPlanCard extends HTMLElement {
     this._render();
     const pop = this.shadowRoot.querySelector("dialog avantium-room-card");
     if (pop) pop.hass = hass;
+    const sheet = this.shadowRoot.querySelector("dialog avantium-plant-sheet");
+    if (sheet) sheet.hass = hass;
   }
 
   connectedCallback() {
     // "Empty for 30 min" alerts appear without any state change.
     this._tick ||= setInterval(() => this._render(), 60_000);
+    // Pots are sized for the screen: redraw when the card's width changes.
+    if (!this._resize) {
+      this._resize = new ResizeObserver(() => {
+        const w = this.clientWidth;
+        if (!this._veg || w === this._lastWidth) return;
+        this._lastWidth = w;
+        this._sig = null;
+        this._render();
+      });
+      this._resize.observe(this);
+    }
   }
 
   disconnectedCallback() {
     clearInterval(this._tick);
     this._tick = null;
+    this._resize?.disconnect();
+    this._resize = null;
   }
 
   /** Re-draw only when something shown changed (hass updates are frequent). */
@@ -465,7 +492,8 @@ class AvantiumPlanCard extends HTMLElement {
     const h = this._house?.data;
     const house = h ? `${h.mode}|${(h.openings || []).map((o) => o.entity_id).join(",")}|${(h.alerts || []).length}` : "";
     const z = this._zoom;
-    return `${planState.at}|${this._floor}|${ents}|${lamps}|${rooms}|${house}|${this._focus || ""}|${z.k},${z.x},${z.y}|${Math.floor(Date.now() / 60_000)}|${JSON.stringify(this._config)}`;
+    const veg = this._veg ? `${JSON.stringify((this._plants?.data?.plants || []).map((pl) => [pl.id, pl.name, pl.floor, pl.x, pl.y, pl.status, pl.profile, pl.thresholds, this._hass?.states?.[pl.sensor]?.state]))}|${(this._plants?.data?.candidates || []).length}|${JSON.stringify(this._placing || null)}|${this._plants?.error || ""}` : "";
+    return `${veg}|${planState.at}|${this._floor}|${ents}|${lamps}|${rooms}|${house}|${this._focus || ""}|${z.k},${z.x},${z.y}|${Math.floor(Date.now() / 60_000)}|${JSON.stringify(this._config)}`;
   }
 
   /** The floor shown: the card's own, the tab picked, or the first. */
@@ -539,23 +567,34 @@ class AvantiumPlanCard extends HTMLElement {
     const rooms = Object.fromEntries((this._store?.data?.rooms || []).filter((r) => r.managed).map((r) => [r.area_id, r]));
     const areaNames = Object.fromEntries((d?.areas || []).map((a) => [a.area_id, a.name]));
     const drawn = plan && (plan.rooms.length || plan.walls.length);
-    const sum = drawn ? this._summary(plan) : null;
+    const sum = drawn && !this._veg ? this._summary(plan) : null;
     let body;
     if (!plan) body = `<div class="msg">${esc(this._error || "Chargement du plan…")}</div>`;
     else if (!drawn) body = `<div class="msg">Aucun plan pour l'instant. Dessinez-le dans le panneau Avantium, onglet Plan.</div>`;
-    else {
+    else if (this._veg) {
+      // Pots stay readable on a phone: at least ~13 px on screen.
+      const vb = this._viewBox(plan);
+      const shown = (this._root?.querySelector(".wrap")?.clientWidth || 700) - 24;
+      const r = Math.min(Math.max(potRadius(plan), 13 / (shown / vb[2])), potRadius(plan) * 2.2);
+      const pots = this._floorPlants(plan).map((pl) => potSvg(pl, this._hass, r, { names: this._config.names !== false, manage: this._manage() })).join("");
+      body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, areaNames, veg: true, overlay: `<g class="pots">${pots}</g>` })
+        .replace(/viewBox="[^"]*"/, `viewBox="${this._viewBox(plan).join(" ")}"`);
+    } else {
       body = planSvg({ ...plan }, { hass: this._hass, rooms, data: this._store?.data, names: this._config.names !== false, levels: this._config.levels !== false, areaNames, hilite: this._hilite(sum) })
         .replace(/viewBox="[^"]*"/, `viewBox="${this._viewBox(plan).join(" ")}"`);
     }
     // The card is redrawn inside its own root, never the popup: moving an open
     // modal dialog in the DOM closes it (it would fall back under the plan).
+    if (this._drag?.moved) return; // a pot follows the finger: no redraw under it
     if (!this._root) {
-      this.shadowRoot.innerHTML = `<style>${STYLES}</style><div class="root"><ha-card><div class="top"></div><div class="wrap"></div></ha-card></div>`;
+      this.shadowRoot.innerHTML = `<style>${STYLES}${DIALOG_STYLES}</style><div class="root"><ha-card><div class="top"></div><div class="wrap"></div></ha-card></div>`;
       this._root = this.shadowRoot.querySelector(".root");
     }
     const top = this._root.querySelector(".top");
-    top.innerHTML = `${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}${sum ? this._banner(sum) : ""}`;
+    top.innerHTML = `${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}${sum ? this._banner(sum) : ""}${this._veg && drawn ? this._vegBanner(plan) : ""}`;
     const wrap = this._root.querySelector(".wrap");
+    wrap.classList.toggle("veg", !!this._veg);
+    wrap.classList.toggle("placing", !!this._placing);
     const zoomed = this._zoom.k > 1.01;
     wrap.classList.toggle("zoomed", zoomed);
     const reset = zoomed ? `<button class="recentre" data-act="recentre" aria-label="Recadrer le plan"><ha-icon icon="mdi:fit-to-screen-outline"></ha-icon></button>` : "";
@@ -589,7 +628,14 @@ class AvantiumPlanCard extends HTMLElement {
       this._pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), k: this._zoom.k, x: this._zoom.x, y: this._zoom.y, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
       return;
     }
+    const pot = this._veg && this._manage() ? ev.target.closest?.(".pot[data-plant]") : null;
+    if (pot) {
+      // Drag a pot to move it (admins, in the panel).
+      this._drag = { id: pot.dataset.plant, el: pot, x: ev.clientX, y: ev.clientY, moved: false, pt: null };
+      return;
+    }
     this._pan = this._zoom.k > 1.01 ? { x: ev.clientX, y: ev.clientY, zx: this._zoom.x, zy: this._zoom.y, moved: false } : null;
+    if (this._veg) return; // no long press on rooms in the mode Végétaux
     const area = this._roomAt(ev);
     if (!area) return;
     this._press = { area, x: ev.clientX, y: ev.clientY, done: false };
@@ -609,6 +655,15 @@ class AvantiumPlanCard extends HTMLElement {
     if (!this._pointers?.has(ev.pointerId)) return;
     this._pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (this._press && Math.hypot(ev.clientX - this._press.x, ev.clientY - this._press.y) > 10) this._cancelPress();
+    if (this._drag) {
+      if (!this._drag.moved && Math.hypot(ev.clientX - this._drag.x, ev.clientY - this._drag.y) < 6) return;
+      this._drag.moved = true;
+      const [x, y] = this._planPoint(ev);
+      this._drag.pt = [x, y];
+      this._drag.el.setAttribute("transform", `translate(${x} ${y})`);
+      this._drag.el.classList.add("dragging");
+      return;
+    }
     const plan = this._floorPlan();
     if (!plan) return;
     const svg = this._root.querySelector("svg.plan");
@@ -632,6 +687,16 @@ class AvantiumPlanCard extends HTMLElement {
 
   _onUp(ev) {
     this._pointers?.delete(ev.pointerId);
+    if (this._drag && ev.type !== "pointerleave") {
+      const drag = this._drag;
+      this._drag = null;
+      if (drag.moved && drag.pt) {
+        this._skipClick = true;
+        const plan = this._floorPlan();
+        this._plants.act({ action: "update_plant", id: drag.id, changes: { floor: plan?.id, x: drag.pt[0], y: drag.pt[1] } })
+          .catch((err) => { this._error = err.message; this._sig = null; this._render(); });
+      }
+    }
     if ((this._pointers?.size || 0) < 2) this._pinch = null;
     if (this._pan?.moved) this._skipClick = true;
     if (!this._pointers?.size) this._pan = null;
@@ -700,6 +765,12 @@ class AvantiumPlanCard extends HTMLElement {
       if (act.dataset.act === "floor") { this._floor = act.dataset.floor; this._zoom = { k: 1, x: 0, y: 0 }; this._render(); }
       if (act.dataset.act === "recentre") { this._zoom = { k: 1, x: 0, y: 0 }; this._render(); }
       if (act.dataset.act === "focus") { this._focus = this._focus === act.dataset.key ? null : act.dataset.key; this._render(); }
+      if (act.dataset.act === "veg-add") this.startPlacing(null);
+      if (act.dataset.act === "veg-place") this.startPlacing(act.dataset.id);
+      if (act.dataset.act === "veg-cancel") { this._placing = null; this._render(); }
+      if (act.dataset.act === "add-cancel") dlg?.close();
+      if (act.dataset.act === "add-sensor") this._pickSensor(act);
+      if (act.dataset.act === "add-profile") this._pickProfile(act);
       if (act.dataset.act === "all-off") {
         this._house?.act({ action: "all_off" }).catch((err) => { this._error = err.message; });
       }
@@ -719,6 +790,15 @@ class AvantiumPlanCard extends HTMLElement {
       return;
     }
     if (!ev.target.closest?.("svg.plan")) return;
+    if (this._veg && this._placing) {
+      this._place(this._planPoint(ev));
+      return;
+    }
+    const pot = this._veg ? ev.target.closest(".pot[data-plant]") : null;
+    if (pot) {
+      openPlantDialog(this.shadowRoot, this._hass, pot.dataset.plant, { place: this._manage() });
+      return;
+    }
     // A second tap soon after the first zooms in (13A); a single tap opens the room.
     if (this._tapTimer) {
       clearTimeout(this._tapTimer);
@@ -726,11 +806,139 @@ class AvantiumPlanCard extends HTMLElement {
       this._onDouble(ev);
       return;
     }
-    const area = ev.target.closest("[data-area]")?.dataset.area;
+    const area = this._veg ? null : ev.target.closest("[data-area]")?.dataset.area;
     this._tapTimer = setTimeout(() => {
       this._tapTimer = null;
       if (area) this._openRoom(area);
     }, 260);
+  }
+
+  // ------------------------------------------------- mode Végétaux
+  /** Admins move and add pots: only in the panel (config `manage`), never on a dashboard. */
+  _manage() {
+    return !!(this._config?.manage && this._hass?.user?.is_admin);
+  }
+
+  _floorPlants(plan) {
+    return (this._plants?.data?.plants || []).filter((pl) => pl.x != null && pl.floor === plan?.id);
+  }
+
+  /** Point of the plan under the pointer, in plan units. */
+  _planPoint(ev) {
+    const svg = this._root.querySelector("svg.plan");
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX;
+    pt.y = ev.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return [Math.round(p.x), Math.round(p.y)];
+  }
+
+  /** Next tap on the plan places this plant (null: a new plant). */
+  startPlacing(id) {
+    if (!this._manage()) return;
+    this.shadowRoot.querySelector("dialog")?.close();
+    this._placing = { id };
+    this._sig = null;
+    this._render();
+    this._root?.querySelector(".hint")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  async _place([x, y]) {
+    const placing = this._placing;
+    this._placing = null;
+    const plan = this._floorPlan();
+    if (placing.id) {
+      try {
+        await this._plants.act({ action: "update_plant", id: placing.id, changes: { floor: plan?.id, x, y } });
+      } catch (err) {
+        this._error = err.message;
+      }
+      this._sig = null;
+      this._render();
+      return;
+    }
+    this._render();
+    this._openAdd(plan?.id, x, y);
+  }
+
+  _vegBanner(plan) {
+    const d = this._plants?.data;
+    if (!d) return `<div class="banner"><span class="sum">${esc(this._plants?.error || "Chargement des plantes…")}</span></div>`;
+    const plants = d.plants || [];
+    const live = plants.map((pl) => statusOf(this._hass, pl));
+    const thirsty = live.filter(needsWater).length;
+    const dry = live.filter((s) => s === "dry").length;
+    const wet = live.filter((s) => s === "wet").length;
+    const manage = this._manage();
+    const floorIds = new Set((planState.data?.plan?.floors || []).map((f) => f.id));
+    const unplaced = plants.filter((pl) => pl.x == null || !floorIds.has(pl.floor));
+    const chip = (cls, icon, text) => `<span class="sum vchip ${cls}"><ha-icon icon="${icon}"></ha-icon>${text}</span>`;
+    let chips = "";
+    if (!plants.length) chips = `<span class="vtext">${manage ? "Aucune plante pour l'instant : ajoutez la première." : "Aucune plante pour l'instant."}</span>`;
+    else {
+      if (thirsty) chips += chip(dry ? "dry" : "thirst", "mdi:water-alert-outline", `${thirsty} ${thirsty > 1 ? "ont" : "a"} soif`);
+      if (wet) chips += chip("wet", "mdi:water", `${wet} trop d'eau`);
+      if (!thirsty && !wet) chips += chip("ok", "mdi:check", plants.length > 1 ? "Toutes vont bien" : "Elle va bien");
+    }
+    const news = manage ? (d.candidates || []).length : 0;
+    const placing = this._placing;
+    const name = placing?.id ? plants.find((pl) => pl.id === placing.id)?.name : null;
+    return `<div class="banner">${chips}${news ? `<button class="sum vchip new" data-act="veg-add" title="Des capteurs de sol ne sont dans aucun pot"><ha-icon icon="mdi:magnify"></ha-icon>${news} capteur${news > 1 ? "s" : ""} à placer</button>` : ""}
+      <span class="grow"></span>${manage && !placing ? `<button class="all-off add" data-act="veg-add"><ha-icon icon="mdi:plus"></ha-icon>Ajouter une plante</button>` : ""}</div>
+      ${placing ? `<div class="hint"><ha-icon icon="mdi:gesture-tap"></ha-icon><span>Touchez le plan à l'endroit ${name ? `du pot « ${esc(name)} »` : "du nouveau pot"}.</span><button class="sum" data-act="veg-cancel">Annuler</button></div>` : ""}
+      ${manage && !placing && unplaced.length ? `<div class="banner unplaced"><span class="vtext">À placer :</span>${unplaced.map((pl) => `<button class="sum vchip" data-act="veg-place" data-id="${esc(pl.id)}"><ha-icon icon="mdi:map-marker-plus-outline"></ha-icon>${esc(pl.name)}</button>`).join("")}</div>` : ""}`;
+  }
+
+  /** The new plant's dialog: which sensor, its name, its kind (5C, 7C). */
+  _openAdd(floor, x, y) {
+    const d = this._plants?.data;
+    if (!d) return;
+    this.shadowRoot.querySelector("dialog")?.remove();
+    const cands = d.candidates || [];
+    this._add = { floor, x, y, sensor: cands[0]?.entity_id || "", profile: "verte" };
+    const dlg = document.createElement("dialog");
+    dlg.className = "plant-dlg";
+    dlg.innerHTML = `<form class="plant-pop add" method="dialog">
+      <div class="add-head"><span class="lf"><ha-icon icon="mdi:sprout"></ha-icon></span><b>Nouvelle plante</b></div>
+      <div class="add-sec"><span class="lbl">Son capteur d'humidité du sol</span>
+        <div class="cands">${cands.map((c, i) => `<button type="button" class="cand ${i ? "" : "on"}" data-act="add-sensor" data-id="${esc(c.entity_id)}" data-name="${esc(c.name)}"><span class="chk"><ha-icon icon="mdi:check"></ha-icon></span><span class="ct"><b>${esc(c.name)}</b><small>${esc(c.area_name || "Sans pièce")} · ${esc(this._hass.states[c.entity_id]?.state ?? "–")} %</small></span></button>`).join("")}
+          <button type="button" class="cand ${cands.length ? "" : "on"}" data-act="add-sensor" data-id="" data-name=""><span class="chk"><ha-icon icon="mdi:check"></ha-icon></span><span class="ct"><b>Pas de capteur pour l'instant</b><small>À choisir plus tard dans ses réglages</small></span></button></div>
+        ${cands.length ? "" : `<span class="note">Aucun capteur libre : appairez un capteur d'humidité du sol (Zigbee2MQTT, ZHA…), il apparaîtra ici.</span>`}</div>
+      <label class="add-sec"><span class="lbl">Son nom</span><input type="text" name="name" maxlength="40" placeholder="${esc(cands[0] ? `Ex. Monstera (sinon « ${cands[0].name} »)` : "Ex. Monstera, ficus du salon…")}" autocomplete="off"></label>
+      <div class="add-sec"><span class="lbl">Genre de plante</span>
+        <div class="profs">${Object.entries(d.profiles).map(([id, pr]) => `<button type="button" class="prof ${id === "verte" ? "on" : ""}" data-act="add-profile" data-id="${esc(id)}"><ha-icon icon="${esc(pr.icon)}"></ha-icon><span>${esc(pr.name)}<small>${esc(pr.hint || "")}</small></span></button>`).join("")}</div></div>
+      <div class="add-foot"><button type="button" class="sum" data-act="add-cancel">Annuler</button><span class="grow"></span><button type="submit" class="all-off add"><ha-icon icon="mdi:check"></ha-icon>Ajouter</button></div>
+      <div class="add-err"></div></form>`;
+    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => dlg.remove());
+    this.shadowRoot.appendChild(dlg);
+    dlg.showModal();
+  }
+
+  _pickSensor(btn) {
+    const form = btn.closest("form");
+    form.querySelectorAll(".cand").forEach((b) => b.classList.toggle("on", b === btn));
+    // Left empty, the plant takes the sensor's name.
+    form.querySelector("input[name=name]").placeholder = btn.dataset.name ? `Ex. Monstera (sinon « ${btn.dataset.name} »)` : "Ex. Monstera, ficus du salon…";
+    this._add.sensor = btn.dataset.id;
+  }
+
+  _pickProfile(btn) {
+    btn.closest("form").querySelectorAll(".prof").forEach((b) => b.classList.toggle("on", b === btn));
+    this._add.profile = btn.dataset.id;
+  }
+
+  async _addSubmit(ev) {
+    const form = ev.target.closest("form.add");
+    if (!form) return;
+    ev.preventDefault();
+    const a = this._add;
+    try {
+      await this._plants.act({ action: "add_plant", sensor: a.sensor || null, name: form.querySelector("input[name=name]").value.trim(), profile: a.profile, floor: a.floor, x: a.x, y: a.y });
+      form.closest("dialog").close();
+    } catch (err) {
+      form.querySelector(".add-err").textContent = err.message || String(err);
+    }
   }
 
   _openRoom(area) {
@@ -784,7 +992,7 @@ const STYLES = `
   .alarm { animation: av-blink 1.6s ease-in-out infinite; }
   @keyframes av-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes av-blink { 50% { stroke-opacity: .15; } }
-  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name, .door-leaf, .door-arc { transition: none; } .alarm, .badge, .batt, .air { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name, .door-leaf, .door-arc { transition: none; } .alarm, .badge, .batt, .air, .pot, .pot .halo { animation: none; } }
   /* 11C: the banner above the plan. */
   .banner { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
   .banner .grow { flex: 1; }
@@ -803,6 +1011,46 @@ const STYLES = `
   .ring.done { transform: scale(1.25); opacity: 0; transition: transform .3s, opacity .3s; }
   /* 13A: back to the whole plan. */
   .recentre { all: unset; cursor: pointer; position: absolute; right: 18px; bottom: 18px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(20,22,28,.8); color: #fff; --mdc-icon-size: 20px; }
+  /* Mode Végétaux */
+  .veg .room.managed { cursor: default; }
+  .veg .room.managed:hover polygon.floor { fill: ${COLORS.floorDim}; }
+  .veg.placing svg.plan { cursor: crosshair; }
+  .pot { cursor: pointer; animation: av-in .4s ease; }
+  .pot.movable { cursor: grab; }
+  .pot.dragging { cursor: grabbing; opacity: .85; }
+  .pot.thirsty .halo { animation: av-pulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes av-pulse { 50% { fill-opacity: .32; } }
+  .vchip.ok { background: color-mix(in srgb, var(--avantium-plant-ok, #7bd88f) 16%, transparent); color: ${plantColor("ok")}; }
+  .vchip.thirst { background: color-mix(in srgb, var(--avantium-plant-thirst, #ffb547) 18%, transparent); color: ${plantColor("thirst")}; }
+  .vchip.dry { background: color-mix(in srgb, var(--avantium-plant-dry, #ef5350) 20%, transparent); color: var(--avantium-danger-text, #ef9a9a); }
+  .vchip.wet { background: color-mix(in srgb, var(--avantium-plant-wet, #4fc3f7) 16%, transparent); color: ${plantColor("wet")}; }
+  .vchip.new { cursor: pointer; }
+  .vtext { font-size: 13px; color: var(--secondary-text-color); }
+  .banner.unplaced { padding-top: 8px; }
+  .all-off.add { background: ${PLANT_ACCENT}; color: #08150c; }
+  .hint { display: flex; align-items: center; gap: 10px; margin: 10px 14px 0; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--avantium-plant-accent, #7bd88f) 12%, transparent); font-size: 13px; --mdc-icon-size: 20px; }
+  .hint ha-icon { color: ${PLANT_ACCENT}; }
+  .hint span { flex: 1; }
+  form.add { display: flex; flex-direction: column; gap: 16px; }
+  .add-head { display: flex; align-items: center; gap: 10px; }
+  .add-head b { font-size: 18px; font-weight: 600; }
+  .lf { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--avantium-plant-accent, #7bd88f) 18%, transparent); color: ${PLANT_ACCENT}; --mdc-icon-size: 20px; }
+  .add-sec { display: flex; flex-direction: column; gap: 8px; }
+  .lbl { font-size: 12.5px; color: var(--secondary-text-color); }
+  .note { font-size: 12px; color: var(--secondary-text-color); }
+  .cands, .profs { display: flex; flex-direction: column; gap: 6px; }
+  .profs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .cand, .prof { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); font-size: 13px; line-height: 1.25; --mdc-icon-size: 18px; }
+  .cand small, .prof small { display: block; font-size: 11px; color: var(--secondary-text-color); }
+  .cand .ct { flex: 1; }
+  .chk { flex: none; width: 22px; height: 22px; border-radius: 7px; background: rgba(255,255,255,.12); display: grid; place-items: center; color: transparent; --mdc-icon-size: 15px; }
+  .cand.on .chk { background: ${PLANT_ACCENT}; color: #08150c; }
+  .cand.on, .prof.on { box-shadow: inset 0 0 0 2px ${PLANT_ACCENT}; background: color-mix(in srgb, var(--avantium-plant-accent, #7bd88f) 10%, transparent); }
+  .prof ha-icon { color: ${PLANT_ACCENT}; --mdc-icon-size: 20px; }
+  .cand:focus-visible, .prof:focus-visible { outline: 2px solid ${PLANT_ACCENT}; outline-offset: 2px; }
+  form.add input[type=text] { font: inherit; font-size: 16px; color: var(--primary-text-color); background: rgba(255,255,255,.06); border: none; border-radius: 12px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; }
+  .add-foot { display: flex; align-items: center; gap: 8px; }
+  .add-err { color: var(--avantium-danger-text, #ef9a9a); font-size: 13px; min-height: 1em; }
   .pop-tip { padding: 10px 8px 2px; font-size: 12px; color: var(--secondary-text-color); }
   .msg { padding: 24px; text-align: center; color: var(--secondary-text-color); }
   dialog { border: none; padding: 0; background: transparent; color: var(--primary-text-color); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); }

@@ -15,6 +15,8 @@ await import(`./tabs/diagnostic.js${V}`);
 await import(`./tabs/plan.js${V}`);
 await import(`./tabs/backup.js${V}`);
 await import(`./cards/avantium-house.js${V}`);
+await import(`./tabs/plants.js${V}`);
+const { plantsStore, thirstyCount, PLANT_ACCENT } = await import(`./cards/avantium-plants.js${V}`);
 
 // Pièces is the everyday screen, open to every user; the rest is for admins.
 const TABS = [
@@ -23,6 +25,13 @@ const TABS = [
   { key: "themes", path: "ambiances", label: "Ambiances", element: "avantium-tab-themes", admin: true },
   { key: "plan", path: "plan", label: "Plan", element: "avantium-tab-plan", admin: true },
   { key: "backup", path: "sauvegarde", label: "Sauvegarde", element: "avantium-tab-backup", admin: true },
+];
+// Mode Végétaux (leaf button): a mode apart, with its own three pages.
+const VEG = { key: "plants", path: "vegetaux", label: "Végétaux", element: "avantium-tab-plants" };
+const VEG_NAV = [
+  { sub: "", label: "Plan" },
+  { sub: "plantes", label: "Plantes" },
+  { sub: "reglages", label: "Réglages", admin: true },
 ];
 const { routeParts, routeUrl, navigate, wantsNewTab } = await import(`./components/route.js${new URL(import.meta.url).search}`);
 
@@ -45,13 +54,35 @@ class AvantiumPanel extends HTMLElement {
   _applyRoute() {
     if (!this._hass) return;
     const [first, ...rest] = routeParts();
-    const tab = this._tabs().find((t) => t.path === (first === "themes" ? "ambiances" : first)) || this._tabs()[0];
+    const tab = first === VEG.path ? VEG : this._tabs().find((t) => t.path === (first === "themes" ? "ambiances" : first)) || this._tabs()[0];
+    if (tab !== VEG) this._lastNormal = location.pathname;
+    else this._lastVeg = rest;
     const page = this.shadowRoot.querySelector(".page > *");
     if (tab.key !== this._tab || !page) {
       this._tab = tab.key;
       this._rest = rest;
       this._render();
-    } else if (page) page.route = rest;
+    } else if (page) {
+      page.route = rest;
+      if (tab === VEG) this._vegNav(rest);
+    }
+  }
+
+  /** Active page of the Végétaux nav. */
+  _vegNav(rest) {
+    const sub = rest?.[0] || "";
+    this.shadowRoot.querySelectorAll("nav a[data-sub]").forEach((a) => a.classList.toggle("active", a.dataset.sub === sub));
+  }
+
+  /** Number of thirsty plants on the leaf button (the only sign outside the mode). */
+  _leafBadge() {
+    const sup = this.shadowRoot.querySelector("button.leaf sup");
+    if (!sup || !this._plants) return;
+    const n = thirstyCount(this._hass, this._plants.data);
+    sup.textContent = n ? String(n) : "";
+    sup.hidden = !n;
+    const btn = sup.parentElement;
+    btn.title = this._tab === VEG.key ? "Quitter le mode Végétaux" : n ? `Mode Végétaux : ${n} plante${n > 1 ? "s ont" : " a"} soif` : "Mode Végétaux : vos plantes sur le plan";
   }
 
   connectedCallback() {
@@ -83,6 +114,12 @@ class AvantiumPanel extends HTMLElement {
     if (menu) menu.hass = hass;
     const bar = this.shadowRoot.querySelector("avantium-house-bar");
     if (bar) bar.hass = hass;
+    if (!this._plants) {
+      this._plants = plantsStore(hass);
+      this._plants.subscribe(() => this._leafBadge());
+    }
+    this._plants.attach(hass);
+    this._leafBadge();
   }
 
   set narrow(narrow) {
@@ -111,10 +148,22 @@ class AvantiumPanel extends HTMLElement {
 
   _render() {
     const version = this._panel?.config?.version ?? "";
+    const veg = this._tab === VEG.key;
+    this.classList.toggle("veg", veg);
+    const sub = (this._rest || [])[0] || "";
+    const nav = veg
+      ? VEG_NAV.filter((n) => !n.admin || this._hass?.user?.is_admin).map((n) => `<a href="${routeUrl(VEG.path, n.sub)}" data-sub="${n.sub}" class="${n.sub === sub ? "active" : ""}">${n.label}</a>`).join("")
+      : this._tabs().map((t) => `<a href="${routeUrl(t.path)}" data-tab="${t.key}" class="${t.key === this._tab ? "active" : ""}">${t.label}</a>`).join("");
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
         :host { --av-accent: var(--avantium-accent-strong, #ffb547); --av-soft: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
+        :host(.veg) { --av-accent: ${PLANT_ACCENT}; }
+        header .leaf { position: relative; }
+        header .leaf sup { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--avantium-plant-thirst, #ffb547); color: #1b1407; font-size: 11px; font-weight: 700; display: grid; place-items: center; line-height: 1; }
+        header .leaf sup[hidden] { display: none; }
+        :host(.veg) header .leaf { background: ${PLANT_ACCENT}; color: #08150c; }
+        :host(.veg) header .leaf sup { display: none; }
         header { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 12px; max-width: 1100px; margin: 0 auto; box-sizing: border-box; color: var(--primary-text-color); }
         header ha-menu-button { color: var(--secondary-text-color); }
         .logo { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-accent) 16%, transparent); color: var(--av-accent); --mdc-icon-size: 20px; }
@@ -138,16 +187,15 @@ class AvantiumPanel extends HTMLElement {
       </style>
       <header>
         <ha-menu-button></ha-menu-button>
-        <span class="logo version" title="Avantium v${version}"><ha-icon icon="avantium:logo"></ha-icon></span>
-        <h1>Avantium</h1>
+        <span class="logo version" title="Avantium v${version}"><ha-icon icon="${veg ? "mdi:sprout" : "avantium:logo"}"></ha-icon></span>
+        <h1>${veg ? "Végétaux" : "Avantium"}</h1>
         <span class="grow"></span>
-        ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<button class="cfg ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" role="switch" aria-checked="${localStorage.getItem("avantium.config") === "1"}" aria-label="Configuration" title="Configuration : pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="${localStorage.getItem("avantium.config") === "1" ? "mdi:cog" : "mdi:cog-outline"}"></ha-icon></button>` : ""}
+        <button class="cfg leaf" role="switch" aria-checked="${veg}" aria-label="Mode Végétaux"><ha-icon icon="${veg ? "mdi:close" : "mdi:sprout-outline"}"></ha-icon><sup hidden></sup></button>
+        ${this._hass?.user?.is_admin && this._tab === "rooms" ? `<button class="cfg conf ${localStorage.getItem("avantium.config") === "1" ? "on" : ""}" role="switch" aria-checked="${localStorage.getItem("avantium.config") === "1"}" aria-label="Configuration" title="Configuration : pièces, équipements et étiquettes (administrateurs)"><ha-icon icon="${localStorage.getItem("avantium.config") === "1" ? "mdi:cog" : "mdi:cog-outline"}"></ha-icon></button>` : ""}
         ${this._hass?.user?.is_admin ? "" : `<button class="cfg look" aria-label="Mon apparence" title="Mon apparence : le style de vos cartes Avantium (réglage personnel)"><ha-icon icon="mdi:palette-outline"></ha-icon></button>`}
       </header>
-      <nav>
-        ${this._tabs().map((t) => `<a href="${routeUrl(t.path)}" data-tab="${t.key}" class="${t.key === this._tab ? "active" : ""}">${t.label}</a>`).join("")}
-      </nav>
-      <div class="house"><avantium-house-bar></avantium-house-bar></div>
+      <nav aria-label="${veg ? "Mode Végétaux" : "Avantium"}">${nav}</nav>
+      ${veg ? "" : `<div class="house"><avantium-house-bar></avantium-house-bar></div>`}
       <div class="page"></div>
       ${this._hass?.user?.is_admin ? "" : `<div class="look-dlg" role="dialog" aria-modal="true" aria-label="Mon apparence"><div class="look-box">
         <div class="look-head"><ha-icon icon="mdi:palette-outline"></ha-icon><h2>Mon apparence</h2><button class="cfg look-close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
@@ -156,7 +204,11 @@ class AvantiumPanel extends HTMLElement {
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
-    this.shadowRoot.querySelector("avantium-house-bar").hass = this._hass;
+    const houseBar = this.shadowRoot.querySelector("avantium-house-bar");
+    if (houseBar) houseBar.hass = this._hass;
+    this.shadowRoot.querySelector("button.leaf").addEventListener("click", () => {
+      navigate(veg ? this._lastNormal || routeUrl("pieces") : routeUrl(VEG.path, ...(this._lastVeg || [])));
+    });
     this.shadowRoot.querySelectorAll("nav a").forEach((link) =>
       link.addEventListener("click", (ev) => {
         if (wantsNewTab(ev)) return; // the browser opens the link in a new tab
@@ -164,9 +216,9 @@ class AvantiumPanel extends HTMLElement {
         navigate(link.getAttribute("href"));
       }),
     );
-    const tab = this._tabs().find((t) => t.key === this._tab) || this._tabs()[0];
+    const tab = veg ? VEG : this._tabs().find((t) => t.key === this._tab) || this._tabs()[0];
     const page = document.createElement(tab.element);
-    this.shadowRoot.querySelector("button.cfg")?.addEventListener("click", (ev) => {
+    this.shadowRoot.querySelector("button.conf")?.addEventListener("click", (ev) => {
       const btn = ev.currentTarget;
       const on = localStorage.getItem("avantium.config") !== "1";
       localStorage.setItem("avantium.config", on ? "1" : "0");
@@ -191,6 +243,7 @@ class AvantiumPanel extends HTMLElement {
     this._rest = null;
     page.hass = this._hass;
     this.shadowRoot.querySelector(".page").appendChild(page);
+    this._leafBadge();
   }
 }
 

@@ -37,6 +37,9 @@
       },
       "pieces_gerees": {
         "name": "Managed rooms"
+      },
+      "plantes_a_arroser": {
+        "name": "Plants to water"
       }
     },
     "switch": {

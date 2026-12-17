@@ -37,6 +37,9 @@
       },
       "pieces_gerees": {
         "name": "Pièces gérées"
+      },
+      "plantes_a_arroser": {
+        "name": "Plantes à arroser"
       }
     },
     "switch": {

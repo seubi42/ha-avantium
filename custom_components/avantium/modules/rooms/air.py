@@ -72,8 +72,13 @@ class AirMixin:
         """Every sensor about the air (configuration and diagnostic ones left out)."""
         dev_reg = dr.async_get(self.hass)
         found: list[air.AirEntity] = []
+        # Soil sensors in a pot (mode Végétaux) measure the pot, not the room.
+        plants = self.runtime.modules.get("plants")
+        potted = plants.plant_devices() if plants is not None else set()
         for entry in er.async_get(self.hass).entities.values():
             if entry.disabled_by or entry.platform == DOMAIN or entry.entity_category is not None:
+                continue
+            if entry.device_id and entry.device_id in potted:
                 continue
             domain = entry.entity_id.split(".", 1)[0]
             name = entry.name or entry.original_name or ""

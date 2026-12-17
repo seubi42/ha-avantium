@@ -453,3 +453,16 @@ Règles pures dans `core/air.py`, suivi dans `modules/rooms/air.py` (mixin
   `*comfort_humidity_min/max` et `*comfort_temperature_min/max` de l'appareil
   qui mesure l'humidité ou la température reçoivent les seuils orange, à
   chaque changement de seuil et au démarrage.
+
+## Végétaux (v0.47.0)
+
+Un module à part (`modules/plants`, règles pures dans `core/plants.py`) : rien n'apparaît dans l'usage des pièces. Le bouton feuille de l'en-tête du panneau bascule en mode Végétaux (`/avantium/vegetaux`, puis `/plantes` et `/reglages` pour les admins) : accent vert, onglets propres, barre des modes Maison cachée. Hors du mode, seul un compteur sur la feuille dit combien de plantes ont soif.
+
+- **Plante** : nom, capteur (`sensor` d'humidité du sol, classe `moisture` en % ; jamais un `binary_sensor`, la fuite d'eau a la même classe), genre (`profile`) ou seuils sur mesure (`custom`), position sur un étage du plan (`floor`, `x`, `y`, gardés par le module plantes, pas dans le plan), 12 derniers arrosages. Pièce : celle où le pot est dessiné, sinon celle du capteur.
+- **Seuils** (`thirst`, `dry`, `wet`, `cold`) : statut `dry` ≤ sec, `thirst` ≤ soif, `wet` ≥ trop d'eau, sinon `ok` ; marge de 2 points pour sortir d'un statut. Cinq genres par défaut, modifiables et restaurables (`set_profile`, `reset_profiles`).
+- **Arrosage** : une hausse d'au moins 15 points en moins d'une heure, pas plus d'un toutes les 3 h.
+- **Capteurs** : tous trouvés seuls ; ceux qui ne sont dans aucun pot sont proposés (`candidates`), à ajouter ou ignorer (`ignore_sensor`). Les autres entités de l'appareil (température et humidité de l'air, pile, `number.*_soil_warning`) sont reprises seules. Un capteur en pot sort de la qualité de l'air des pièces (`plant_devices()`, lu par `AirMixin._collect_air`).
+- **Rappels** (`set_settings`) : notification quotidienne à l'heure choisie s'il y a des plantes à arroser (coupée par défaut), notification dès qu'une plante passe « sèche » (une fois), recopie du seuil soif dans le `soil_warning` du capteur (option). `sensor.avantium_plantes_a_arroser` (noms en attributs).
+- **Droits** : lecture pour tous ; ajout, déplacement et réglages pour les admins (`add_plant`, `update_plant`, `remove_plant`).
+- **Panneau** : `tabs/plants.js`. **Cartes** : `cards/avantium-plants.js` (store, pot SVG, fiche `<avantium-plant-sheet>`, `custom:avantium-plants-card`) ; la carte plan avec `layer: vegetaux` affiche les pots (le panneau ajoute `manage: true` : ajouter, placer, glisser). La courbe des 7 jours vient de l'historique de HA (`history/history_during_period`).
+- Sauvegarde : partie « Végétaux ».
