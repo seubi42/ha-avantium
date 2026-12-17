@@ -279,6 +279,7 @@ show: [power, dimmer]  # room-card détaillée : blocs affichés
 - **Présence manuelle** : Présent / Pièce vide / Planning remplacent le
   capteur tant qu'on ne revient pas sur « Capteur » (`present: null`).
 - Éditeur visuel (`avantium-card-editor`) : pièce, mode, nom, icône, blocs.
+- Les autres cartes ont aussi leur éditeur visuel, dans `cards/avantium-editors.js` (chargé à la demande par `getConfigElement`) : Plan (titre, étage, Lumières/Végétaux, noms, niveau, bandeau, gestion des pots), Maison (présentation, nom, pastilles en icônes), Plantes (titre, pièce, toutes ou celles qui ont soif). Chaque champ a une phrase d'explication ; une option laissée à sa valeur par défaut sort du YAML. Styles communs : `EDITOR_STYLES` (avantium-cards.js).
 - Les actions sont celles du panneau, donc permises aux non-admins.
 
 ## Volets

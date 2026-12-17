@@ -488,6 +488,11 @@ class AvantiumPlantsCard extends HTMLElement {
     this._render();
   }
 
+  static async getConfigElement() {
+    await import(`./avantium-editors.js${new URL(import.meta.url).search}`);
+    return document.createElement("avantium-plants-card-editor");
+  }
+
   static getStubConfig() { return { title: "Plantes" }; }
 
   getCardSize() { return 3 + (this._store?.data?.plants?.length || 0); }

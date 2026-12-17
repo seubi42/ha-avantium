@@ -208,6 +208,11 @@ class AvantiumMaisonCard extends HTMLElement {
     if (this._hass) this.hass = this._hass;
   }
 
+  static async getConfigElement() {
+    await import(`./avantium-editors.js${new URL(import.meta.url).search}`);
+    return document.createElement("avantium-maison-card-editor");
+  }
+
   static getStubConfig() {
     return { mode: "detaille" };
   }

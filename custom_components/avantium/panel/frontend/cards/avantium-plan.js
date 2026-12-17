@@ -8,7 +8,9 @@
  *                               a room opens its Avantium card in a popup.
  *
  * Config: { title, floor (id; default: tabs when several floors), names (true),
- * levels (true), layer ("vegetaux": the mode Végétaux, pots instead of lights) }. The plan itself is kept by Avantium (plan module), never in
+ * levels (true), banner (true), manage (false: admins add and move pots),
+ * layer ("vegetaux": the mode Végétaux, pots instead of lights) }; visual
+ * editor in avantium-editors.js. The plan itself is kept by Avantium (plan module), never in
  * the card's YAML.
  *
  * `planSvg()` is shared with the panel's editor.
@@ -414,6 +416,11 @@ class AvantiumPlanCard extends HTMLElement {
     this._veg = this._config.layer === "vegetaux";
     this._sig = null;
     this._render();
+  }
+
+  static async getConfigElement() {
+    await import(`./avantium-editors.js${new URL(import.meta.url).search}`);
+    return document.createElement("avantium-plan-card-editor");
   }
 
   static getStubConfig() {
