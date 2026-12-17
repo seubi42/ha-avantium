@@ -92,3 +92,10 @@ def test_wled_validation():
     with pytest.raises(ValueError):
         validate_theme({"name": "X", "rgb": {"colors": ["#000000"]},
                         "wled": {"scenes": [{"effect": "Fire 2012", "speed": 300}]}}, set())
+
+
+def test_showpieces_ambiance():
+    """« Chefs-d'œuvre » carries the art scenes of the Ceiling Light Ultra."""
+    theme = next(t for t in DEFAULT_THEMES if t["id"] == "chefs_doeuvre")
+    h1270 = next(r for r in theme["models"] if r["model"] == "H1270")
+    assert {"Sunlit Golden Mountain", "Windmill"} <= set(h1270["effects"])

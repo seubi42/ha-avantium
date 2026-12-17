@@ -134,16 +134,33 @@ class AvantiumTabThemes extends HTMLElement {
     if (this._draft) this._render();
   }
 
-  /** « Essayer dans… » : the draft shown in one room for 2 minutes, not saved. */
+  /** « Essayer » : the draft shown in one room until switched off, 2 minutes at most, not saved. */
   _tryControls(d) {
     this._loadRooms();
     const rooms = this._rooms || [];
     if (!rooms.length) return "";
     if (!rooms.some((r) => r.area_id === this._tryRoom)) this._tryRoom = rooms[0].area_id;
-    return `<span class="try" title="Montre cette ambiance (même non enregistrée) dans la pièce pendant 2 minutes, puis la pièce revient à son éclairage">
-        <select class="try-room" aria-label="Pièce où essayer">${rooms.map((r) => `<option value="${esc(r.area_id)}" ${r.area_id === this._tryRoom ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
-        <button class="btn ghost" data-do="try" ${d.name?.trim() ? "" : "disabled"}><ha-icon icon="mdi:eye-outline"></ha-icon>Essayer 2 min</button>
+    const on = !!this._trying;
+    return `<span class="try" title="Montre cette ambiance (même non enregistrée) dans la pièce. Décochez pour revenir tout de suite à l'éclairage de la pièce ; si vous oubliez, l'essai s'arrête seul au bout de 2 minutes.">
+        <select class="try-room" aria-label="Pièce où essayer" ${on ? "disabled" : ""}>${rooms.map((r) => `<option value="${esc(r.area_id)}" ${r.area_id === this._tryRoom ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
+        <span class="try-label">Essayer</span>
+        <button class="switch ${on ? "on" : ""}" data-do="try" role="switch" aria-checked="${on}" aria-label="Essayer cette ambiance dans la pièce" ${on || d.name?.trim() ? "" : "disabled"}><i></i></button>
       </span>`;
+  }
+
+  /** Stop a running trial (switch off, editor closed); the room's light comes back. */
+  _stopTrial(render = true) {
+    const trying = this._trying;
+    if (!trying) return;
+    clearTimeout(trying.timer);
+    this._trying = null;
+    this._hass.callWS({ type: "avantium/module/update", module: MODULE, changes: { action: "end_trial", area_id: trying.area } })
+      .catch((err) => { this._error = err.message || String(err); this._render(); });
+    if (render) this._render();
+  }
+
+  disconnectedCallback() {
+    this._stopTrial(false);
   }
 
   async _load() {
@@ -196,22 +213,30 @@ class AvantiumTabThemes extends HTMLElement {
         this._render();
         break;
       case "cancel":
+        this._stopTrial(false);
         this._draft = null;
         this._render();
         break;
       case "try": {
+        if (this._trying) { this._flash = "Essai arrêté : retour à l'éclairage de la pièce"; this._stopTrial(); break; }
         const area = this.shadowRoot.querySelector("select.try-room")?.value || this._tryRoom;
         if (!area) break;
         this._tryRoom = area;
         const room = (this._rooms || []).find((r) => r.area_id === area);
-        this._act({ action: "try_theme", area_id: area, theme: d }, `Essai dans ${room ? room.name : "la pièce"} pendant 2 min, puis retour`);
+        this._act({ action: "try_theme", area_id: area, theme: d }, `Essai dans ${room ? room.name : "la pièce"} : décochez « Essayer » pour arrêter (2 min au plus)`, () => {
+          // The room ends the trial by itself after 2 minutes: the switch follows.
+          const timer = setTimeout(() => { if (this._trying?.timer === timer) { this._trying = null; this._flash = ""; this._render(); } }, 120000);
+          this._trying = { area, timer };
+        });
         break;
       }
       case "save":
+        this._stopTrial(false);
         this._act({ action: "save_theme", theme: d }, "Ambiance enregistrée", () => { this._draft = null; });
         break;
       case "delete":
         if (!this._confirmDelete) { this._confirmDelete = true; this._render(); break; }
+        this._stopTrial(false);
         this._act({ action: "delete_theme", id: d.id }, "Ambiance supprimée", () => { this._draft = null; });
         break;
       case "move":
@@ -659,6 +684,8 @@ const STYLES = `
   .orphan { opacity: .7; }
   .empty { padding: 16px; text-align: center; color: var(--secondary-text-color); background: var(--av-soft); border-radius: 16px; }
   .try { display: inline-flex; align-items: center; gap: 6px; }
+  .try-label { font-size: 14px; font-weight: 500; }
+  .switch:disabled { opacity: .4; cursor: default; }
   .try select { height: 36px; border: none; border-radius: 18px; padding: 0 12px; background: var(--avantium-soft, rgba(127,127,127,.12)); color: var(--primary-text-color); font: inherit; max-width: 160px; }
   .actions { flex-wrap: wrap; display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--primary-background-color) 30%); }
   .spacer { flex: 1; }

@@ -814,6 +814,32 @@ async def test_try_draft_ambiance_then_back(hass: HomeAssistant, house, entry, h
     assert next(r for r in rooms["rooms"] if r["area_id"] == prime.id)["engine"]["trial"] is None
 
 
+async def test_theme_trial_switched_off(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    """« Essayer » switched off: the trial ends at once, the dark room goes dark again."""
+    async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    hass.states.async_set(ids["lamp"], "off", {"supported_color_modes": ["xy"]})
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["lamp"], "role": "ambient"}])
+    await hass.async_block_till_done()
+    draft = {"name": "Brouillon", "color": "#ff0000", "icon": "mdi:star",
+             "rgb": {"colors": ["#ff0000"], "animate": False, "period_s": 60}}
+    for changes in ({"action": "try_theme", "area_id": prime.id, "theme": draft},
+                    {"action": "end_trial", "area_id": prime.id}):
+        if changes["action"] == "end_trial":
+            before = len(off)
+        await client.send_json_auto_id({"type": "avantium/module/update", "module": "themes", "changes": changes})
+        msg = await client.receive_json()
+        assert msg["success"], msg
+        await hass.async_block_till_done()
+    assert any(ids["lamp"] in c.data["entity_id"] for c in off[before:])
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    rooms = (await client.receive_json())["result"]
+    assert next(r for r in rooms["rooms"] if r["area_id"] == prime.id)["engine"]["trial"] is None
+
+
 async def test_theme_effect_never_twice_in_a_row(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
     """Choosing the same ambiance again draws a new effect for each lamp when it can."""
     on = async_mock_service(hass, "light", "turn_on")

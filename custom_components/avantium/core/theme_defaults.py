@@ -59,6 +59,7 @@ WLED_SCENES: dict[str, list[tuple[str, str, int, int]]] = {
     "noel": [("Twinklefox", "Jul", 60, 128), ("Xmas Twinkle", "Jul", 60, 128), ("Running", "Jul", 40, 128), ("Fairytwinkle", "Grintage", 60, 128)],
     "sucre_orge": [("Running", "Rewhi", 80, 128), ("Saw", "Rewhi", 60, 128), ("Twinklefox", "Rewhi", 60, 128)],
     "halloween": [("Halloween Eyes", "Default", 128, 128), ("Candle Multi", "Orangery", 100, 180), ("Colortwinkles", "Toxy Reaf", 80, 128)],
+    "chefs_doeuvre": [("Colorwaves", "Sunset 2", 30, 128), ("Noise Pal", "Atlantica", 25, 128), ("Flow", "Yellowout", 25, 128)],
     "paques": [("Colortwinkles", "Pastel", 60, 128), ("Fairytwinkle", "Fairy Reaf", 60, 128), ("Palette", "Pastel", 30, 128)],
 }
 
@@ -193,6 +194,14 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
     _amb("arc_en_ciel", "Arc-en-ciel", "mdi:looks", "#ab47bc",
          ["#f44336", "#ff9800", "#ffeb3b", "#4caf50", "#2196f3", "#9c27b0"], 45, None,
          ["Rainbow", "Gradient"], ["Rainbow"], ["Rainbow", "Rainbow Circle"], rotate=10),
+    # --- showpieces: the "art" scenes of the Ceiling Light Ultra (H1270), drawn
+    # on its pixel matrix (famous paintings and landscapes). They are the
+    # lamp's most spectacular scenes; the other lamps get their closest moods.
+    _amb("chefs_doeuvre", "Chefs-d'œuvre", "mdi:palette-outline", "#f2b134",
+         ["#f2b134", "#1f3b73", "#e07b28", "#4a7fb5"], 120, 2700,
+         ["Starry Sky", "Sunset Glow", "Dreamlike"],
+         ["Sunlit Golden Mountain", "Windmill", "Starry Night", "Sunflower", "Mona Lisa", "The Pyramids"],
+         ["Illumination", "Sunset Glow", "Twilight"], rotate=10),
     # --- holidays
     _amb("noel", "Noël", "mdi:pine-tree", "#c62828",
          ["#c62828", "#2e7d32", "#ffd54f", "#ffffff"], 60, 2400,

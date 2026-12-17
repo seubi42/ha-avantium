@@ -85,7 +85,8 @@ class ThemesModule(AvantiumModule):
             else:
                 self.themes[index] = theme
         elif action == "try_theme":
-            # A draft from the editor, shown in one room for 2 minutes (not saved).
+            # A draft from the editor, shown in one room until « Essayer » is
+            # switched off, or for 2 minutes at most (not saved).
             data = dict(changes.get("theme") or {})
             existing = {t["id"] for t in self.themes if t["id"] != data.get("id")}
             data.pop("id", None)
@@ -94,6 +95,13 @@ class ThemesModule(AvantiumModule):
             if rooms is None:
                 raise ValueError("Module des pièces absent")
             await rooms.async_try_theme(str(changes.get("area_id", "")), theme)
+            return self.snapshot()
+        elif action == "end_trial":
+            # « Essayer » switched off: the room's own light comes back now.
+            rooms = self.runtime.modules.get("rooms")
+            if rooms is None:
+                raise ValueError("Module des pièces absent")
+            await rooms.async_end_trial(str(changes.get("area_id", "")))
             return self.snapshot()
         elif action == "enable_theme":
             theme = self.get(changes.get("id", ""))
