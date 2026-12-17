@@ -96,7 +96,8 @@ async def test_zigbee2mqtt_read_and_enabled(hass: HomeAssistant, mqtt_mock, entr
     async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/response/options",
                             json.dumps({"status": "ok", "data": {"restart_required": True}}))
     on = {**INFO_OFF, "restart_required": True, "config": {**INFO_OFF["config"], "availability": {"enabled": True}}}
-    async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/info", json.dumps(on), retain=True)
+    # Live update: the broker only sets "retain" for a new subscriber (HA skips a retained repeat)
+    async_fire_mqtt_message(hass, "zigbee2mqtt/bridge/info", json.dumps(on))
     await hass.async_block_till_done()
     [bridge] = (await _ws(client, type="avantium/module/get", module="installation"))["result"]["zigbee2mqtt"]
     assert bridge["ok"] and bridge["restart_required"] and bridge["response"]["ok"]
