@@ -1,5 +1,5 @@
 /**
- * "Pièces" tab: which Home Assistant areas AVANTIUM manages, with what.
+ * "Pièces" tab: which Home Assistant areas Avantium manages, with what.
  *
  *  list       stats · labels banner · managed rooms · proposed rooms · others
  *  room       one room: status, checks, equipment by family, validation
@@ -423,10 +423,10 @@ class AvantiumTabRooms extends HTMLElement {
         });
         break;
       case "manage":
-        this._act({ action: "manage_area", area_id: area, managed: true }, "Pièce ajoutée à AVANTIUM");
+        this._act({ action: "manage_area", area_id: area, managed: true }, "Pièce ajoutée à Avantium");
         break;
       case "unmanage":
-        this._act({ action: "manage_area", area_id: area, managed: false }, "Pièce retirée d'AVANTIUM");
+        this._act({ action: "manage_area", area_id: area, managed: false }, "Pièce retirée d'Avantium");
         break;
       case "accept":
         this._act({ action: "apply_labels", assignments: [{ entity_id: entity, role }] }, "Équipement ajouté");
@@ -666,7 +666,7 @@ class AvantiumTabRooms extends HTMLElement {
   }
 
   _notice() {
-    return `<div class="notice"><ha-icon icon="mdi:information-outline"></ha-icon><span>Configuration : AVANTIUM repère vos équipements et mémorise ceux que vous confirmez. <b>Seuls les équipements confirmés</b> sont pilotés par le moteur de la pièce.</span></div>`;
+    return `<div class="notice"><ha-icon icon="mdi:information-outline"></ha-icon><span>Configuration : Avantium repère vos équipements et mémorise ceux que vous confirmez. <b>Seuls les équipements confirmés</b> sont pilotés par le moteur de la pièce.</span></div>`;
   }
 
   // ----- list

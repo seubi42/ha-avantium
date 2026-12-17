@@ -1,4 +1,4 @@
-"""Base class of AVANTIUM entities."""
+"""Base class of Avantium entities."""
 
 from __future__ import annotations
 
@@ -28,8 +28,8 @@ class AvantiumEntity(Entity):
         self.entity_id = f"{platform}.{DOMAIN}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, CORE_DEVICE_ID)},
-            name="AVANTIUM",
-            manufacturer="AVANTIUM",
+            name="Avantium",
+            manufacturer="Avantium",
             model="Moteur global",
             sw_version=VERSION,
             entry_type=DeviceEntryType.SERVICE,

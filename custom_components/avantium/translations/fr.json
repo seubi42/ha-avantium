@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Installer AVANTIUM",
-        "description": "AVANTIUM ajoute un moteur d'automatismes de pièces. Les réglages se font ensuite dans le panneau AVANTIUM de la barre latérale (administrateurs uniquement)."
+        "title": "Installer Avantium",
+        "description": "Avantium ajoute un moteur d'automatismes de pièces. Les réglages se font ensuite dans le panneau Avantium de la barre latérale (administrateurs uniquement)."
       }
     },
     "abort": {
-      "single_instance_allowed": "AVANTIUM est déjà installé."
+      "single_instance_allowed": "Avantium est déjà installé."
     }
   },
   "entity": {

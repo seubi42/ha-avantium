@@ -698,7 +698,7 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
             area_reg.async_update(area_id, labels=labels)
 
     def _set_entity_role(self, entity_id: str, role: str | None) -> None:
-        """role: a Role value, "excluded", or None to remove AVANTIUM's role."""
+        """role: a Role value, "excluded", or None to remove Avantium's role."""
         ent_reg = er.async_get(self.hass)
         entry = ent_reg.async_get(entity_id)
         if entry is None:
@@ -796,7 +796,7 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
             self._rooms = None
             room = self._room(changes["area_id"])
             if not room.managed:
-                raise ValueError("Ajoutez d'abord la pièce à AVANTIUM.")
+                raise ValueError("Ajoutez d'abord la pièce à Avantium.")
             if any(c.level is Level.BLOCKING for c in room_checks(room)):
                 raise ValueError("La pièce a encore un point bloquant.")
             self._validated[room.area.id] = {

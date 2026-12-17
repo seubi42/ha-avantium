@@ -1,5 +1,5 @@
 /**
- * AVANTIUM admin panel (sidebar entry, administrators only).
+ * Avantium admin panel (sidebar entry, administrators only).
  *
  * Plain web components, no build step and no external dependency: the files
  * are served as-is by the integration. Sub-modules are loaded with the same

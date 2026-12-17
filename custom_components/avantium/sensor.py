@@ -1,4 +1,4 @@
-"""Sensor platform: collects the sensor entities of every AVANTIUM module."""
+"""Sensor platform: collects the sensor entities of every Avantium module."""
 
 from __future__ import annotations
 

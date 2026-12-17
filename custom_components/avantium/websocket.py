@@ -1,4 +1,4 @@
-"""Websocket API used by the AVANTIUM panel.
+"""Websocket API used by the Avantium panel.
 
 Administrators can do everything. Other users only get what each module
 declares for everyday use (reading rooms, dimmer, room preferences…): the
@@ -40,7 +40,7 @@ def _unauthorized(connection, msg) -> None:
 def _module(hass: HomeAssistant, connection, msg) -> AvantiumModule | None:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
-        connection.send_error(msg["id"], "not_loaded", "AVANTIUM n'est pas chargé")
+        connection.send_error(msg["id"], "not_loaded", "Avantium n'est pas chargé")
         return None
     module = entries[0].runtime_data.modules.get(msg["module"])
     if module is None:

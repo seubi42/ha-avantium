@@ -1,4 +1,4 @@
-"""Button platform: collects the button entities of every AVANTIUM module."""
+"""Button platform: collects the button entities of every Avantium module."""
 
 from __future__ import annotations
 

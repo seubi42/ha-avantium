@@ -49,7 +49,7 @@ export class UsageMethods {
     const openings = secured.reduce((n, r) => n + (this._lockBadge(r).includes("ulock open") ? 1 : 0), 0);
     const title = lit.length ? `${lit.length} pièce${lit.length > 1 ? "s" : ""} allumée${lit.length > 1 ? "s" : ""}` : "Tout est éteint";
     const facts = [
-      occupied ? `${occupied} occupée${occupied > 1 ? "s" : ""}` : "personne détecté",
+      occupied ? `${occupied} pièce${occupied > 1 ? "s" : ""} occupée${occupied > 1 ? "s" : ""}` : "aucune présence",
       covers ? `${covers} volet${covers > 1 ? "s" : ""} ouvert${covers > 1 ? "s" : ""}` : rooms.some((r) => r.engine?.covers?.entities?.length) ? "volets fermés" : "",
       this._batteryFact(rooms),
       secured.length ? (openings ? `${openings} pièce${openings > 1 ? "s" : ""} pas fermée${openings > 1 ? "s" : ""} à clé` : "tout est fermé à clé") : "",

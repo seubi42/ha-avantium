@@ -1,4 +1,4 @@
-/** Shared styles of the AVANTIUM panel, built on Home Assistant theme variables. */
+/** Shared styles of the Avantium panel, built on Home Assistant theme variables. */
 export const cardStyles = `
   :host { --av-soft: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); --av-soft2: color-mix(in srgb, var(--primary-text-color, #fff) 13%, transparent);
     --av-accent: var(--avantium-accent-strong, #ffb547); --av-on-accent: #1b1407; --av-fill: color-mix(in srgb, var(--av-accent) 55%, transparent); }

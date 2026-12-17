@@ -1,4 +1,4 @@
-"""Runtime of a loaded AVANTIUM config entry: storage plus feature modules."""
+"""Runtime of a loaded Avantium config entry: storage plus feature modules."""
 
 from __future__ import annotations
 
@@ -27,14 +27,14 @@ MODULE_TYPES: tuple[type[AvantiumModule], ...] = (
 
 
 class AvantiumRuntime:
-    """Owns the store and the modules of the single AVANTIUM entry."""
+    """Owns the store and the modules of the single Avantium entry."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
         self.store = AvantiumStore(hass)
         self.modules: dict[str, AvantiumModule] = {}
-        # Entities created after setup (a room added to AVANTIUM) go through
+        # Entities created after setup (a room added to Avantium) go through
         # the platform's add callback; before the platform is ready they wait.
         self._adders: dict[Platform, AddEntitiesCallback] = {}
         self._pending: dict[Platform, list[Entity]] = {}

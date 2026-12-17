@@ -5,7 +5,7 @@ Pure logic, fed with plain snapshots of the HA registries. The convention
 
 * the **area** says *where* an equipment is;
 * its **domain** (light, cover, sensor…) says *what it can do*;
-* an AVANTIUM **label** says *its role*.
+* an Avantium **label** says *its role*.
 
 An equipment without a role label is only *suggested*, from its domain,
 device class and name, with a confidence and a human readable reason. It is
@@ -80,11 +80,11 @@ class Source(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class LabelSpec:
-    """An AVANTIUM label: its key, the ids it is recognised by, how it is created."""
+    """An Avantium label: its key, the ids it is recognised by, how it is created."""
 
     key: str  # "managed", "bedroom", "excluded" or a Role value
     spec_id: str  # id from the specification, accepted if the user made it by hand
-    name: str  # name used when AVANTIUM creates it
+    name: str  # name used when Avantium creates it
     icon: str
     color: str
     description: str
@@ -99,21 +99,21 @@ class LabelSpec:
 
 
 LABELS: tuple[LabelSpec, ...] = (
-    LabelSpec("managed", "avantium_managed", "AVANTIUM · Pièce gérée", "mdi:home-lightbulb-outline", "indigo", "Pièce prise en charge par AVANTIUM"),
-    LabelSpec("bedroom", "avantium_bedroom", "AVANTIUM · Chambre", "mdi:bed-outline", "indigo", "Pièce avec Sommeil et Réveil"),
-    LabelSpec(Role.CEILING, "avantium_light_ceiling", "AVANTIUM · Plafonnier", "mdi:ceiling-light-outline", "amber", "Rôle : plafonnier"),
-    LabelSpec(Role.BEDSIDE, "avantium_light_bedside", "AVANTIUM · Chevet", "mdi:lamp-outline", "amber", "Rôle : chevet"),
-    LabelSpec(Role.AMBIENT, "avantium_light_ambient", "AVANTIUM · Indirect", "mdi:led-strip-variant", "amber", "Rôle : éclairage indirect, bandeau"),
-    LabelSpec(Role.DESK, "avantium_light_desk", "AVANTIUM · Bureau", "mdi:desk-lamp", "amber", "Rôle : lampe de bureau"),
-    LabelSpec(Role.DECORATIVE, "avantium_light_decorative", "AVANTIUM · Décoration", "mdi:string-lights", "amber", "Rôle : éclairage décoratif"),
-    LabelSpec(Role.PRESENCE, "avantium_presence", "AVANTIUM · Présence", "mdi:motion-sensor", "green", "Rôle : capteur de présence"),
-    LabelSpec(Role.ILLUMINANCE, "avantium_illuminance", "AVANTIUM · Luminosité", "mdi:brightness-5", "green", "Rôle : mesure de luminosité (lux)"),
-    LabelSpec(Role.COVER, "avantium_cover", "AVANTIUM · Volet", "mdi:window-shutter", "blue", "Rôle : volet roulant"),
-    LabelSpec(Role.COMMAND, "avantium_rotary", "AVANTIUM · Commande", "mdi:knob", "purple", "Rôle : variateur ou bouton physique"),
-    LabelSpec(Role.OPENING, "avantium_opening", "AVANTIUM · Ouverture", "mdi:door-sensor", "cyan", "Rôle : capteur d'ouverture de porte ou de fenêtre"),
-    LabelSpec(Role.LOCK, "avantium_lock", "AVANTIUM · Serrure", "mdi:lock-outline", "cyan", "Rôle : serrure connectée"),
-    LabelSpec(Role.LEAK, "avantium_leak", "AVANTIUM · Fuite d'eau", "mdi:water-alert-outline", "red", "Rôle : détecteur de fuite d'eau"),
-    LabelSpec("excluded", "avantium_excluded", "AVANTIUM · Exclu", "mdi:cancel", "grey", "Jamais piloté par AVANTIUM"),
+    LabelSpec("managed", "avantium_managed", "Avantium · Pièce gérée", "mdi:home-lightbulb-outline", "indigo", "Pièce prise en charge par Avantium"),
+    LabelSpec("bedroom", "avantium_bedroom", "Avantium · Chambre", "mdi:bed-outline", "indigo", "Pièce avec Sommeil et Réveil"),
+    LabelSpec(Role.CEILING, "avantium_light_ceiling", "Avantium · Plafonnier", "mdi:ceiling-light-outline", "amber", "Rôle : plafonnier"),
+    LabelSpec(Role.BEDSIDE, "avantium_light_bedside", "Avantium · Chevet", "mdi:lamp-outline", "amber", "Rôle : chevet"),
+    LabelSpec(Role.AMBIENT, "avantium_light_ambient", "Avantium · Indirect", "mdi:led-strip-variant", "amber", "Rôle : éclairage indirect, bandeau"),
+    LabelSpec(Role.DESK, "avantium_light_desk", "Avantium · Bureau", "mdi:desk-lamp", "amber", "Rôle : lampe de bureau"),
+    LabelSpec(Role.DECORATIVE, "avantium_light_decorative", "Avantium · Décoration", "mdi:string-lights", "amber", "Rôle : éclairage décoratif"),
+    LabelSpec(Role.PRESENCE, "avantium_presence", "Avantium · Présence", "mdi:motion-sensor", "green", "Rôle : capteur de présence"),
+    LabelSpec(Role.ILLUMINANCE, "avantium_illuminance", "Avantium · Luminosité", "mdi:brightness-5", "green", "Rôle : mesure de luminosité (lux)"),
+    LabelSpec(Role.COVER, "avantium_cover", "Avantium · Volet", "mdi:window-shutter", "blue", "Rôle : volet roulant"),
+    LabelSpec(Role.COMMAND, "avantium_rotary", "Avantium · Commande", "mdi:knob", "purple", "Rôle : variateur ou bouton physique"),
+    LabelSpec(Role.OPENING, "avantium_opening", "Avantium · Ouverture", "mdi:door-sensor", "cyan", "Rôle : capteur d'ouverture de porte ou de fenêtre"),
+    LabelSpec(Role.LOCK, "avantium_lock", "Avantium · Serrure", "mdi:lock-outline", "cyan", "Rôle : serrure connectée"),
+    LabelSpec(Role.LEAK, "avantium_leak", "Avantium · Fuite d'eau", "mdi:water-alert-outline", "red", "Rôle : détecteur de fuite d'eau"),
+    LabelSpec("excluded", "avantium_excluded", "Avantium · Exclu", "mdi:cancel", "grey", "Jamais piloté par Avantium"),
 )
 LABELS_BY_KEY: dict[str, LabelSpec] = {spec.key: spec for spec in LABELS}
 # Generic "light zone" label of the specification: a light with no precise role.
@@ -261,7 +261,7 @@ def classify(entity: EntityInfo) -> Classification:
             return Classification(
                 Role.LEAK, Source.SUGGESTION, Confidence.SURE, "Détecteur de fuite d'eau"
             )
-        return Classification(None, None, Confidence.ASK, "Capteur sans rôle AVANTIUM")
+        return Classification(None, None, Confidence.ASK, "Capteur sans rôle Avantium")
 
     if domain == "lock":
         return Classification(Role.LOCK, Source.SUGGESTION, Confidence.SURE, "Serrure connectée")
@@ -283,7 +283,7 @@ def classify(entity: EntityInfo) -> Classification:
             Role.COMMAND, Source.SUGGESTION, Confidence.CHECK, f"Nom contenant « {keyword} »"
         )
 
-    return Classification(None, None, Confidence.ASK, "Pas utile à AVANTIUM")
+    return Classification(None, None, Confidence.ASK, "Pas utile à Avantium")
 
 
 def capabilities(entity: EntityInfo) -> tuple[str, ...]:
@@ -320,7 +320,7 @@ def capabilities(entity: EntityInfo) -> tuple[str, ...]:
 
 
 def is_ignored(entity: EntityInfo, own_platform: str) -> bool:
-    """AVANTIUM's own entities are never candidates (no recursion)."""
+    """Avantium's own entities are never candidates (no recursion)."""
     return entity.platform == own_platform
 
 
@@ -338,7 +338,7 @@ def discover(
             continue
         classification = classify(entity)
         if classification.role is None and not classification.excluded and classification.source is None:
-            continue  # not useful to AVANTIUM: not shown at all
+            continue  # not useful to Avantium: not shown at all
         by_area.setdefault(entity.area_id, []).append(
             Equipment(entity, classification, capabilities(entity))
         )
@@ -368,7 +368,7 @@ class Check:
 
 
 def active_equipment(room: Room, kind: Kind | None = None) -> list[Equipment]:
-    """Equipment AVANTIUM will use: role given by label, not excluded."""
+    """Equipment Avantium will use: role given by label, not excluded."""
     return [
         eq for eq in room.equipment
         if eq.classification.source is Source.LABEL
@@ -391,7 +391,7 @@ def room_checks(room: Room) -> list[Check]:
     lights = active_equipment(room, Kind.LIGHT)
     presence = active_equipment(room, Kind.PRESENCE)
     if not lights:
-        checks.append(Check(Level.BLOCKING, "Aucune lampe confirmée : AVANTIUM n'aurait rien à piloter."))
+        checks.append(Check(Level.BLOCKING, "Aucune lampe confirmée : Avantium n'aurait rien à piloter."))
     if pending := pending_equipment(room):
         n = len(pending)
         checks.append(Check(
@@ -423,7 +423,7 @@ def room_checks(room: Room) -> list[Check]:
 
 
 def role_map(room: Room) -> dict[str, str]:
-    """registry id → role of the equipment AVANTIUM will use (for validation)."""
+    """registry id → role of the equipment Avantium will use (for validation)."""
     return {
         eq.entity.registry_id: str(eq.classification.role)
         for eq in active_equipment(room)

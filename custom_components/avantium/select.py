@@ -1,4 +1,4 @@
-"""Select platform: collects the select entities of every AVANTIUM module."""
+"""Select platform: collects the select entities of every Avantium module."""
 
 from __future__ import annotations
 

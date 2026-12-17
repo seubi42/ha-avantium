@@ -1,4 +1,4 @@
-"""Number platform: collects the number entities of every AVANTIUM module."""
+"""Number platform: collects the number entities of every Avantium module."""
 
 from __future__ import annotations
 

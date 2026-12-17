@@ -1,4 +1,4 @@
-"""Switch platform: collects the switch entities of every AVANTIUM module."""
+"""Switch platform: collects the switch entities of every Avantium module."""
 
 from __future__ import annotations
 

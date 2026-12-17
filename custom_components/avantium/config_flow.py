@@ -1,6 +1,6 @@
-"""Config flow: one AVANTIUM entry per Home Assistant.
+"""Config flow: one Avantium entry per Home Assistant.
 
-All settings are edited from the AVANTIUM panel (admin only) or through the
+All settings are edited from the Avantium panel (admin only) or through the
 configuration entities, so the flow only confirms the installation.
 """
 
@@ -14,7 +14,7 @@ from .const import DOMAIN
 
 
 class AvantiumConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Install AVANTIUM."""
+    """Install Avantium."""
 
     VERSION = 1
 

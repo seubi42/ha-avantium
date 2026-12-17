@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 class ManagedRoomsSensor(AvantiumEntity, SensorEntity):
-    """Number of rooms AVANTIUM manages, with their names and validation."""
+    """Number of rooms Avantium manages, with their names and validation."""
 
     _attr_icon = "mdi:home-lightbulb-outline"
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -150,7 +150,7 @@ class _RoomEntity(Entity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"room_{room.area.id}")},
             name=room.area.name,
-            manufacturer="AVANTIUM",
+            manufacturer="Avantium",
             model="Pièce",
             suggested_area=room.area.name,
         )

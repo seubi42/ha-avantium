@@ -1,4 +1,4 @@
-"""Versioned persistent storage of AVANTIUM settings.
+"""Versioned persistent storage of Avantium settings.
 
 Everything lives in one HA ``Store`` (``.storage/avantium.settings``), one key
 per module. Writes are debounced so that dragging a slider does not hammer the

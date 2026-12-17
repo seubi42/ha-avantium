@@ -1,4 +1,4 @@
-"""Registration of the AVANTIUM admin panel in the HA sidebar."""
+"""Registration of the Avantium admin panel in the HA sidebar."""
 
 from __future__ import annotations
 

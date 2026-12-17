@@ -25,7 +25,7 @@ export class ConfigMethods {
         <div class="hero-icon"><ha-icon icon="mdi:home-lightbulb-outline"></ha-icon></div>
         <div class="hero-text">
           <h2>Pièces</h2>
-          <p class="subtitle">AVANTIUM s'appuie sur les pièces de Home Assistant. Il repère les équipements de chaque pièce et vous propose un rôle pour chacun ; rien n'est utilisé tant que vous ne l'avez pas confirmé.</p>
+          <p class="subtitle">Avantium s'appuie sur les pièces de Home Assistant. Il repère les équipements de chaque pièce et vous propose un rôle pour chacun ; rien n'est utilisé tant que vous ne l'avez pas confirmé.</p>
         </div>
         <button class="btn primary" data-do="assistant"><ha-icon icon="mdi:auto-fix"></ha-icon>Assistant de configuration</button>
       </div>
@@ -35,12 +35,12 @@ export class ConfigMethods {
         ${stat(d.stats.pending, "équipements à confirmer", d.stats.pending ? "warn" : "")}
         ${stat(d.stats.candidates, "pièces proposées")}
       </div>
-      ${d.missing_labels ? `<div class="banner-labels"><ha-icon icon="mdi:label-multiple-outline"></ha-icon><div><b>${d.missing_labels} étiquette${d.missing_labels > 1 ? "s" : ""} AVANTIUM à créer</b><span>Elles servent à dire à AVANTIUM quelle pièce il gère et quel rôle joue chaque équipement. Vous les retrouverez dans Paramètres › Étiquettes.</span></div><button class="btn" data-do="create-labels">Créer les étiquettes</button></div>` : ""}
+      ${d.missing_labels ? `<div class="banner-labels"><ha-icon icon="mdi:label-multiple-outline"></ha-icon><div><b>${d.missing_labels} étiquette${d.missing_labels > 1 ? "s" : ""} Avantium à créer</b><span>Elles servent à dire à Avantium quelle pièce il gère et quel rôle joue chaque équipement. Vous les retrouverez dans Paramètres › Étiquettes.</span></div><button class="btn" data-do="create-labels">Créer les étiquettes</button></div>` : ""}
       ${this._notice()}
       <h3 class="section">Pièces gérées <span>${managed.length}</span></h3>
       ${managed.length ? `<div class="rooms">${managed.map((r) => this._roomCard(r)).join("")}</div>` : `<div class="empty">Aucune pièce gérée pour l'instant. Lancez l'assistant ou ajoutez une pièce proposée ci-dessous.</div>`}
-      ${candidates.length ? `<h3 class="section">Pièces proposées <span>${candidates.length}</span></h3><p class="section-help">Ces pièces ont des lampes : AVANTIUM peut les prendre en charge.</p><div class="rooms">${candidates.map((r) => this._roomCard(r)).join("")}</div>` : ""}
-      ${others.length ? `<details class="others"><summary>Autres pièces (${others.length}) : rien d'utile à AVANTIUM pour l'instant</summary><div class="other-list">${others.map((r) => `<span>${esc(r.name)}</span>`).join("")}</div></details>` : ""}`;
+      ${candidates.length ? `<h3 class="section">Pièces proposées <span>${candidates.length}</span></h3><p class="section-help">Ces pièces ont des lampes : Avantium peut les prendre en charge.</p><div class="rooms">${candidates.map((r) => this._roomCard(r)).join("")}</div>` : ""}
+      ${others.length ? `<details class="others"><summary>Autres pièces (${others.length}) : rien d'utile à Avantium pour l'instant</summary><div class="other-list">${others.map((r) => `<span>${esc(r.name)}</span>`).join("")}</div></details>` : ""}`;
   }
 
   _roomCard(r) {
@@ -50,7 +50,7 @@ export class ConfigMethods {
       return `<div class="room candidate">
         <div class="room-head"><h4>${esc(r.name)}</h4>${this._chip(["Proposée", "muted"])}</div>
         <p class="muted small">${lights} lampe${lights > 1 ? "s" : ""} trouvée${lights > 1 ? "s" : ""}, ${r.equipment.length} équipement${r.equipment.length > 1 ? "s" : ""} au total</p>
-        <div class="room-actions"><button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à AVANTIUM</button><button class="btn ghost" data-do="open" data-area="${esc(r.area_id)}">Voir</button></div>
+        <div class="room-actions"><button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button><button class="btn ghost" data-do="open" data-area="${esc(r.area_id)}">Voir</button></div>
       </div>`;
     }
     const blocking = r.checks.find((c) => c.level === "bloquant");
@@ -82,16 +82,16 @@ export class ConfigMethods {
           </div>` : ""}
           <div class="card">
             <h2>Avant activation</h2>
-            <p class="subtitle">Ce qu'AVANTIUM vérifie avant de pouvoir piloter la pièce.</p>
+            <p class="subtitle">Ce qu'Avantium vérifie avant de pouvoir piloter la pièce.</p>
             <ul class="checks">${r.checks.map((c) => `<li class="${c.level}"><ha-icon icon="${c.level === "bloquant" ? "mdi:close-circle" : c.level === "ok" ? "mdi:check-circle" : "mdi:alert-circle-outline"}"></ha-icon><span>${esc(c.text)}</span></li>`).join("")}</ul>
-            ${r.managed ? `<button class="btn primary wide" data-do="validate" data-area="${esc(r.area_id)}" ${blocking ? "disabled" : ""}>${r.validation === "validee" ? "Valider à nouveau" : "Valider la pièce"}</button><p class="hint">${blocking ? "Corrigez d'abord le point bloquant." : "Valider mémorise les équipements confirmés de la pièce. Si l'un d'eux disparaît ou change de rôle, la pièce repasse « à revalider ». Les nouveautés trouvées ensuite ne changent rien."}</p>` : `<p class="hint">Ajoutez la pièce à AVANTIUM pour pouvoir la valider.</p>`}
+            ${r.managed ? `<button class="btn primary wide" data-do="validate" data-area="${esc(r.area_id)}" ${blocking ? "disabled" : ""}>${r.validation === "validee" ? "Valider à nouveau" : "Valider la pièce"}</button><p class="hint">${blocking ? "Corrigez d'abord le point bloquant." : "Valider mémorise les équipements confirmés de la pièce. Si l'un d'eux disparaît ou change de rôle, la pièce repasse « à revalider ». Les nouveautés trouvées ensuite ne changent rien."}</p>` : `<p class="hint">Ajoutez la pièce à Avantium pour pouvoir la valider.</p>`}
           </div>
           <div class="card">
-            <h2>Comment AVANTIUM a trouvé</h2>
+            <h2>Comment Avantium a trouvé</h2>
             <ul class="how">
               <li><b>La pièce</b> dit où se trouve l'équipement (pièce de l'entité ou de son appareil).</li>
               <li><b>Le type</b> dit ce qu'il sait faire (lampe, capteur, volet…).</li>
-              <li><b>L'étiquette</b> dit son rôle. Sans étiquette, AVANTIUM propose un rôle d'après le nom et le type, avec un niveau de confiance.</li>
+              <li><b>L'étiquette</b> dit son rôle. Sans étiquette, Avantium propose un rôle d'après le nom et le type, avec un niveau de confiance.</li>
             </ul>
           </div>
         </aside>
@@ -257,7 +257,7 @@ export class ConfigMethods {
 
   _kindCard(kind, list, isUnknown = false) {
     const title = kind ? this._data.kinds[kind] : "Autres équipements";
-    const help = kind ? KIND_HELP[kind] : "AVANTIUM n'a pas su deviner leur rôle : choisissez-en un, ou excluez-les.";
+    const help = kind ? KIND_HELP[kind] : "Avantium n'a pas su deviner leur rôle : choisissez-en un, ou excluez-les.";
     const active = list.filter((e) => e.source === "etiquette" && !e.excluded);
     const others = list.filter((e) => !(e.source === "etiquette" && !e.excluded));
     const key = kind || "unknown";
@@ -281,12 +281,12 @@ export class ConfigMethods {
   _eqRow(eq) {
     const id = `<div class="eq-name"><span class="dot ${eq.available ? "" : "off"}" title="${eq.available ? "Disponible" : "Indisponible"}"></span><div><div>${esc(eq.name)}</div><div class="eid">${esc(eq.entity_id)}</div></div></div>`;
     if (eq.excluded) {
-      return `<div class="eq excluded">${id}<div class="muted small">Exclu : jamais piloté par AVANTIUM</div><div></div><div class="eq-actions">${this._infoBtn(eq.entity_id)}<button class="btn ghost" data-do="restore" data-entity="${esc(eq.entity_id)}">Réintégrer</button></div></div>`;
+      return `<div class="eq excluded">${id}<div class="muted small">Exclu : jamais piloté par Avantium</div><div></div><div class="eq-actions">${this._infoBtn(eq.entity_id)}<button class="btn ghost" data-do="restore" data-entity="${esc(eq.entity_id)}">Réintégrer</button></div></div>`;
     }
     if (eq.source === "etiquette") {
       const cmd = eq.kind === "command" && eq.entity_id.startsWith("event.") && this._view.area
         ? `<button class="btn ghost cmd-btn" data-do="cmd-actions" data-entity="${esc(eq.entity_id)}" title="Choisir ce que fait chaque geste"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Actions</button>` : "";
-      return `<div class="eq">${id}${this._roleSelect(eq, "role", eq.role, false)}<div class="caps">${this._caps(eq)}</div><div class="eq-actions">${cmd}${this._chip(["Étiquette", "label"], `title="Rôle donné par l'étiquette AVANTIUM"`)}${this._infoBtn(eq.entity_id)}<button class="icon-btn" title="Exclure" data-do="exclude" data-entity="${esc(eq.entity_id)}"><ha-icon icon="mdi:cancel"></ha-icon></button></div></div>`;
+      return `<div class="eq">${id}${this._roleSelect(eq, "role", eq.role, false)}<div class="caps">${this._caps(eq)}</div><div class="eq-actions">${cmd}${this._chip(["Étiquette", "label"], `title="Rôle donné par l'étiquette Avantium"`)}${this._infoBtn(eq.entity_id)}<button class="icon-btn" title="Exclure" data-do="exclude" data-entity="${esc(eq.entity_id)}"><ha-icon icon="mdi:cancel"></ha-icon></button></div></div>`;
     }
     const [conf, tone] = CONFIDENCE[eq.confidence];
     return `<div class="eq proposed">${id}
@@ -433,7 +433,7 @@ export class ConfigMethods {
       <a class="back" data-do="${this._view.area ? "back-room" : "back"}">‹ ${this._view.area ? "Retour à la pièce" : "Quitter l'assistant"}</a>
       <div class="card">
         <h2>Assistant de configuration</h2>
-        <p class="subtitle">Quatre étapes pour dire à AVANTIUM quelles pièces gérer et avec quels équipements. Tout reste modifiable ensuite.</p>
+        <p class="subtitle">Quatre étapes pour dire à Avantium quelles pièces gérer et avec quels équipements. Tout reste modifiable ensuite.</p>
         <ol class="stepper">${STEPS.map((s, i) => `<li class="${i < step ? "done" : i === step ? "current" : ""}" ${i < step ? `data-do="step" data-step="${i}"` : ""}><span>${i < step ? "✓" : i + 1}</span>${s}</li>`).join("")}</ol>
       </div>
       ${body}`;
@@ -446,8 +446,8 @@ export class ConfigMethods {
   _stepLabels() {
     const d = this._data;
     return `<div class="card">
-      <h2>1. Les étiquettes AVANTIUM</h2>
-      <p class="subtitle">AVANTIUM utilise des étiquettes Home Assistant standard. Une étiquette sur une pièce dit qu'elle est gérée ; une étiquette sur un équipement dit son rôle. Les étiquettes déjà présentes sont réutilisées.</p>
+      <h2>1. Les étiquettes Avantium</h2>
+      <p class="subtitle">Avantium utilise des étiquettes Home Assistant standard. Une étiquette sur une pièce dit qu'elle est gérée ; une étiquette sur un équipement dit son rôle. Les étiquettes déjà présentes sont réutilisées.</p>
       <div class="labels">${d.labels.map((l) => `<div class="label-row"><span class="label-pill" style="--lc: var(--${l.color}-color, var(--primary-color))"><ha-icon icon="${l.icon}"></ha-icon>${esc(l.name)}</span><span class="muted small">${esc(l.description)}</span>${l.exists ? this._chip(["Présente", "ok"]) : this._chip(["À créer", "warn"])}</div>`).join("")}</div>
       ${d.missing_labels ? `<div class="wizard-nav"><span></span><button class="btn primary" data-do="create-labels">Créer les ${d.missing_labels} étiquettes et continuer</button></div>` : this._nav(null, 1)}
     </div>`;
@@ -467,7 +467,7 @@ export class ConfigMethods {
     const others = rooms.filter((r) => r.status === "autre");
     return `<div class="card">
       <h2>2. Les pièces à gérer</h2>
-      <p class="subtitle">Cochez les pièces qu'AVANTIUM doit prendre en charge. Activez « Chambre » pour les pièces où l'on dort : elles auront le sommeil et le réveil naturel.</p>
+      <p class="subtitle">Cochez les pièces qu'Avantium doit prendre en charge. Activez « Chambre » pour les pièces où l'on dort : elles auront le sommeil et le réveil naturel.</p>
       <div class="picks">${useful.map(row).join("") || `<p class="empty">Aucune pièce avec des lampes. Placez vos lampes dans des pièces Home Assistant.</p>`}</div>
       ${others.length ? `<details class="others"><summary>Pièces sans lampe (${others.length})</summary><div class="picks">${others.map(row).join("")}</div></details>` : ""}
       ${this._nav(0, 2)}
@@ -496,7 +496,7 @@ export class ConfigMethods {
     });
     return `<div class="card">
       <h2>${only ? `Équipements proposés · ${esc(managed[0]?.name || "")}` : "3. Les équipements"}</h2>
-      <p class="subtitle">${only ? "Cochez seulement ceux qu'Avantium doit utiliser. « Tout décocher » permet de repartir de zéro pour n'en confirmer qu'un. " : ""}Pour chaque pièce, AVANTIUM propose un rôle. Les propositions « À préciser » sont décochées : cochez-les si l'équipement doit servir. Ce qui reste décoché n'est pas modifié.</p>
+      <p class="subtitle">${only ? "Cochez seulement ceux qu'Avantium doit utiliser. « Tout décocher » permet de repartir de zéro pour n'en confirmer qu'un. " : ""}Pour chaque pièce, Avantium propose un rôle. Les propositions « À préciser » sont décochées : cochez-les si l'équipement doit servir. Ce qui reste décoché n'est pas modifié.</p>
       ${sections.join("") || `<p class="empty">Aucune pièce cochée à l'étape précédente.</p>`}
       ${only ? `<div class="wizard-nav"><button class="btn ghost" data-do="back-room">Retour à la pièce</button><button class="btn primary" data-do="confirm-equipment">Appliquer les étiquettes</button></div>` : this._nav(1, null, "Appliquer les étiquettes", "confirm-equipment")}
     </div>`;

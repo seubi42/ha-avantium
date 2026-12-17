@@ -1,4 +1,4 @@
-"""Contract of an AVANTIUM feature module.
+"""Contract of an Avantium feature module.
 
 A module is one self-contained feature: natural light today, rooms, sleep or
 shutters tomorrow. Each module owns its settings, its runtime state, its

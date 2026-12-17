@@ -161,7 +161,7 @@ class LampOutput:
         except Exception as err:  # noqa: BLE001 — one device must never block the room
             self.commands_failed += 1
             entry["error"] = str(err)
-            _LOGGER.warning("AVANTIUM %s: %s.%s %s refusé : %s", self.area_id, domain, service, data, err)
+            _LOGGER.warning("Avantium %s: %s.%s %s refusé : %s", self.area_id, domain, service, data, err)
         self.commands.appendleft(entry)
 
     # ----------------------------------------------------------- diagnostic

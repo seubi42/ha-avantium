@@ -1,4 +1,4 @@
-"""Light platform: collects the light entities of every AVANTIUM module."""
+"""Light platform: collects the light entities of every Avantium module."""
 
 from __future__ import annotations
 
