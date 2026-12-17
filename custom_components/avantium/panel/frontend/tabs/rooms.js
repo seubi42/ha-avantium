@@ -767,7 +767,7 @@ class AvantiumTabRooms extends HTMLElement {
         <button class="rh-btn small" data-do="goto-room" data-area="${esc(next?.area_id || "")}" ${next ? `title="${esc(next.name)}"` : "disabled"} aria-label="Pièce suivante"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </div>
       ${cfg ? `<div class="room-admin">
-        <div class="title-row">${r.managed ? this._chip(["Gérée", "ok"]) : this._chip(["Non gérée", "muted"])}${r.bedroom ? this._chip(["Chambre", "info"]) : ""}${r.managed ? this._chip(VALIDATION[r.validation]) : ""}<span class="muted small">${r.validated_at ? `Validée le ${new Date(r.validated_at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}` : ""}</span></div>
+        <div class="title-row">${r.managed ? this._chip(["Gérée", "ok"]) : this._chip(["Non gérée", "muted"])}${r.bedroom ? this._chip(["Chambre", "info"]) : ""}${r.managed ? this._chip(VALIDATION[r.validation]) : ""}${r.managed && r.validation === "validee" && r.pending ? this._chip([`${r.pending} nouveauté${r.pending > 1 ? "s" : ""}`, "muted"]) : ""}<span class="muted small">${r.validated_at ? `Validée le ${new Date(r.validated_at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}` : ""}</span></div>
         <div class="hero-side">
           ${r.managed ? `<label class="toggle"><input type="checkbox" data-do="bedroom" data-area="${esc(r.area_id)}" ${r.bedroom ? "checked" : ""}><span>Profil chambre<small>Sommeil et réveil naturel</small></span></label>` : ""}
           ${r.managed ? `<button class="btn danger" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'Avantium</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button>`}

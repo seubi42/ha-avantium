@@ -57,7 +57,7 @@ export class ConfigMethods {
     return `<div class="room" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
       <div class="room-head"><h4>${esc(r.name)}</h4>${r.bedroom ? this._chip(["Chambre", "info"]) : ""}${this._chip(VALIDATION[r.validation])}</div>
       <div class="counts">${counts || `<span class="muted small">Aucun équipement confirmé</span>`}</div>
-      ${blocking ? `<p class="small warn-text"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(blocking.text)}</p>` : r.pending ? `<p class="small warn-text"><ha-icon icon="mdi:help-circle-outline"></ha-icon>${r.pending} équipement${r.pending > 1 ? "s" : ""} à confirmer</p>` : `<p class="small ok-text"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Équipements confirmés</p>`}
+      ${blocking ? `<p class="small warn-text"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(blocking.text)}</p>` : r.pending && r.validation === "validee" ? `<p class="small muted"><ha-icon icon="mdi:new-box"></ha-icon>${r.pending} nouveauté${r.pending > 1 ? "s" : ""} à trier</p>` : r.pending ? `<p class="small warn-text"><ha-icon icon="mdi:help-circle-outline"></ha-icon>${r.pending} équipement${r.pending > 1 ? "s" : ""} à confirmer</p>` : `<p class="small ok-text"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Équipements confirmés</p>`}
       <span class="open">Ouvrir ›</span>
     </div>`;
   }
@@ -84,7 +84,7 @@ export class ConfigMethods {
             <h2>Avant activation</h2>
             <p class="subtitle">Ce qu'AVANTIUM vérifie avant de pouvoir piloter la pièce.</p>
             <ul class="checks">${r.checks.map((c) => `<li class="${c.level}"><ha-icon icon="${c.level === "bloquant" ? "mdi:close-circle" : c.level === "ok" ? "mdi:check-circle" : "mdi:alert-circle-outline"}"></ha-icon><span>${esc(c.text)}</span></li>`).join("")}</ul>
-            ${r.managed ? `<button class="btn primary wide" data-do="validate" data-area="${esc(r.area_id)}" ${blocking ? "disabled" : ""}>${r.validation === "validee" ? "Valider à nouveau" : "Valider la pièce"}</button><p class="hint">${blocking ? "Corrigez d'abord le point bloquant." : "Valider mémorise les équipements de la pièce. Si l'un d'eux change ensuite, la pièce repasse « à revalider »."}</p>` : `<p class="hint">Ajoutez la pièce à AVANTIUM pour pouvoir la valider.</p>`}
+            ${r.managed ? `<button class="btn primary wide" data-do="validate" data-area="${esc(r.area_id)}" ${blocking ? "disabled" : ""}>${r.validation === "validee" ? "Valider à nouveau" : "Valider la pièce"}</button><p class="hint">${blocking ? "Corrigez d'abord le point bloquant." : "Valider mémorise les équipements confirmés de la pièce. Si l'un d'eux disparaît ou change de rôle, la pièce repasse « à revalider ». Les nouveautés trouvées ensuite ne changent rien."}</p>` : `<p class="hint">Ajoutez la pièce à AVANTIUM pour pouvoir la valider.</p>`}
           </div>
           <div class="card">
             <h2>Comment AVANTIUM a trouvé</h2>

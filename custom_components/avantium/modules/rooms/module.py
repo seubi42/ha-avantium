@@ -1144,11 +1144,18 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
 
     # ------------------------------------------------------------ snapshot
     def validation(self, room: Room) -> str:
-        """non_validee, validee, or a_revalider when equipment changed since."""
+        """non_validee, validee, or a_revalider when a confirmed equipment changed since.
+
+        Only what was validated counts: a validated equipment that disappeared or
+        changed role. Equipment confirmed later, or new suggestions, are not a
+        reason to validate again (they show as "nouveautés").
+        """
         stored = self._validated.get(room.area.id)
         if not stored:
             return "non_validee"
-        return "validee" if stored.get("roles") == role_map(room) else "a_revalider"
+        current = role_map(room)
+        changed = any(current.get(rid) != role for rid, role in (stored.get("roles") or {}).items())
+        return "a_revalider" if changed else "validee"
 
     def snapshot(self) -> dict[str, Any]:
         self._rooms = None
@@ -1264,13 +1271,23 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
             "schedule_now": schedule.status(self.schedule(room.area.id), dt_util.now()),
             "engine": engine.snapshot() if (engine := self.engines.get(room.area.id)) else None,
             "engine_entities": [e.entity_id for e in self._room_entities.get(room.area.id, []) if e.entity_id],
-            "device_id": (device.id if (device := dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, f"room_{room.area.id}")})) else None),
+            "device_id": self._room_device_id(room.area.id),
             "curve_step": CURVE_STEP,
             "batteries": battery_items or [],
             "battery_alert": batteries.summary(battery_items or []),
             "leaks": self._leak_room(room),
             "windows": self._window_room(room),
         }
+
+    def _room_device_id(self, area_id: str) -> str | None:
+        """Id of the room's own device (HA 2026.3+ lookup, older HA fallback)."""
+        reg = dr.async_get(self.hass)
+        identifier = (DOMAIN, f"room_{area_id}")
+        if hasattr(reg, "async_get_device_by_identifier"):
+            device = reg.async_get_device_by_identifier(identifier, self.runtime.entry.entry_id)
+        else:  # HA before the per-entry lookups: async_get_devices does not exist either
+            device = next((d for d in reg.devices.values() if identifier in d.identifiers), None)
+        return device.id if device else None
 
     def _equipment_data(self, eq: Equipment, room: Room) -> dict[str, Any]:
         c = eq.classification

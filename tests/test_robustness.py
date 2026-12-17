@@ -90,3 +90,24 @@ async def test_deleted_area_leaves_nothing(hass: HomeAssistant, house, entry, ha
     await hass.async_block_till_done()
     assert prime.id not in module.engines and prime.id not in module._prefs and prime.id not in module._validated
     assert hass.states.get("light.prime_eclairage") is None
+
+
+def test_no_deprecated_device_lookup() -> None:
+    """HA warns (and will fail) on device_registry.async_get_device: never call it."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).parent.parent / "custom_components" / "avantium"
+    bad = [str(p.relative_to(root)) for p in root.rglob("*.py") if re.search(r"\.async_get_device\(", p.read_text(encoding="utf-8"))]
+    assert not bad, f"async_get_device est dépréciée : {bad}"
+
+
+async def test_setup_logs_no_ha_deprecation(hass, house, entry, hass_ws_client, caplog) -> None:  # noqa: F811
+    """Loading Avantium and reading a room must not trigger a 'Detected that custom integration' warning."""
+    client = await hass_ws_client(hass)
+    prime, _ids = await _setup(hass, house, client)
+    await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
+    msg = await client.receive_json()
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["device_id"]
+    assert "Detected that custom integration 'avantium'" not in caplog.text

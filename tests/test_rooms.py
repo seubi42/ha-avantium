@@ -98,6 +98,11 @@ async def test_assistant_flow(hass: HomeAssistant, house, entry, hass_ws_client)
     room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
     assert room["validation"] == "validee"
 
+    # Confirming one more equipment later is not a reason to validate again
+    msg = await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["lamp"], "role": "ceiling"}])
+    room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
+    assert room["validation"] == "validee"
+
     # Changing a role afterwards asks for a new validation
     msg = await _ws(client, action="apply_labels", assignments=[{"entity_id": ids["bedside"], "role": "ceiling"}])
     room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)

@@ -753,3 +753,28 @@ async def test_lamp_back_gets_room_light(hass: HomeAssistant, house, entry, hass
     hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"], "brightness": 10})
     await hass.async_block_till_done()
     assert len(on) == before
+
+
+async def test_lamp_back_on_in_dark_room_is_switched_off(hass: HomeAssistant, house, entry, hass_ws_client) -> None:
+    """A bulb that lights up by itself after a power cut goes off when the room is off."""
+    async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, ids = await _setup(hass, house, client)
+    await _ws(client, action="power", area_id=prime.id, on=False)
+    await hass.async_block_till_done()
+    hass.states.async_set(ids["bedside"], "unavailable")
+    await hass.async_block_till_done()
+    before = len(off)
+    hass.states.async_set(ids["bedside"], "on", {"supported_color_modes": ["color_temp"], "brightness": 98})
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
+    await hass.async_block_till_done()
+    assert any(ids["bedside"] in c.data["entity_id"] for c in off[before:])
+    # Back but already off: nothing to send
+    hass.states.async_set(ids["bedside"], "unavailable")
+    await hass.async_block_till_done()
+    before = len(off)
+    hass.states.async_set(ids["bedside"], "off", {"supported_color_modes": ["color_temp"]})
+    await hass.async_block_till_done()
+    assert len(off) == before

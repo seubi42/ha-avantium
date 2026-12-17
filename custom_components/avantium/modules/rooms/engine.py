@@ -204,9 +204,15 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             old, new = event.data.get("old_state"), event.data.get("new_state")
             back = (old is None or old.state in ("unavailable", "unknown")) and new is not None \
                 and new.state not in ("unavailable", "unknown")
-            if back and self.state["on"] and not self.transition:
-                self._log("decision", f"{new.name} de nouveau joignable : lumière de la pièce renvoyée")
-                self.hass.async_create_task(self.async_apply())
+            if back and not self.transition:
+                if self.state["on"]:
+                    self._log("decision", f"{new.name} de nouveau joignable : lumière de la pièce renvoyée")
+                    self.hass.async_create_task(self.async_apply())
+                elif new.state == "on":
+                    # Many bulbs light up on their own after a power cut: the room
+                    # is off, so the lamp goes off too.
+                    self._log("decision", f"{new.name} rallumée seule après une coupure : éteinte (la pièce est éteinte)")
+                    self.hass.async_create_task(self._call("turn_off", {"entity_id": new.entity_id}))
             return
         if entity_id in self.door_sensors():
             self.door_moved(event)
