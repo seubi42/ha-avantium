@@ -21,7 +21,7 @@
  * actions as the panel: the logic stays on the server.
  */
 const V = new URL(import.meta.url).search;
-const { kelvinToHex, kelvinGradient } = await import(`../components/theme.js${V}`);
+const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "covers"];
@@ -432,7 +432,8 @@ class AvantiumCard extends HTMLElement {
     const card = this.shadowRoot.querySelector("ha-card");
     card.className = `${this._config.mode === "compact" ? "compact" : ""} ${glow ? "lit" : ""} shape-${look.forme} bg-${look.fond} dens-${look.densite}`;
     card.style.setProperty("--glow", glow || "transparent");
-    card.innerHTML = `${body}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}`;
+    // Targeted update (Bubble style): only what changed is touched.
+    morph(card, `${body}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}`);
     if (this._pop) this._renderPop();
   }
 
@@ -451,11 +452,11 @@ class AvantiumCard extends HTMLElement {
       batteries: () => this._popBatteries(r),
       covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, "Volets", "", r.engine.covers ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
     }[this._pop]?.() || ["", "", "", ""];
-    dlg.innerHTML = `<div class="sheet" tabindex="-1" autofocus>
+    morph(dlg, `<div class="sheet" tabindex="-1" autofocus>
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head"><span class="sheet-icon">${icon}</span><div class="sheet-title"><b>${esc(title)}</b><span>${esc(r.name)}${sub ? ` · ${sub}` : ""}</span></div>
         <button class="round" data-act="close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
-      ${body}</div>`;
+      ${body}</div>`);
   }
 
   /** Accent colour of a lit room: the real light, the ambiance colour, or a fixed one. */

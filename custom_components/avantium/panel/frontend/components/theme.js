@@ -128,3 +128,75 @@ export const kelvinGradient = (from, to, steps = 12) => {
   for (let i = 0; i <= steps; i++) stops.push(kelvinToHex(from + ((to - from) * i) / steps));
   return `linear-gradient(90deg, ${stops.join(", ")})`;
 };
+
+/**
+ * Targeted update (the way Bubble Card or Lit do it): bring `parent`'s content
+ * to `html` while keeping every element that is still there. Only changed
+ * texts, attributes and values are touched, so an open popup, a scrolled list,
+ * a focused field or a running CSS animation survive a refresh.
+ *  - an element is reused when the tag (and its `id` or `data-key`) matches;
+ *  - custom elements (avantium-room-card, ha-icon…) keep their own inside;
+ *  - `data-keep` on an element: its children are left alone (filled by code);
+ *  - an open <dialog> that the new content does not have is kept.
+ */
+const keyOf = (n) => (n.nodeType === 1 ? `${n.localName}#${n.id || n.getAttribute("data-key") || ""}` : `#${n.nodeType}`);
+
+const syncAttrs = (from, to) => {
+  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  for (const { name, value } of [...to.attributes]) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  const tag = from.localName;
+  if (tag === "input" || tag === "textarea" || tag === "select") {
+    const active = from.getRootNode()?.activeElement === from;
+    if (from.type === "checkbox" || from.type === "radio") from.checked = to.hasAttribute("checked");
+    else if (!active) {
+      const v = tag === "select" ? to.querySelector("option[selected]")?.value ?? to.value : tag === "textarea" ? to.textContent : to.getAttribute("value") ?? "";
+      if (tag !== "select" || to.querySelector("option[selected]")) { if (from.value !== v) from.value = v; }
+    }
+  }
+};
+
+// Existing elements are never moved (moving one would close its open popup):
+// unmatched old ones are removed, new ones inserted in place.
+const morphChildren = (from, to) => {
+  const olds = [...from.childNodes];
+  let i = 0;
+  const drop = (n) => { if (!(n.localName === "dialog" && n.open)) n.remove(); };
+  for (const nn of [...to.childNodes]) {
+    const k = keyOf(nn);
+    const keyed = nn.nodeType === 1 && !!(nn.id || nn.getAttribute("data-key"));
+    let j = i;
+    while (j < olds.length && keyOf(olds[j]) !== k && (keyed || j < i + 4)) j++;
+    if (j < olds.length && keyOf(olds[j]) === k) {
+      for (; i < j; i++) drop(olds[i]);
+      morphNode(olds[j], nn);
+      i = j + 1;
+    } else {
+      from.insertBefore(nn, olds.slice(i).find((n) => n.parentNode === from) || null);
+    }
+  }
+  for (; i < olds.length; i++) drop(olds[i]);
+};
+
+const morphNode = (from, to) => {
+  if (from.nodeType !== 1) {
+    if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+    return;
+  }
+  syncAttrs(from, to);
+  // Custom element or code-filled box: never rewrite its inside from here.
+  if (from.hasAttribute("data-keep") || from.localName.includes("-")) return;
+  if (from.localName === "style") {
+    if (from.textContent !== to.textContent) from.textContent = to.textContent;
+    return;
+  }
+  morphChildren(from, to);
+};
+
+export const morph = (parent, html) => {
+  // Parsed in an inert template: custom elements are only created for real
+  // when they are new and get inserted.
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  if (!parent.firstChild) { parent.appendChild(tpl.content); return; }
+  morphChildren(parent, tpl.content);
+};

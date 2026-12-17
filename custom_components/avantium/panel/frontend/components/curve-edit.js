@@ -54,10 +54,25 @@ class AvantiumCurveEdit extends HTMLElement {
     this._drag = null;
   }
 
-  connectedCallback() {
+  static get observedAttributes() {
+    return ["kind", "points", "threshold", "marker", "marker-label"];
+  }
+
+  /** The page updates this element in place: follow its new attributes. */
+  attributeChangedCallback(_name, old, value) {
+    if (old === value || !this.isConnected || this._drag) return;
+    this._read();
+    this._render();
+  }
+
+  _read() {
     this._kind = KINDS[this.getAttribute("kind")] ? this.getAttribute("kind") : "time";
     try { this._points = JSON.parse(this.getAttribute("points") || "[]"); } catch { this._points = []; }
     this._points.sort((a, b) => a[0] - b[0]);
+  }
+
+  connectedCallback() {
+    this._read();
     this._render();
     if (this._wired) return;
     this._wired = true;

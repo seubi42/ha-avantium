@@ -127,7 +127,7 @@ export class UsageMethods {
         <button data-do="usage-view" data-value="cards" class="${view === "cards" ? "active" : ""}" title="Cartes" aria-label="Cartes"><ha-icon icon="mdi:view-grid-outline"></ha-icon></button>
         <button data-do="usage-view" data-value="plan" class="${view === "plan" ? "active" : ""}" title="Plan" aria-label="Plan"><ha-icon icon="mdi:floor-plan"></ha-icon></button></div></div>` : "";
     const top = `<div class="usage-top">${this._houseSummary(rooms)}${switcher}</div>`;
-    if (view === "plan") return `${top}<div class="plan-slot"></div>`;
+    if (view === "plan") return `${top}<div class="plan-slot" data-keep></div>`;
     return `${top}<div class="usage">${rooms.map((r) => this._usageCard(r)).join("")}</div>`;
   }
 

@@ -13,7 +13,7 @@ const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js
 const { autoOrder, copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 const { STYLES } = await import(`./rooms-styles.js${V}`);
 const { batteryIcon } = await import(`../cards/avantium-cards.js${V}`);
-const { paintRanges, skeletonCards, emptyState } = await import(`../components/theme.js${V}`);
+const { paintRanges, skeletonCards, emptyState, morph } = await import(`../components/theme.js${V}`);
 const { UsageMethods } = await import(`./rooms-usage.js${V}`);
 const { ConfigMethods } = await import(`./rooms-config.js${V}`);
 const { PrefsMethods } = await import(`./rooms-prefs.js${V}`);
@@ -576,25 +576,13 @@ class AvantiumTabRooms extends HTMLElement {
     if (this._curveDrag) { this._curvePending = true; return; }
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
     if (this._cmd && this.shadowRoot.querySelector("dialog.cmd-pop[open]")) { this._fillCmd(); return; }
-    // A popup is open (a card's, the plan's, the YAML one): rebuilding the page
-    // would destroy it and close it a few seconds after it opened (periodic
-    // refresh). The cards keep updating themselves; the page refreshes on close.
-    const openDlg = this._openDialog();
-    if (openDlg) {
-      this.shadowRoot.querySelectorAll("[data-card], avantium-plan-card, avantium-tab-diagnostic, avantium-room-history").forEach((el) => { el.hass = this._hass; });
-      if (this._showsCards()) this._updateLive();
-      if (!openDlg._avWaitClose) {
-        openDlg._avWaitClose = true;
-        openDlg.addEventListener("close", () => { openDlg._avWaitClose = false; setTimeout(() => this._render()); }, { once: true });
-      }
-      return;
-    }
     const hadSearchFocus = this.shadowRoot.activeElement?.dataset?.do === "eq-search";
     const view = !this._data ? this._skeleton() : this._view.name === "room" ? this._renderRoom() : this._view.name === "assistant" ? this._renderAssistant() : this._renderList();
     const planCard = this.shadowRoot.querySelector("avantium-plan-card");
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
+    // Targeted update: the embedded cards, their open popups and the plan stay.
+    morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
-      <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+      <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`);
     const slot = this.shadowRoot.querySelector(".plan-slot");
     if (slot) {
       // Kept across refreshes: an open room popup stays open.
@@ -603,12 +591,12 @@ class AvantiumTabRooms extends HTMLElement {
         card = document.createElement("avantium-plan-card");
         card.setConfig({});
       }
-      slot.appendChild(card);
+      if (card.parentNode !== slot) slot.appendChild(card);
       card.hass = this._hass;
     }
     if (hadSearchFocus) {
       const input = this.shadowRoot.querySelector('[data-do="eq-search"]');
-      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      if (input && this.shadowRoot.activeElement !== input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
     }
     paintRanges(this.shadowRoot);
     if (this._showsCards()) {
@@ -624,18 +612,6 @@ class AvantiumTabRooms extends HTMLElement {
         this.shadowRoot.querySelector(".toast")?.classList.remove("show");
       }, 2500);
     }
-  }
-
-  /** The open popup of this page, if any: its own or one inside an embedded card. */
-  _openDialog() {
-    const root = this.shadowRoot;
-    const own = root.querySelector("dialog[open]");
-    if (own) return own;
-    for (const el of root.querySelectorAll("[data-card], avantium-plan-card, avantium-tab-diagnostic, avantium-room-history")) {
-      const dlg = el.shadowRoot?.querySelector("dialog[open]");
-      if (dlg) return dlg;
-    }
-    return null;
   }
 
   _skeleton() {
@@ -752,7 +728,7 @@ class AvantiumTabRooms extends HTMLElement {
           ${r.managed ? `<button class="btn danger" data-do="unmanage" data-area="${esc(r.area_id)}">Retirer d'Avantium</button>` : `<button class="btn primary" data-do="manage" data-area="${esc(r.area_id)}">Ajouter à Avantium</button>`}
         </div>
       </div>` : ""}
-      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "historique" && r.managed ? `<avantium-room-history area="${esc(r.area_id)}"></avantium-room-history>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
+      ${this._roomTab === "diagnostic" ? `<avantium-tab-diagnostic data-key="diag-${esc(r.area_id)}" area="${esc(r.area_id)}"></avantium-tab-diagnostic>` : this._roomTab === "historique" && r.managed ? `<avantium-room-history data-key="hist-${esc(r.area_id)}" area="${esc(r.area_id)}"></avantium-room-history>` : this._roomTab === "pilotage" ? this._renderPilot(r) : this._roomTab === "cartes" ? this._renderCards(r) : this._roomTab === "preferences" ? this._renderPrefs(r) : this._renderConfig(r, byKind, unknown, blocking)}`;
   }
 
 }
@@ -782,9 +758,9 @@ class AvantiumHousePrefs extends AvantiumTabRooms {
   _render() {
     if (this._curveDrag) { this._curvePending = true; return; }
     const view = !this._data ? this._skeleton() : this._renderPrefs(this._houseRoom());
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
+    morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${view}</div>
-      <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`;
+      <div class="toast ${this._error ? "error-toast" : ""} ${this._error || this._flash ? "show" : ""}">${esc(this._error || this._flash || "")}</div>`);
     paintRanges(this.shadowRoot);
     // One sub-tab of Général shows only its blocks.
     const keep = HOUSE_SECTIONS[this.getAttribute("section")];
