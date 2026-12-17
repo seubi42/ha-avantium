@@ -26,6 +26,9 @@ def test_metric_of() -> None:
     assert a.metric_of("sensor", "temperature", "sensor.air_temperature") == a.TEMPERATURE
     assert a.metric_of("sensor", "battery", "sensor.air_battery") is None
     assert a.metric_of("number", "humidity", "number.comfort_humidity_max") is None
+    # A 3D printer's filament box is not the room's air.
+    assert a.metric_of("sensor", "temperature", "sensor.fablab_h2c_ams_1_temperature_de_sechage") is None
+    assert a.metric_of("sensor", "humidity", "sensor.h2c_ams_1_humidite") is None
 
 
 def test_units() -> None:
@@ -80,6 +83,10 @@ def test_pick_prefers_the_air_sensor() -> None:
     picked = a.pick(ents, "bureau", {})
     assert picked[a.TEMPERATURE].entity_id == "sensor.air_temperature"
     assert picked[a.CO2].entity_id == "sensor.air_co2"
+    # A sensor that does not answer gives way to one that does.
+    off = [_e("sensor.box_temperature", a.TEMPERATURE, "unavailable", device="box"), _e("sensor.box_humidity", a.HUMIDITY, "40", device="box"),
+           _e("sensor.wall_temperature", a.TEMPERATURE, "20", device="wall")]
+    assert a.pick(off, "bureau", {})[a.TEMPERATURE].entity_id == "sensor.wall_temperature"
     picked = a.pick(ents, "bureau", {a.TEMPERATURE: "sensor.thermostat_temperature", a.CO2: a.NONE})
     assert picked[a.TEMPERATURE].entity_id == "sensor.thermostat_temperature" and a.CO2 not in picked
 

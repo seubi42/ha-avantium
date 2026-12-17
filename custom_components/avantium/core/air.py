@@ -95,6 +95,9 @@ SHORT: dict[tuple[str, str], str] = {
 }
 
 HCHO_WORDS = ("formald", "hcho", "ch2o")
+# Temperature or humidity of a machine, not of the room (3D printer, chip…).
+MACHINE_WORDS = frozenset({"ams", "sechage", "séchage", "drying", "nozzle", "buse", "bed", "plateau",
+                           "chamber", "cpu", "soc", "chip", "processor", "processeur", "internal", "interne"})
 VOC_CLASSES = ("volatile_organic_compounds", "volatile_organic_compounds_parts")
 
 
@@ -124,10 +127,11 @@ def metric_of(domain: str, device_class: str | None, entity_id: str, name: str =
         return VOC
     if device_class == "pm25":
         return PM25
-    if device_class == "humidity":
-        return HUMIDITY
-    if device_class == "temperature":
-        return TEMPERATURE
+    if device_class in ("humidity", "temperature"):
+        words = set(text.replace(".", " ").replace("_", " ").replace("-", " ").split())
+        if words & MACHINE_WORDS:
+            return None
+        return HUMIDITY if device_class == "humidity" else TEMPERATURE
     return None
 
 
@@ -243,7 +247,9 @@ def pick(candidates: Iterable[AirEntity], area_id: str, chosen: dict[str, str]) 
             continue
         here = [e for e in all_ if e.metric == metric and e.area_id == area_id]
         if here:
-            out[metric] = min(here, key=lambda e: (-per_device.get(e.device_id or "", 0), e.entity_id))
+            # A sensor that answers first, then the one whose device measures the most.
+            out[metric] = min(here, key=lambda e: (value_of(metric, e.state, e.unit) is None,
+                                                  -per_device.get(e.device_id or "", 0), e.entity_id))
     return out
 
 
