@@ -495,6 +495,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             self._interrupt()
         self._cancel_pending()
         self._stop_animation()
+        self._effects.clear()  # lit again: a new draw (still not the last one, see _played)
         was_on = self.state["on"] or self._drop_trial()
         self.state["on"] = False
         self._clear_auto()
@@ -646,12 +647,20 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             data: dict[str, Any] = {"entity_id": entity_id, "brightness": target["brightness"]}
             if theme:
                 lamp = self._lamp(entity_id)
-                attrs = plan(theme, lamp, index, self._step, self._last_effect(entity_id), self._rng)
+                # Same ambiance still playing (new level, room re-applied): each
+                # lamp keeps its scene and its rotation timer. A new draw comes
+                # with the rotation or when the ambiance is chosen again.
+                kept = self._effects.get(entity_id)
+                attrs = plan(theme, lamp, index, self._step, self._last_effect(entity_id), self._rng, keep=kept is not None)
+                keep = kept is not None and attrs is not None and attrs.get("effect") == kept
                 if attrs is None:
                     await self._call("turn_off", {"entity_id": entity_id})
                     continue
                 if "wled" in attrs:
                     wled = attrs.pop("wled")
+                    if keep and entity_id in self._next_effect:
+                        await self._call("turn_on", {**data, "effect": attrs["effect"]})  # level only
+                        continue
                     self._effects[entity_id] = self._played[entity_id] = attrs["effect"]
                     self._next_effect[entity_id] = dt_util.utcnow() + timedelta(minutes=theme["wled"]["rotate_min"])
                     # Effect first, then its palette / speed / intensity (local, fast).
@@ -661,6 +670,9 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
                 elif attrs.get("effect"):
                     state = self.hass.states.get(entity_id)
                     running = state is not None and state.state == "on" and state.attributes.get("effect") == attrs["effect"]
+                    if keep and running and entity_id in self._next_effect:
+                        await self._call("turn_on", data)  # level only: the scene keeps playing
+                        continue
                     self._effects[entity_id] = self._played[entity_id] = attrs["effect"]
                     rule = model_rule(theme, lamp)
                     self._next_effect[entity_id] = dt_util.utcnow() + timedelta(minutes=rule["rotate_min"])

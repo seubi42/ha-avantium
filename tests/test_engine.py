@@ -866,3 +866,43 @@ async def test_theme_effect_never_twice_in_a_row(hass: HomeAssistant, house, ent
         effects.append([c.data["effect"] for c in on if c.data["entity_id"] == table.entity_id and "effect" in c.data][-1])
         await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
     assert all(a != b for a, b in zip(effects, effects[1:])), effects
+
+
+async def test_dimmer_keeps_the_scene(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:
+    """A new level is no reason to change the scene: only the brightness moves."""
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    cfg = er.async_get(hass).async_get(ids["bedside"]).config_entry_id
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=cfg, identifiers={("demo", "table")}, manufacturer="Govee", model="H6022"
+    )
+    table = er.async_get(hass).async_get_or_create("light", "demo", "table", device_id=device.id,
+                                                   suggested_object_id="table", original_name="Table")
+    er.async_get(hass).async_update_entity(table.entity_id, area_id=prime.id)
+    attrs = {"supported_color_modes": ["hs"], "effect_list": ["Venus", "Fire", "Milky\xa0Way"]}
+    hass.states.async_set(table.entity_id, "off", attrs)
+    await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": table.entity_id, "role": "ambient"}])
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
+    await _ws(client, action="power", area_id=prime.id, on=True)
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    first = [c.data["effect"] for c in on if c.data["entity_id"] == table.entity_id and "effect" in c.data][-1]
+    hass.states.async_set(table.entity_id, "on", {**attrs, "effect": first})
+    before = len(on)
+    for level in (30, 70, 45):
+        await _ws(client, action="dimmer", area_id=prime.id, level=level)
+        freezer.tick(timedelta(seconds=2))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    calls = [c.data for c in on[before:] if c.data["entity_id"] == table.entity_id]
+    assert calls and all("effect" not in c for c in calls), calls
+    # Choosing the ambiance again still draws a new scene.
+    await _ws(client, action="room_control", area_id=prime.id, ambiance="spatial")
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [c.data["effect"] for c in on if c.data["entity_id"] == table.entity_id and "effect" in c.data][-1] != first
