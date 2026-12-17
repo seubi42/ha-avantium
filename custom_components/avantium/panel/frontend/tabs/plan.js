@@ -234,6 +234,12 @@ class AvantiumTabPlan extends HTMLElement {
         html += `<h3>${o.type === "window" ? "Fenêtre" : "Porte"}</h3>
           <label>Type<select data-prop="type"><option value="window" ${o.type === "window" ? "selected" : ""}>Fenêtre</option><option value="door" ${o.type === "door" ? "selected" : ""}>Porte</option></select></label>
           <label>${o.type === "window" ? "Volet (témoin ouvert / fermé / %)" : "Capteur d'ouverture"}<select data-prop="entity"><option value="">— Aucun —</option>${list.map((id) => `<option value="${esc(id)}" ${id === o.entity ? "selected" : ""}>${esc(states[id].attributes.friendly_name || id)}</option>`).join("")}${o.entity && !states[o.entity] ? `<option value="${esc(o.entity)}" selected>${esc(o.entity)} (introuvable)</option>` : ""}</select></label>
+          ${o.type === "window" ? (() => {
+            const contacts = Object.keys(states).filter((id) => id.startsWith("binary_sensor.") && ["window", "opening", "door"].includes(states[id].attributes.device_class));
+            contacts.sort((a, b) => (states[a].attributes.friendly_name || a).localeCompare(states[b].attributes.friendly_name || b));
+            return `<label>Capteur d'ouverture de la fenêtre<select data-prop="sensor"><option value="">— Aucun —</option>${contacts.map((id) => `<option value="${esc(id)}" ${id === o.sensor ? "selected" : ""}>${esc(states[id].attributes.friendly_name || id)}</option>`).join("")}${o.sensor && !states[o.sensor] ? `<option value="${esc(o.sensor)}" selected>${esc(o.sensor)} (introuvable)</option>` : ""}</select></label>
+          <p class="muted">Fenêtre ouverte : une petite icône rouge s'affiche à côté (juste après le pourcentage du volet).</p>`;
+          })() : ""}
           <div class="row2"><label>Largeur<input type="number" data-prop="length" value="${o.length}" min="5" step="5"></label><label>Angle<input type="number" data-prop="angle" value="${o.angle}" step="90"></label></div>
           ${o.type === "door" ? `<label>Type de porte<select data-prop="door">${[["swing", "Battante (arc d'ouverture)"], ["sliding", "Coulissante"], ["open", "Ouverte (simple passage)"]].map(([v, t]) => `<option value="${v}" ${(o.door || "swing") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
           ${o.door === "open" ? "" : `<label class="check"><input type="checkbox" data-prop="flip" ${o.flip ? "checked" : ""}>${o.door === "sliding" ? "Coulisse vers l'autre côté" : "Ouvre de l'autre côté"}</label>`}` : ""}
@@ -632,7 +638,7 @@ class AvantiumTabPlan extends HTMLElement {
       if (["length", "angle", "label_gap"].includes(prop)) v = Number(v) || 0;
       if (v === "" || v === false || (prop === "label_gap" && v === 0) || (prop === "door" && v === "swing")) delete item[prop];
       else item[prop] = v;
-      if (prop === "type") { delete item.entity; delete item.flip; delete item.label_flip; delete item.label_gap; delete item.door; }
+      if (prop === "type") { delete item.entity; delete item.sensor; delete item.flip; delete item.label_flip; delete item.label_gap; delete item.door; }
       if (prop === "door" && v === "open") delete item.flip;
     });
   }

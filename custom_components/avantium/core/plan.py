@@ -135,6 +135,11 @@ def validate_floor(plan: Any, index: int = 0) -> dict[str, Any]:
             if "." not in entity:
                 raise ValueError(f"Ouverture : entité invalide « {entity} »")
             opening["entity"] = entity
+        sensor = _text(o.get("sensor"), 255)
+        if sensor and kind == "window":
+            if not sensor.startswith("binary_sensor."):
+                raise ValueError(f"Fenêtre : capteur binary_sensor attendu, pas « {sensor} »")
+            opening["sensor"] = sensor
         if kind == "door":
             door = o.get("door", "swing") or "swing"
             if door not in DOOR_KINDS:

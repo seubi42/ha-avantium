@@ -34,6 +34,7 @@ class Role(StrEnum):
     COMMAND = "command"
     OPENING = "opening"
     LOCK = "lock"
+    LEAK = "leak"
 
 
 class Kind(StrEnum):
@@ -45,6 +46,7 @@ class Kind(StrEnum):
     COVER = "cover"
     COMMAND = "command"
     SECURITY = "security"
+    ALERT = "alert"
 
 
 ROLE_KIND: dict[Role, Kind] = {
@@ -59,6 +61,7 @@ ROLE_KIND: dict[Role, Kind] = {
     Role.COMMAND: Kind.COMMAND,
     Role.OPENING: Kind.SECURITY,
     Role.LOCK: Kind.SECURITY,
+    Role.LEAK: Kind.ALERT,
 }
 # Contacts that say a door or a window is open.
 OPENING_CLASSES = ("door", "window", "opening", "garage_door")
@@ -109,6 +112,7 @@ LABELS: tuple[LabelSpec, ...] = (
     LabelSpec(Role.COMMAND, "avantium_rotary", "AVANTIUM · Commande", "mdi:knob", "purple", "Rôle : variateur ou bouton physique"),
     LabelSpec(Role.OPENING, "avantium_opening", "AVANTIUM · Ouverture", "mdi:door-sensor", "cyan", "Rôle : capteur d'ouverture de porte ou de fenêtre"),
     LabelSpec(Role.LOCK, "avantium_lock", "AVANTIUM · Serrure", "mdi:lock-outline", "cyan", "Rôle : serrure connectée"),
+    LabelSpec(Role.LEAK, "avantium_leak", "AVANTIUM · Fuite d'eau", "mdi:water-alert-outline", "red", "Rôle : détecteur de fuite d'eau"),
     LabelSpec("excluded", "avantium_excluded", "AVANTIUM · Exclu", "mdi:cancel", "grey", "Jamais piloté par AVANTIUM"),
 )
 LABELS_BY_KEY: dict[str, LabelSpec] = {spec.key: spec for spec in LABELS}
@@ -252,6 +256,10 @@ def classify(entity: EntityInfo) -> Classification:
         if entity.device_class in OPENING_CLASSES:
             return Classification(
                 Role.OPENING, Source.SUGGESTION, Confidence.SURE, "Capteur d'ouverture (porte ou fenêtre)"
+            )
+        if entity.device_class == "moisture":
+            return Classification(
+                Role.LEAK, Source.SUGGESTION, Confidence.SURE, "Détecteur de fuite d'eau"
             )
         return Classification(None, None, Confidence.ASK, "Capteur sans rôle AVANTIUM")
 

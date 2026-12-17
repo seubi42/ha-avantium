@@ -7,12 +7,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import logging
 
-from homeassistant.core import callback
+from homeassistant.core import Event, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from ...core import schedule
-from ...core.discovery import Kind, active_equipment
+from ...core.discovery import Kind, Role, active_equipment
 from .engine_const import _duration
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,6 +33,15 @@ class PresenceRules:
             return None
         sensors = active_equipment(room, Kind.PRESENCE)
         manual = self.module.manual_presence(self.area_id)
+        door = manual is None and self.door_active()
+        if door and not sensors:
+            # Door trigger only (WC without a presence sensor).
+            self.source = "porte"
+            return True
+        if not sensors and manual is None and self.door_ready():
+            # The door is the only detector: no movement for the hold time = empty.
+            self.source = "porte"
+            return False
         if not sensors or manual is not None:
             # No sensor, or the sensor is overridden by hand (Présent / Pièce vide / Planning).
             if manual == "planning":
@@ -42,6 +51,12 @@ class PresenceRules:
             return manual
         states = [self.hass.states.get(eq.entity.entity_id) for eq in sensors]
         known = [s for s in states if s and s.state in ("on", "off")]
+        if self.door_until is not None and any(s.state == "on" for s in known):
+            self._end_door()  # the presence sensor has taken over
+        elif door:
+            # The door opened before the sensor saw anyone (or it is slow): a trigger more.
+            self.source = "porte"
+            return True
         if not known:
             if self._assist() and not schedule.is_empty(self.module.schedule(self.area_id), "presence"):
                 self.source = "secours"
@@ -128,6 +143,60 @@ class PresenceRules:
             self.reason = "Présence inconnue : rien n'est décidé"
         self._notify_only()
 
+    # ---------------------------------------------------------- door trigger
+    def door_sensors(self) -> list[str]:
+        """Door contacts of the room (role Ouverture, not a window)."""
+        room = self.room()
+        if room is None:
+            return []
+        return [
+            eq.entity.entity_id for eq in active_equipment(room, Kind.SECURITY)
+            if eq.classification.role == Role.OPENING
+            and eq.entity.entity_id.startswith("binary_sensor.")
+            and eq.entity.device_class != "window"
+        ]
+
+    def door_ready(self) -> bool:
+        """Door trigger switched on, with at least one door contact."""
+        return bool(self.prefs()["door_trigger"]) and bool(self.door_sensors())
+
+    def door_active(self) -> bool:
+        """A door moved less than door_hold_s ago (trigger switched on)."""
+        return self.door_until is not None and dt_util.now() < self.door_until and self.door_ready()
+
+    @callback
+    def door_moved(self, event: Event) -> None:
+        """A door contact opened or closed: presence for the hold time."""
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if old is None or new is None or old.state not in ("on", "off") or new.state not in ("on", "off") or old.state == new.state:
+            return
+        if not self.door_ready():
+            return
+        room = self.room()
+        sensors = active_equipment(room, Kind.PRESENCE) if room else []
+        if any((st := self.hass.states.get(eq.entity.entity_id)) and st.state == "on" for eq in sensors):
+            return  # someone is already detected inside (going out, most likely)
+        hold = int(self.prefs()["door_hold_s"])
+        self.door_until = dt_util.now() + timedelta(seconds=hold)
+        self.door_last = new.name
+        self._log("decision", f"{new.name} {'ouverte' if new.state == 'on' else 'fermée'} : pièce occupée pour {_duration(hold)}")
+        if self._door_timer:
+            self._door_timer()
+
+        @callback
+        def _end(_now: datetime | None = None) -> None:
+            self._door_timer = None
+            self.evaluate()
+
+        self._door_timer = async_call_later(self.hass, hold + 1, _end)
+        self.evaluate()
+
+    def _end_door(self) -> None:
+        self.door_until = None
+        if self._door_timer:
+            self._door_timer()
+            self._door_timer = None
+
     def _assist(self) -> bool:
         """The schedule helps a sensor only once the user has saved one."""
         return self.prefs()["schedule_assist"] and self.module.has_schedule(self.area_id)
@@ -135,6 +204,8 @@ class PresenceRules:
     def absence_delay(self) -> int:
         """Absence delay, longer when a sensor says empty during usual presence."""
         prefs = self.prefs()
+        if self.source == "porte":
+            return 0  # the hold time already was the delay
         delay = prefs["absence_delay_s"]
         if self.source == "capteur" and self._assist() and self.habit("presence"):
             delay *= prefs["schedule_absence_factor"]

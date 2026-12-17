@@ -47,15 +47,16 @@ const GESTURE_NAMES = {
 };
 const gestureName = (t) => GESTURE_NAMES[t] || t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-const KIND_ORDER = ["light", "presence", "illuminance", "cover", "security", "command"];
-const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", command: "mdi:knob", security: "mdi:shield-lock-outline" };
+const KIND_ORDER = ["light", "presence", "illuminance", "cover", "security", "alert", "command"];
+const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", command: "mdi:knob", security: "mdi:shield-lock-outline", alert: "mdi:water-alert-outline" };
 const KIND_HELP = {
   light: "Les lampes que la pièce pilotera, chacune avec son rôle (plafonnier, chevet…).",
   presence: "Ce qui dit si quelqu'un est là. Un radar (mmWave) voit aussi une personne immobile.",
   illuminance: "Mesure de lumière (lux), pour ne pas allumer quand il fait déjà clair.",
   cover: "Volets et stores, utilisés pour le réveil naturel et la nuit.",
   command: "Variateurs et boutons physiques de la pièce.",
-  security: "Capteurs d'ouverture et serrures : la pièce affiche un cadenas fermé quand tout est clos et verrouillé. Témoins seulement, rien n'est piloté.",
+  security: "Capteurs d'ouverture et serrures : la pièce affiche un cadenas fermé quand tout est clos et verrouillé. Témoins seulement, rien n'est piloté. Un capteur de porte peut aussi allumer la pièce (Préférences).",
+  alert: "Détecteurs de fuite d'eau : en cas de fuite, la pièce passe en rouge (cartes, fiche, plan) et Home Assistant affiche une notification.",
 };
 const CONFIDENCE = {
   sur: ["Sûr", "ok"],
@@ -94,7 +95,7 @@ const formatPref = (key, v) => {
   if (key.startsWith("covers_") && key.endsWith("offset_min")) return v === 0 ? "à l'heure" : `${v > 0 ? "+" : "−"}${Math.abs(v)} min`;
   if (key === "auto_power_min" || key === "auto_power_max") return `${v} %`;
   if (key.endsWith("_min")) return `${v} min`;
-  if (key === "absence_delay_s") return v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ""}`;
+  if (key === "absence_delay_s" || key === "door_hold_s") return v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? ` ${v % 60} s` : ""}`;
   if (key.endsWith("_s")) return v === 0 ? "immédiat" : `${v} s`;
   if (key === "lux_threshold" || key === "auto_power_lux_bright") return `${v} lx`;
   return `${v} %`;

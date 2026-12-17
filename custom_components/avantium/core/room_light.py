@@ -97,6 +97,10 @@ PREF_DEFAULTS: dict[str, Any] = {
     "wakeup_power": 60,
     "presence_delay_s": 0,
     "absence_delay_s": 120,
+    # A door contact of the room counts as a presence for door_hold_s after it
+    # opens or closes (WC without a window…). Room only, never a house default.
+    "door_trigger": False,
+    "door_hold_s": 300,
     # Power when presence turns the room on (Standard profile): sources tried
     # in this order, then two curves of [x, %] points.
     "auto_power_order": ["last", "time", "lux", "both"],
@@ -154,6 +158,7 @@ PREF_LIMITS: dict[str, Limit] = {
     "wakeup_power": Limit(1, 100),
     "presence_delay_s": Limit(0, 60),
     "absence_delay_s": Limit(0, 3600),
+    "door_hold_s": Limit(30, 3600),
     "lux_threshold": Limit(0, 10000),
     "white_kelvin": Limit(1500, 6500),
     "range_min_k": Limit(1500, 6500),

@@ -108,6 +108,28 @@ export class PrefsMethods {
       <label class="toggle"><input type="checkbox" id="${id}" data-do="pref" data-key="${key}" ${r.prefs[key] ? "checked" : ""}></label></div>`;
   }
 
+  /** Door trigger: a door contact of the room switches it on (room only, never a house default). */
+  _doorCard(r) {
+    const p = r.prefs;
+    const ids = r.engine?.door_sensors || [];
+    const doors = (r.equipment || []).filter((e) => ids.includes(e.entity_id));
+    const hasPresence = (r.equipment || []).some((e) => e.source === "etiquette" && !e.excluded && e.kind === "presence");
+    const list = doors.length
+      ? `<p class="hint">Capteur${doors.length > 1 ? "s" : ""} utilisé${doors.length > 1 ? "s" : ""} : <b>${doors.map((e) => esc(e.name)).join(", ")}</b>.</p>`
+      : `<p class="hint">Aucun capteur de porte confirmé dans cette pièce. Ajoutez-le dans la Configuration de la pièce avec le rôle « Ouverture » (les capteurs de fenêtre ne comptent pas).</p>`;
+    return `<div class="card">
+      <div class="kind-head"><ha-icon icon="mdi:door-open"></ha-icon><h2>Capteur de porte</h2></div>
+      <p class="subtitle">Pratique dans une pièce difficile à viser avec un détecteur, comme des WC : ouvrir ou fermer la porte compte comme une présence.</p>
+      ${this._prefToggle(r, "door_trigger", "La porte allume la pièce", hasPresence
+        ? "Un déclencheur de plus : la lumière s'allume dès la porte, puis le capteur de présence prend le relais pour la maintenir. Si quelqu'un est déjà détecté (vous sortez), la porte ne prolonge rien."
+        : "Sans capteur de présence, la porte décide seule : allumé à chaque ouverture ou fermeture, éteint quand elle n'a plus bougé pendant la durée ci-dessous.")}
+      <div class="${p.door_trigger && doors.length ? "" : "dim"}">
+        ${this._prefSlider(r, "door_hold_s", "Durée d'occupation", hasPresence ? "Temps pendant lequel la porte tient la pièce allumée si le capteur de présence ne voit encore personne." : "Temps pendant lequel la pièce reste allumée après le dernier mouvement de la porte. Chaque ouverture ou fermeture relance le compte.", 30, 3600, 30)}
+      </div>
+      ${list}
+    </div>`;
+  }
+
   /** A block that follows the house defaults (not "sur mesure") in this room. */
   _inherited(r, group) {
     return !r.house && !(r.custom_groups || []).includes(group);
@@ -190,6 +212,7 @@ export class PrefsMethods {
           ${this._prefSlider(r, "presence_delay_s", "Délai avant allumage", "0 = immédiat dès qu'une présence est détectée.", 0, 60)}
           ${this._prefSlider(r, "absence_delay_s", "Délai d'absence", "Temps sans détection avant que le capteur passe à « Non détecté » et que la pièce s'éteigne.", 0, 3600, 10)}
         </div>
+        ${r.house ? "" : this._doorCard(r)}
         ${this._autoPowerCard(r)}
       </div>
       ${this._coversCard(r)}

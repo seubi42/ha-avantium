@@ -254,7 +254,9 @@ export const STYLES = `
   .rh-air { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 9px 0 6px; margin-left: 4px; border: 0; border-radius: 11px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 13%, transparent); }
   .rh-air ha-icon { --mdc-icon-size: 15px; }
   .rh-batt { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px 0 6px; margin-left: 4px; border: 0; border-radius: 11px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 15%, transparent); }
-  .rh-batt ha-icon { --mdc-icon-size: 15px; }
+  .rh-batt ha-icon, .rh-leak ha-icon { --mdc-icon-size: 15px; }
+  .rh-leak { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px 0 6px; margin-left: 4px; border-radius: 11px; font-size: 12px; font-weight: 600; color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 20%, transparent); }
+  .ubatt.leak { color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 20%, var(--secondary-background-color)); }
   .rh-batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 15%, transparent); }
   /* Configuration: air quality of the room */
   .air-count { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 11px; color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 14%, transparent); }

@@ -52,7 +52,7 @@ async def test_discovery_snapshot(hass: HomeAssistant, house, entry, hass_ws_cli
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "avantium/module/get", "module": "rooms"})
     data = (await client.receive_json())["result"]
-    assert data["missing_labels"] == 14
+    assert data["missing_labels"] == 15
     rooms = {r["name"]: r for r in data["rooms"]}
     assert rooms["PRIME"]["status"] == "candidate" and rooms["HUB"]["status"] == "candidate"
     eq = {e["entity_id"]: e for e in rooms["PRIME"]["equipment"]}
@@ -90,7 +90,7 @@ async def test_assistant_flow(hass: HomeAssistant, house, entry, hass_ws_client)
         {"entity_id": ids["cover"], "role": "cover"},
     ])
     room = next(r for r in msg["result"]["rooms"] if r["area_id"] == prime.id)
-    assert room["counts"] == {"light": 1, "presence": 1, "illuminance": 0, "cover": 1, "command": 0, "security": 0}
+    assert room["counts"] == {"light": 1, "presence": 1, "illuminance": 0, "cover": 1, "command": 0, "security": 0, "alert": 0}
     assert room["pending"] == 0
     assert er.async_get(hass).async_get(ids["lamp"]).labels == {"avantium_exclu"}
 

@@ -106,3 +106,19 @@ def test_door_kinds():
     floor["openings"] = [door(door="revolving")]
     with pytest.raises(ValueError):
         validate_plan({"floors": [floor]})
+
+
+def test_window_contact_sensor():
+    """A window may carry a contact sensor (red icon when open); a door never does."""
+    def opening(**extra):
+        return {"x": 10, "y": 10, "length": 80, "angle": 0, **extra}
+
+    floor = {"id": "f", "name": "RDC", "width": 1000, "height": 800, "grid": 20, "walls": [], "rooms": [], "lights": [],
+             "openings": [opening(type="window", entity="cover.a", sensor="binary_sensor.fenetre"),
+                          opening(type="door", entity="binary_sensor.porte", sensor="binary_sensor.x")]}
+    window, door = validate_plan({"floors": [floor]})["floors"][0]["openings"]
+    assert window["sensor"] == "binary_sensor.fenetre"
+    assert "sensor" not in door
+    floor["openings"] = [opening(type="window", sensor="cover.a")]
+    with pytest.raises(ValueError):
+        validate_plan({"floors": [floor]})

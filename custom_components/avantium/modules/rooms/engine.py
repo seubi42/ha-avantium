@@ -83,6 +83,10 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._pending: CALLBACK_TYPE | None = None  # delayed on / off
         self._pending_kind: str | None = None
         self._pending_until: datetime | None = None  # when the pending switch fires
+        # Door trigger: a door contact that moved counts as a presence until then.
+        self.door_until: datetime | None = None
+        self.door_last: str | None = None  # name of the last door that moved
+        self._door_timer: CALLBACK_TYPE | None = None
         self._watched: tuple[str, ...] = ()
         self._step = 0
         self._last_step = dt_util.utcnow()
@@ -158,10 +162,11 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
 
     @callback
     def async_stop(self) -> None:
-        for unsub in (self._unsub_states, self._unsub_tick, self._pending, self._unsub_minute, self._unsub_transition):
+        for unsub in (self._unsub_states, self._unsub_tick, self._pending, self._unsub_minute, self._unsub_transition, self._door_timer):
             if unsub:
                 unsub()
         self._unsub_states = self._unsub_tick = self._pending = self._unsub_minute = self._unsub_transition = None
+        self._door_timer = None
         self.covers.async_stop()
         self.controls.async_stop()
         for unsub in self._flush.values():
@@ -180,7 +185,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             eq.entity.entity_id
             for kind in (Kind.PRESENCE, Kind.ILLUMINANCE, Kind.LIGHT)
             for eq in (active_equipment(room, kind) if room else [])
-        ))
+        )) + tuple(self.door_sensors())
         if ids == self._watched and self._unsub_states:
             return
         if self._unsub_states:
@@ -202,6 +207,9 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
             if back and self.state["on"] and not self.transition:
                 self._log("decision", f"{new.name} de nouveau joignable : lumière de la pièce renvoyée")
                 self.hass.async_create_task(self.async_apply())
+            return
+        if entity_id in self.door_sensors():
+            self.door_moved(event)
             return
         self.evaluate()
 
@@ -246,6 +254,8 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         """Reason worded after the presence source."""
         if self.source == "planning":
             return text.replace("présence détectée", "présence prévue au planning").replace("Absence", "Fin de plage du planning").replace("Personne", "Hors planning")
+        if self.source == "porte":
+            return text.replace("présence détectée", "porte").replace("Présence détectée", "Porte").replace("Absence", "Plus de mouvement de porte").replace("Personne", "Porte immobile")
         if self.source == "secours":
             return f"{text} (capteur indisponible, planning)"
         return text

@@ -67,6 +67,7 @@ from ...core.room_light import (
 )
 from ...module import AvantiumModule
 from .air import AIR_ACTIONS, AirMixin
+from .leaks import LeakMixin
 from .engine import RoomEngine
 from .engine_const import BLANC, JOURNAL_KEEP, JOURNAL_MAX, JOURNAL_SAVE_DELAY_S, NATUREL
 
@@ -118,6 +119,7 @@ ROLE_NAMES: dict[str, str] = {
     Role.COMMAND: "Commande",
     Role.OPENING: "Ouverture",
     Role.LOCK: "Serrure",
+    Role.LEAK: "Fuite d'eau",
 }
 KIND_NAMES: dict[str, str] = {
     Kind.LIGHT: "Éclairage",
@@ -126,6 +128,7 @@ KIND_NAMES: dict[str, str] = {
     Kind.COVER: "Volets",
     Kind.COMMAND: "Commandes",
     Kind.SECURITY: "Ouvertures et serrures",
+    Kind.ALERT: "Alertes",
 }
 # Every label id that carries a role or the exclusion, on an entity.
 _ROLE_LABEL_IDS = frozenset().union(
@@ -139,7 +142,7 @@ _REGISTRY_EVENTS = (
 )
 
 
-class RoomsModule(AirMixin, AvantiumModule):
+class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
     """Owner of the rooms view and of the validated room equipment."""
 
     key = "rooms"
@@ -194,6 +197,7 @@ class RoomsModule(AirMixin, AvantiumModule):
         self._batt_watched: tuple[str, ...] = ()
         self._batt_unsub: CALLBACK_TYPE | None = None
         self._air_init()
+        self._leak_init()
 
     # ------------------------------------------------------------ lifecycle
     async def async_start(self) -> None:
@@ -241,6 +245,7 @@ class RoomsModule(AirMixin, AvantiumModule):
         self._sync_engines()
         self._watch_batteries()
         self._watch_air()
+        self._watch_leaks()
         self.hass.async_create_task(self._air_sync())
 
     @callback
@@ -490,6 +495,7 @@ class RoomsModule(AirMixin, AvantiumModule):
             self._batt_unsub()
             self._batt_unsub = None
         self._stop_air()
+        self._stop_leaks()
         for engine in self.engines.values():
             engine.async_stop()
         await self._journal_store.async_save(self._journal_data())
@@ -504,6 +510,7 @@ class RoomsModule(AirMixin, AvantiumModule):
         self._sync_engines()
         self._watch_batteries()
         self._watch_air()
+        self._watch_leaks()
         self._notify()
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -1261,6 +1268,7 @@ class RoomsModule(AirMixin, AvantiumModule):
             "curve_step": CURVE_STEP,
             "batteries": battery_items or [],
             "battery_alert": batteries.summary(battery_items or []),
+            "leaks": self._leak_room(room),
         }
 
     def _equipment_data(self, eq: Equipment, room: Room) -> dict[str, Any]:

@@ -1,7 +1,7 @@
 /** Usage view of the "Pièces" tab: room cards, plan, Pilotage (live cards), YAML popup. Methods mixed into AvantiumTabRooms. */
 const V = new URL(import.meta.url).search;
 const { emptyState } = await import(`../components/theme.js${V}`);
-const { airBubble } = await import(`../cards/avantium-cards.js${V}`);
+const { airBubble, leaksOf, LEAK_ICON } = await import(`../cards/avantium-cards.js${V}`);
 const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, loadPlan, planState, roomGlow, MODULE, REFRESH_MS, esc, CMD_ACTIONS, GESTURE_NAMES, gestureName, KIND_ORDER, KIND_ICONS, KIND_HELP, CONFIDENCE, VALIDATION, STEPS, DAYS, SLOTS, DAY_NAMES, slotTime, hhmm, untilText, toSlots, toRanges, PALETTE, formatPref } = await import(`./rooms-shared.js${V}`);
 
 export class UsageMethods {
@@ -145,6 +145,7 @@ export class UsageMethods {
     return `<div class="ucard ${glow ? "lit" : ""}" style="--glow:${glow?.color || "var(--avantium-bulb, #ffd54f)"};--lvl:${lvl}" data-do="open" data-area="${esc(r.area_id)}" role="button" tabindex="0">
       ${en ? `<button class="upower ${en.on ? "on" : ""}" data-do="power" data-area="${esc(r.area_id)}" data-value="${en.on ? "off" : "on"}" title="${en.on ? "Éteindre" : "Allumer"} · ${who}" ${lights.length ? "" : "disabled"}><ha-icon icon="${esc(r.icon || (r.bedroom ? "mdi:bed-outline" : en.on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"))}"></ha-icon>${presence != null ? `<i class="pbadge ${presence ? "on" : ""}" title="${who}"></i>` : ""}</button>` : ""}
       <div class="uinfo"><b>${esc(r.name)}</b><span>${status}</span></div>
+      ${leaksOf(this._hass, r).length ? `<span class="ubatt leak" title="Fuite d'eau : ${esc(leaksOf(this._hass, r).map((l) => l.name).join(", "))}"><ha-icon icon="${LEAK_ICON}"></ha-icon></span>` : ""}
       ${r.battery_alert ? `<span class="ubatt ${r.battery_alert.level}" title="${esc(r.battery_alert.text)} : ${esc(r.battery_alert.names.join(", "))}"><ha-icon icon="${r.battery_alert.level === "vide" ? "mdi:battery-alert-variant-outline" : r.battery_alert.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low"}"></ha-icon>${r.battery_alert.count > 1 ? `<b>${r.battery_alert.count}</b>` : ""}</span>` : ""}
       ${this._airBadge(r)}
       ${this._lockBadge(r)}

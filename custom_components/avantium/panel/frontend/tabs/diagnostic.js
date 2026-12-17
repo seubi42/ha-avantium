@@ -37,7 +37,7 @@ const PHASES = {
   sommeil: ["Sommeil", "mdi:weather-night", "var(--avantium-night, #7986cb)"],
   reveil: ["Réveil en cours", "mdi:weather-sunset-up", "var(--avantium-wake-text, #ffb74d)"],
 };
-const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning (capteur indisponible)" };
+const SOURCES = { capteur: "capteur", porte: "capteur de porte", manuel: "réglée à la main", planning: "planning", secours: "planning (capteur indisponible)" };
 const KIND_ICONS = { start: "mdi:power", power: "mdi:lightbulb-outline", mode: "mdi:tune-variant", phase: "mdi:weather-night", decision: "mdi:head-cog-outline", covers: "mdi:window-shutter" };
 const ROLES = { ceiling: "Plafonnier", bedside: "Chevet", desk: "Bureau", ambient: "Ambiance", decorative: "Décorative" };
 

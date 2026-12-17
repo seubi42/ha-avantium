@@ -200,6 +200,8 @@ class RoomReport:
             "pending": self._pending_kind,
             "pending_until": self._pending_until.isoformat() if self._pending_until else None,
             "empty_since": self.empty_since.isoformat() if self.empty_since else None,
+            "door_until": self.door_until.isoformat() if self.door_active() else None,
+            "door_sensors": self.door_sensors(),
             "lux": self.lux(),
             "effects": dict(self._effects) if theme else {},
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,

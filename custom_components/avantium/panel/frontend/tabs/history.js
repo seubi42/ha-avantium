@@ -36,7 +36,7 @@ const WHO = {
   maison: ["mdi:home-switch-outline", "Mode Maison"],
   simulation: ["mdi:island", "Simulation de présence"],
 };
-const SOURCES = { capteur: "capteur", manuel: "réglée à la main", planning: "planning", secours: "planning, capteur indisponible" };
+const SOURCES = { capteur: "capteur", porte: "capteur de porte", manuel: "réglée à la main", planning: "planning", secours: "planning, capteur indisponible" };
 
 // The room page redraws its content (and this element) when the room changes:
 // the filter and the last journal read are kept per room for the session.

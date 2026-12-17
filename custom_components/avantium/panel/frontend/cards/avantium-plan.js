@@ -15,7 +15,7 @@
  */
 const V = new URL(import.meta.url).search;
 const { kelvinToHex } = await import(`../components/theme.js${V}`);
-const { roomStore, airBubble } = await import(`./avantium-cards.js${V}`);
+const { roomStore, airBubble, leaksOf } = await import(`./avantium-cards.js${V}`);
 const { houseStore } = await import(`./avantium-house.js${V}`);
 
 /** Presence sensors of a room (active, confirmed by the user or the label). */
@@ -103,6 +103,10 @@ const lampGlow = (st) => {
   const level = typeof a.brightness === "number" ? (a.brightness / 255) * 100 : 100;
   return { color, level };
 };
+
+/** Window left open (contact sensor): a small red icon (mdi:window-open-variant). */
+const WINDOW_OPEN_PATH = "M21 20V2H3V20H1V23H23V20M19 4V11H17V4M5 4H7V11H5M5 20V13H7V20M9 20V4H15V20M17 20V13H19V20Z";
+const openIcon = (cx, cy, size) => `<g class="win-open" pointer-events="none"><title>Fenêtre ouverte</title><path d="${WINDOW_OPEN_PATH}" transform="translate(${cx - size / 2} ${cy - size / 2}) scale(${size / 24})" fill="var(--avantium-danger, #ef5350)"/></g>`;
 
 /** Shutter opening of a window, 0–100 (null: no shutter or unknown). */
 const coverOpen = (st) => {
@@ -234,13 +238,31 @@ export const planSvg = (plan, ctx = {}) => {
       const open = o.entity?.startsWith("cover.") ? coverOpen(st) : null;
       const end = open == null ? 1 : open / 100;
       const mx = x1 + (x2 - x1) * end, my = y1 + (y2 - y1) * end;
-      if (open == null) {
-        // No shutter (or unknown): plain glass.
-        return `<g class="opening">${cut}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#6f7f99" stroke-width="${WALL - 2}"/>${hit}</g>`;
-      }
-      // Closed part: a slatted apron (dark bar crossed by short slats); open part: thick sky blue.
       const len = Math.hypot(x2 - x1, y2 - y1) || 1;
       const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+      // Labels go on the room side (towards the centre of the drawing).
+      let nx = -uy, ny = ux;
+      const xs = plan.walls.flatMap((w) => [w.x1, w.x2]), ys = plan.walls.flatMap((w) => [w.y1, w.y2]);
+      const mxc = (Math.min(...xs) + Math.max(...xs)) / 2, myc = (Math.min(...ys) + Math.max(...ys)) / 2;
+      if ((mxc - o.x) * nx + (myc - o.y) * ny < 0) { nx = -nx; ny = -ny; }
+      if (o.label_flip) { nx = -nx; ny = -ny; }
+      const fs = Math.max(11, plan.width / 80);
+      // Distance from the wall to the label's edge, not its centre: a label is
+      // wider than tall, so a fixed offset looked far on horizontal windows.
+      const spot = (halfW, halfH) => {
+        const dist = WALL / 2 + 3 + Math.abs(nx) * halfW + Math.abs(ny) * halfH + (Number(o.label_gap) || 0);
+        return [o.x + nx * dist, o.y + ny * dist];
+      };
+      // Window open (contact sensor): a discreet red icon, right after the % when there is one.
+      const ws = o.sensor ? hass?.states?.[o.sensor] : null;
+      const winOpen = !editing && ws?.state === "on";
+      const icon = fs * 1.05;
+      if (open == null) {
+        // No shutter (or unknown): plain glass.
+        const [ix, iy] = spot(icon / 2, icon / 2);
+        return `<g class="opening">${cut}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${winOpen ? "var(--avantium-danger, #ef5350)" : "#6f7f99"}" stroke-width="${WALL - 2}"/>${winOpen ? openIcon(ix, iy, icon) : ""}${hit}</g>`;
+      }
+      // Closed part: a slatted apron (dark bar crossed by short slats); open part: thick sky blue.
       const slats = [];
       const gap = 7;
       for (let d = len * end + gap / 2; d < len; d += gap) {
@@ -248,19 +270,15 @@ export const planSvg = (plan, ctx = {}) => {
         slats.push(`<line x1="${sx - uy * (WALL / 2 + 1)}" y1="${sy + ux * (WALL / 2 + 1)}" x2="${sx + uy * (WALL / 2 + 1)}" y2="${sy - ux * (WALL / 2 + 1)}" stroke="${COLORS.slat}" stroke-width="1.6"/>`);
       }
       const partial = open > 0 && open < 100;
-      // The % goes on the room side (towards the centre of the drawing).
-      let nx = -uy, ny = ux;
-      const xs = plan.walls.flatMap((w) => [w.x1, w.x2]), ys = plan.walls.flatMap((w) => [w.y1, w.y2]);
-      const mxc = (Math.min(...xs) + Math.max(...xs)) / 2, myc = (Math.min(...ys) + Math.max(...ys)) / 2;
-      if ((mxc - o.x) * nx + (myc - o.y) * ny < 0) { nx = -nx; ny = -ny; }
-      if (o.label_flip) { nx = -nx; ny = -ny; }
-      const fs = Math.max(11, plan.width / 80);
       const txt = `${Math.round(open)} %`;
-      // Distance from the wall to the text's edge, not its centre: the text is
-      // wider than tall, so a fixed offset looked far on horizontal windows.
-      const halfW = txt.length * fs * 0.3, halfH = fs * 0.42;
-      const dist = WALL / 2 + 3 + Math.abs(nx) * halfW + Math.abs(ny) * halfH + (Number(o.label_gap) || 0);
-      const label = partial && (!editing || sel) ? `<text x="${o.x + nx * dist}" y="${o.y + ny * dist}" dominant-baseline="central" font-size="${fs}" text-anchor="middle" fill="${COLORS.open}" font-weight="600" pointer-events="none">${txt}</text>` : "";
+      const showPct = partial && (!editing || sel);
+      const textW = txt.length * fs * 0.6, gapW = fs * 0.3;
+      // The % and the icon make one line, centred as a whole on the room side.
+      const lineW = (showPct ? textW : 0) + (winOpen ? (showPct ? gapW : 0) + icon : 0);
+      const [lx, ly] = spot(lineW / 2, Math.max(fs * 0.42, winOpen ? icon / 2 : 0));
+      const left = lx - lineW / 2;
+      const label = (showPct ? `<text x="${left + textW / 2}" y="${ly}" dominant-baseline="central" font-size="${fs}" text-anchor="middle" fill="${COLORS.open}" font-weight="600" pointer-events="none">${txt}</text>` : "")
+        + (winOpen ? openIcon(left + lineW - icon / 2, ly, icon) : "");
       return `<g class="opening">${cut}
         ${end < 1 ? `<line x1="${mx}" y1="${my}" x2="${x2}" y2="${y2}" stroke="${COLORS.closed}" stroke-width="${WALL + 1}"/>${slats.join("")}` : ""}
         ${open ? `<line x1="${x1}" y1="${y1}" x2="${mx}" y2="${my}" stroke="${COLORS.open}" stroke-width="${WALL + 2}" stroke-linecap="butt"/>` : ""}
@@ -277,21 +295,29 @@ export const planSvg = (plan, ctx = {}) => {
       const ux = (x2 - x1) / o.length, uy = (y2 - y1) / o.length;
       const off = WALL / 2 + 2, px = -uy * off, py = ux * off;
       const shift = isOpen ? o.length * side : 0;
-      const sx1 = x1 + px + ux * shift, sy1 = y1 + py + uy * shift, sx2 = x2 + px + ux * shift, sy2 = y2 + py + uy * shift;
+      const sx1 = x1 + px, sy1 = y1 + py, sx2 = x2 + px, sy2 = y2 + py;
       const gx1 = x1 + px + ux * o.length * side, gy1 = y1 + py + uy * o.length * side;
       const gx2 = x2 + px + ux * o.length * side, gy2 = y2 + py + uy * o.length * side;
+      // Both lines always exist (styles only change): the leaf slides with a transition.
       return `<g class="opening">${cut}
-        ${isOpen ? "" : `<line x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4"/>`}
-        <line x1="${sx1}" y1="${sy1}" x2="${sx2}" y2="${sy2}" stroke="${color}" stroke-width="3" stroke-linecap="round"/>
+        <line class="door-arc" x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4" style="opacity:${isOpen ? 0 : 1}"/>
+        <line class="door-leaf" x1="${sx1}" y1="${sy1}" x2="${sx2}" y2="${sy2}" stroke="${color}" stroke-width="3" stroke-linecap="round" style="transform:translate(${ux * shift}px, ${uy * shift}px)"/>
         ${hit}</g>`;
     }
     const nx = -Math.sin(rad(o.angle)) * o.length * side, ny = Math.cos(rad(o.angle)) * o.length * side;
     const leaf = Math.min(o.length, 120) / o.length; // long doors (garage) keep a short swing
     const lx = x1 + nx * leaf, ly = y1 + ny * leaf;
+    if (o.length > 150) {
+      return `<g class="opening">${cut}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="2" stroke-dasharray="10 8"/>${hit}</g>`;
+    }
+    // The leaf is drawn open, then turned about its hinge: flat in the gap
+    // when the contact says closed, swung (with a CSS transition) when open.
+    // Without a contact the drawing stays open, as on a paper plan.
+    const shut = o.entity && !editing ? !isOpen : false;
+    const turn = shut ? -90 * side : 0;
     return `<g class="opening">${cut}
-      ${o.length > 150 ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="2" stroke-dasharray="10 8"/>`
-        : `<line x1="${x1}" y1="${y1}" x2="${lx}" y2="${ly}" stroke="${color}" stroke-width="2"/>
-           <path d="M ${lx} ${ly} A ${o.length} ${o.length} 0 0 ${side > 0 ? 0 : 1} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4"/>`}
+      <path class="door-arc" d="M ${lx} ${ly} A ${o.length} ${o.length} 0 0 ${side > 0 ? 0 : 1} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="1.2" stroke-dasharray="4 4" style="opacity:${shut ? 0 : 1}"/>
+      <line class="door-leaf" x1="${x1}" y1="${y1}" x2="${lx}" y2="${ly}" stroke="${color}" stroke-width="${shut ? 3 : 2}" stroke-linecap="round" style="transform-origin:${x1}px ${y1}px;transform:rotate(${turn}deg)"/>
       ${hit}</g>`;
   });
   // Lamp markers: indicators only (the room stays the thing you tap).
@@ -430,12 +456,12 @@ class AvantiumPlanCard extends HTMLElement {
     const plan = this._floorPlan();
     if (!plan) return `none|${this._error || ""}`;
     const states = this._hass?.states || {};
-    const ents = plan.openings.map((o) => (o.entity ? `${states[o.entity]?.state}:${states[o.entity]?.attributes?.current_position ?? ""}` : "")).join(",");
+    const ents = plan.openings.map((o) => `${o.entity ? `${states[o.entity]?.state}:${states[o.entity]?.attributes?.current_position ?? ""}` : ""}${o.sensor ? `/${states[o.sensor]?.state}` : ""}`).join(",");
     const lamps = (plan.lights || []).map((l) => {
       const st = l.entity ? states[l.entity] : null;
       return st ? `${st.state}:${st.attributes.brightness}:${st.attributes.rgb_color}:${st.attributes.color_temp_kelvin}` : "";
     }).join(",");
-    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}:${r.engine?.control}:${r.engine?.phase}:${r.engine?.presence}:${r.battery_alert?.count || 0}${r.battery_alert?.level || ""}:${r.air?.summary?.level || ""}${(r.air?.sensors || []).map((x) => this._hass?.states?.[x.entity_id]?.state).join("/")}`).join(",");
+    const rooms = (this._store?.data?.rooms || []).map((r) => `${r.area_id}:${sensorsOf(r).map((id) => this._hass?.states?.[id]?.state).join("/")}:${r.engine?.on}:${r.engine?.level}:${r.engine?.kelvin}:${r.engine?.ambiance}:${r.engine?.control}:${r.engine?.phase}:${r.engine?.presence}:${r.battery_alert?.count || 0}${r.battery_alert?.level || ""}:${leaksOf(this._hass, r).length}:${r.air?.summary?.level || ""}${(r.air?.sensors || []).map((x) => this._hass?.states?.[x.entity_id]?.state).join("/")}`).join(",");
     const h = this._house?.data;
     const house = h ? `${h.mode}|${(h.openings || []).map((o) => o.entity_id).join(",")}|${(h.alerts || []).length}` : "";
     const z = this._zoom;
@@ -461,7 +487,8 @@ class AvantiumPlanCard extends HTMLElement {
     const h = this._house?.data;
     const openings = (h?.openings || []).filter((o) => onPlan.has(o.area_id));
     const alerts = (h?.alerts || []).filter((o) => onPlan.has(o.area_id));
-    return { lit, busy, empty, openings, alerts, away: h && h.mode !== "present" };
+    const leaks = here.filter((r) => leaksOf(this._hass, r).length);
+    return { lit, busy, empty, openings, alerts, leaks, away: h && h.mode !== "present" };
   }
 
   _banner(sum) {
@@ -470,6 +497,7 @@ class AvantiumPlanCard extends HTMLElement {
     return `<div class="banner">
       ${pill("lit", "mdi:lightbulb-on-outline", sum.lit.length, "allumée", "allumées", sum.empty.length ? "warn" : "")}
       ${pill("busy", "mdi:account-outline", sum.busy.length, "occupée", "occupées", "")}
+      ${sum.leaks.length ? pill("leak", "mdi:water-alert", sum.leaks.length, "fuite d'eau", "fuites d'eau", "alarm") : ""}
       ${sum.openings.length ? pill("open", "mdi:window-open-variant", sum.openings.length, "ouverture", "ouvertures", sum.alerts.length ? "alarm" : "") : ""}
       <span class="grow"></span>
       ${sum.lit.length ? `<button class="all-off" data-act="all-off"><ha-icon icon="mdi:power"></ha-icon>Tout éteindre</button>` : ""}
@@ -481,6 +509,7 @@ class AvantiumPlanCard extends HTMLElement {
     const rooms = {};
     sum.empty.forEach((r) => { rooms[r.area_id] = "warn"; });
     sum.alerts.forEach((o) => { rooms[o.area_id] = "alarm"; });
+    sum.leaks.forEach((r) => { rooms[r.area_id] = "alarm"; }); // a leak always shows
     if (this._focus === "lit") sum.lit.forEach((r) => { rooms[r.area_id] ||= "focus"; });
     if (this._focus === "busy") sum.busy.forEach((r) => { rooms[r.area_id] ||= "focus"; });
     if (this._focus === "open") sum.openings.forEach((o) => { rooms[o.area_id] ||= sum.away ? "alarm" : "focus"; });
@@ -745,6 +774,8 @@ const STYLES = `
   .glow, .person, .level { transition: opacity 1s ease, fill 1s ease, fill-opacity 1s ease; }
   stop { transition: stop-color 1s ease, stop-opacity 1s ease; }
   .name { transition: fill 1s ease; }
+  .door-leaf { transform-box: view-box; transition: transform .7s cubic-bezier(.3,.7,.3,1), stroke .4s, stroke-width .4s; }
+  .door-arc { transition: opacity .5s ease, stroke .4s; }
   .badge, .batt, .air { animation: av-in .4s ease; }
   .hilite { stroke-opacity: .85; }
   .hilite.warn { stroke: var(--avantium-warning, #ffb74d); }
@@ -753,7 +784,7 @@ const STYLES = `
   .alarm { animation: av-blink 1.6s ease-in-out infinite; }
   @keyframes av-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes av-blink { 50% { stroke-opacity: .15; } }
-  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name { transition: none; } .alarm, .badge, .batt, .air { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .glow, .person, .level, stop, .name, .door-leaf, .door-arc { transition: none; } .alarm, .badge, .batt, .air { animation: none; } }
   /* 11C: the banner above the plan. */
   .banner { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
   .banner .grow { flex: 1; }

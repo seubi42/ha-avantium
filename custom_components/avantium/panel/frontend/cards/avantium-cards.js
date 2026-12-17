@@ -140,6 +140,10 @@ export const roomStore = (hass) => {
 };
 
 // ---------------------------------------------------------------- helpers
+/** Water leak detectors of a room that say wet right now (live states). */
+export const leaksOf = (hass, r) => (r?.leaks || []).filter((l) => (hass?.states?.[l.entity_id]?.state ?? (l.wet ? "on" : "off")) === "on");
+export const LEAK_ICON = "mdi:water-alert";
+
 /** Batteries: icon of a room's bubble or of one device (cells, battery, empty). */
 export const batteryIcon = (b) => (b.level === "vide" || b.status === "vide" ? "mdi:battery-alert-variant-outline" : b.kind === "batterie" ? "mdi:battery-charging-low" : "mdi:battery-low");
 /** Air quality: icon of each measure, and the room's bubble read live from the sensors. */
@@ -184,6 +188,8 @@ const glowOf = (r, data) => {
 };
 
 const presenceOf = (hass, r) => {
+  // The door trigger (room preferences) speaks for the sensors: the engine knows.
+  if (r.engine?.presence_source === "porte") return r.engine.presence;
   const sensors = active(r, "presence");
   if (!sensors.length || r.manual_presence != null) return r.manual_presence === "planning" ? r.schedule_now?.presence ?? null : r.manual_presence ?? null;
   const states = sensors.map((e) => hass.states[e.entity_id]).filter((st) => st && st.state !== "unavailable");
@@ -503,7 +509,7 @@ class AvantiumCard extends HTMLElement {
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._batteryChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
+    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
@@ -760,11 +766,19 @@ class AvantiumCard extends HTMLElement {
       return "";
     }).join("");
     const b = r.battery_alert;
-    const batt = b ? btn("pop", "batteries", batteryIcon(b), `batt ${b.level}`, b.text) : "";
+    const wet = leaksOf(this._hass, r);
+    const leak = wet.length ? `<button class="sub-btn leak" data-act="more-info" data-entity="${esc(wet[0].entity_id)}" title="Fuite d'eau : ${esc(wet.map((l) => l.name).join(", "))}" aria-label="Fuite d'eau"><ha-icon icon="${LEAK_ICON}"></ha-icon></button>` : "";
+    const batt = leak + (b ? btn("pop", "batteries", batteryIcon(b), `batt ${b.level}`, b.text) : "");
     const a = airBubble(this._hass, r);
     const airBtn = a && this._config.air !== false
       ? `<button class="sub-btn air-pill ${a.level}" data-act="pop" data-value="air" title="${esc(a.title)}" aria-label="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon><span>${esc(a.value)}</span></button>` : "";
     return this._dimmerC(r, batt + airBtn + html);
+  }
+
+  // ----- water leak: a red bubble, only while a detector says wet
+  _leakChip(r) {
+    const wet = leaksOf(this._hass, r);
+    return wet.length ? `<button class="chip leak" data-act="more-info" data-entity="${esc(wet[0].entity_id)}" title="${esc(wet.map((l) => l.name).join(", "))}"><ha-icon icon="${LEAK_ICON}"></ha-icon>Fuite d'eau</button>` : "";
   }
 
   // ----- batteries: a bubble that only shows when a cell or a battery needs a hand
@@ -809,10 +823,11 @@ class AvantiumCard extends HTMLElement {
   // ----- presence: chips (detailed) or one bubble (compact), choices in a popup
   _presenceState(r) {
     const p = presenceOf(this._hass, r);
-    const src = r.manual_presence == null ? (active(r, "presence").length ? "capteur" : null) : r.manual_presence === "planning" ? "planning" : "manuel";
+    const door = r.manual_presence == null && r.prefs?.door_trigger && (r.engine?.door_sensors || []).length;
+    const src = r.manual_presence == null ? (active(r, "presence").length || door ? "capteur" : null) : r.manual_presence === "planning" ? "planning" : "manuel";
     // While the absence countdown runs, the sensor is still counted as a detection.
     const held = src === "capteur" && p === false && r.engine?.pending === "off";
-    const label = src === "capteur" ? (p || held ? "Détecté" : p === false ? "Non détecté" : "Capteur indisponible")
+    const label = src === "capteur" ? (r.engine?.presence_source === "porte" && p ? "Porte" : p || held ? "Détecté" : p === false ? "Non détecté" : "Capteur indisponible")
       : src === "planning" ? "Planning"
       : src === "manuel" ? (r.manual_presence ? "Présent" : "Pièce vide")
       : "Présence";
@@ -860,7 +875,7 @@ class AvantiumCard extends HTMLElement {
 
   _popPresence(r) {
     const { p, src, label } = this._presenceState(r);
-    const sensors = active(r, "presence");
+    const sensors = [...active(r, "presence"), ...(r.prefs?.door_trigger ? active(r, "security").filter((e) => (r.engine?.door_sensors || []).includes(e.entity_id)) : [])];
     const now = r.schedule_now || {};
     const choice = (key, icon, label, sub, on) => `<button class="option ${on ? "active" : ""}" data-act="presence" data-value="${key}"><ha-icon icon="${icon}"></ha-icon><span><b>${label}</b><small>${sub}</small></span>${on ? `<ha-icon icon="mdi:check"></ha-icon>` : ""}</button>`;
     const planSub = !r.schedule_saved ? "Planning à régler dans les Préférences de la pièce" : now.presence ? `Présence prévue${now.presence_until ? ` jusqu'à ${hhmm(now.presence_until)}` : ""}` : `Absence prévue${now.presence_until ? ` jusqu'à ${hhmm(now.presence_until)}` : ""}`;
@@ -1336,6 +1351,7 @@ const STYLES = `
   .sub-btn.batt, .chip.batt { color: var(--avantium-battery, #ffb547); background: color-mix(in srgb, var(--avantium-battery, #ffb547) 16%, transparent); }
   .sub-btn.batt.vide, .chip.batt.vide { color: var(--avantium-battery-empty, #ff6b6b); background: color-mix(in srgb, var(--avantium-battery-empty, #ff6b6b) 16%, transparent); }
   .chip.batt { animation: av-batt-in .4s ease; }
+  .sub-btn.leak, .chip.leak { color: var(--avantium-danger-text, #ff8a80); background: color-mix(in srgb, var(--avantium-danger, #ef5350) 22%, transparent); animation: av-batt-in .4s ease; }
   /* Air quality: green while fine, orange or red when a measure is out of its recommendations. */
   .chip.air, .sub-btn.air-pill { color: var(--avantium-air-ok, #66bb6a); background: color-mix(in srgb, var(--avantium-air-ok, #66bb6a) 14%, transparent); font-variant-numeric: tabular-nums; }
   .chip.air.warn, .sub-btn.air-pill.warn { color: var(--avantium-air-warn, #ffb547); background: color-mix(in srgb, var(--avantium-air-warn, #ffb547) 16%, transparent); }
