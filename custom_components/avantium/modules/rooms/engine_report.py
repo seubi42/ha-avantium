@@ -45,6 +45,9 @@ class RoomReport:
             if presence is not None:
                 ctx["presence"] = presence
                 ctx["source"] = self.source
+                trigger = self.state.get("trigger")
+                if presence and trigger and self.source in ("capteur", "porte"):
+                    ctx["trigger"] = trigger["name"]  # the detector that made the room occupied
             lux = self.lux()
             if lux is not None:
                 ctx["lux"] = round(lux)

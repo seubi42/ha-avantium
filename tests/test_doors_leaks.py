@@ -181,3 +181,5 @@ async def test_presence_trigger_names_the_sensor(hass: HomeAssistant, house, ent
     assert hass.states.get(sensor).state == "Porte WC"
     assert any(line["kind"] == "presence" and line["text"] == "Présence détectée par Porte WC" for line in engine.journal)
     assert engine.snapshot()["presence_trigger"]["entity_id"] == door
+    # The journal's « why » names the detector, not just « capteur »
+    assert engine.journal[0]["ctx"].get("trigger") == "Porte WC", engine.journal[0]

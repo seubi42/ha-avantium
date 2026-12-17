@@ -170,7 +170,7 @@ class AvantiumRoomHistory extends HTMLElement {
     const who = WHO[c.who];
     if (who) chips.push(`<span class="chip"><ha-icon icon="${who[0]}"></ha-icon>${who[1]}</span>`);
     if (c.presence != null) {
-      const src = SOURCES[c.source] ? ` · ${SOURCES[c.source]}` : "";
+      const src = c.presence && c.trigger ? ` · ${esc(c.trigger)}` : SOURCES[c.source] ? ` · ${SOURCES[c.source]}` : "";
       chips.push(`<span class="chip ${c.presence ? "ok" : ""}"><ha-icon icon="${c.presence ? "mdi:account" : "mdi:account-off-outline"}"></ha-icon>${c.presence ? "Présence" : "Personne"}${src}</span>`);
     }
     if (c.lux != null) {
