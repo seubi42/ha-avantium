@@ -4,7 +4,7 @@
  * The mode itself is chosen with the pills at the top of the panel.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, paintRanges, helpText } = await import(`../components/theme.js${V}`);
+const { cardStyles, paintRanges, helpText, morph } = await import(`../components/theme.js${V}`);
 
 const { esc } = await import(`../components/shared.js${V}`);
 const TRIGGER_CLASSES = ["door", "garage_door", "opening", "motion", "occupancy", "presence", "gate", "garage", "lock"];
@@ -100,13 +100,13 @@ class AvantiumHouseSettings extends HTMLElement {
   _render() {
     const d = this._data;
     if (!d) {
-      this.shadowRoot.innerHTML = `<style>${cardStyles}</style><div class="card">${this._error ? `<span class="error">${esc(this._error)}</span>` : "Chargement…"}</div>`;
+      morph(this.shadowRoot, `<style>${cardStyles}</style><div class="card">${this._error ? `<span class="error">${esc(this._error)}</span>` : "Chargement…"}</div>`);
       return;
     }
     const s = d.settings;
     const persons = d.persons?.total || 0;
     const name = (id) => this._hass.states[id]?.attributes.friendly_name || id;
-    this.shadowRoot.innerHTML = `<style>${cardStyles}
+    morph(this.shadowRoot, `<style>${cardStyles}
         .lead { margin: 0 0 14px; color: var(--secondary-text-color); font-size: 13px; }
         .card h2 { display: flex; align-items: center; gap: 10px; }
         .card h2 ha-icon { color: var(--av-accent); --mdc-icon-size: 22px; }
@@ -166,7 +166,7 @@ class AvantiumHouseSettings extends HTMLElement {
         ${this._slider("sim_max_rooms", "Pièces allumées en même temps, au plus", 1, 6, "", !s.sim_enabled)}
         ${this._slider("sim_jitter_min", "Décalage au hasard", 0, 60, "min", !s.sim_enabled)}
       </div>
-      ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}`;
+      ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}`);
     paintRanges(this.shadowRoot);
   }
 }

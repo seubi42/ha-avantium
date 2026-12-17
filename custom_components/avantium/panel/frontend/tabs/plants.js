@@ -9,7 +9,7 @@
  *                                 (administrators) (7C, 9C)
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, paintRanges, helpText, emptyState } = await import(`../components/theme.js${V}`);
+const { cardStyles, paintRanges, helpText, emptyState, morph } = await import(`../components/theme.js${V}`);
 await import(`../cards/avantium-plan.js${V}`);
 const { plantsStore, plantPill, openPlantDialog, statusOf, needsWater, plantColor, PILL_STYLES, DIALOG_STYLES, PLANT_ACCENT } = await import(`../cards/avantium-plants.js${V}`);
 const { navigate, routeUrl } = await import(`../components/route.js${V}`);
@@ -255,9 +255,9 @@ class AvantiumTabPlants extends HTMLElement {
         page.querySelector(".plan-slot").appendChild(this._plan);
       }
     } else if (!d) {
-      page.innerHTML = `<div class="muted" style="padding:24px">${esc(this._store.error || "Chargement…")}</div>`;
+      morph(page, `<div class="muted" style="padding:24px">${esc(this._store.error || "Chargement…")}</div>`);
     } else {
-      page.innerHTML = view === "plantes" ? this._listView(d) : this._settingsView(d);
+      morph(page, view === "plantes" ? this._listView(d) : this._settingsView(d));
       paintRanges(page);
     }
     page.dataset.view = view;

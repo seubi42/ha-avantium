@@ -8,7 +8,7 @@
  * contact sensor: on the card they are indicators only.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles } = await import(`../components/theme.js${V}`);
+const { cardStyles, morph } = await import(`../components/theme.js${V}`);
 const { planSvg, openingEnds, setPlanData } = await import(`../cards/avantium-plan.js${V}`);
 
 const { esc } = await import(`../components/shared.js${V}`);
@@ -161,7 +161,7 @@ class AvantiumTabPlan extends HTMLElement {
 
   _renderToolbar() {
     const floors = this._doc.floors;
-    this.shadowRoot.querySelector(".toolbar").innerHTML = `
+    morph(this.shadowRoot.querySelector(".toolbar"), `
       <div class="seg floors">${floors.map((f, i) => `<button data-do="floor" data-index="${i}" class="${i === this._fi ? "active" : ""}">${esc(f.name)}</button>`).join("")}<button data-do="add-floor" title="Ajouter un étage ou un autre plan"><ha-icon icon="mdi:plus"></ha-icon></button></div>
       <div class="seg">${TOOLS.map(([k, icon, label]) => `<button data-do="tool" data-tool="${k}" class="${this._tool === k ? "active" : ""}" title="${label}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`).join("")}</div>
       <span class="grow"></span>
@@ -170,7 +170,7 @@ class AvantiumTabPlan extends HTMLElement {
       <button class="pill-btn" data-do="import"><ha-icon icon="mdi:import"></ha-icon>Importer</button>
       <button class="pill-btn" data-do="export"><ha-icon icon="mdi:export"></ha-icon>Exporter</button>
       <button class="pill-btn" data-do="fs"><ha-icon icon="${this._fs ? "mdi:fullscreen-exit" : "mdi:fullscreen"}"></ha-icon>${this._fs ? "Réduire" : "Plein écran"}</button>
-      <button class="pill-btn primary" data-do="save" ${this._dirty ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${this._dirty ? "Enregistrer" : "Enregistré"}</button>`;
+      <button class="pill-btn primary" data-do="save" ${this._dirty ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${this._dirty ? "Enregistrer" : "Enregistré"}</button>`);
   }
 
   _renderCanvas() {
@@ -277,7 +277,7 @@ class AvantiumTabPlan extends HTMLElement {
         <p class="muted">${p.walls.length} murs · ${p.rooms.length} pièces (${linked} reliées) · ${p.openings.length} ouvertures · ${(p.lights || []).length} lampes</p>
         <p class="muted">Sur un tableau : carte <code>custom:avantium-plan-card</code>.</p>`;
     }
-    side.innerHTML = html;
+    morph(side, html);
   }
 
   _toast(text) {

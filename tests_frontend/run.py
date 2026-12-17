@@ -101,7 +101,7 @@ FIND_INPUT = """
   walk(document.body);
   const el = all.find((e) => e.offsetParent !== null && !e.disabled && !e.readOnly);
   if (!el) return false;
-  el.value = 'texte en cours'; el.dataset.probe = '1';
+  el.focus(); el.value = 'texte en cours'; el.dataset.probe = '1';
   window.__probe = el;
   return true;
 })()

@@ -14,7 +14,7 @@
  * has. The server validates and stores; this file only edits a draft.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, kelvinToHex, kelvinGradient, paintRanges, emptyState } = await import(`../components/theme.js${V}`);
+const { cardStyles, kelvinToHex, kelvinGradient, paintRanges, emptyState, morph } = await import(`../components/theme.js${V}`);
 
 const MODULE = "themes";
 
@@ -286,9 +286,9 @@ class AvantiumTabThemes extends HTMLElement {
   _render() {
     if (this._dragging) return;
     const body = !this._data ? (this._error ? emptyState("mdi:alert-circle-outline", "Impossible de charger les ambiances", this._error) : `<div class="theme-list">${[1, 2, 3].map(() => `<div class="trow sk-row"><span class="sk" style="width:40px;height:40px;border-radius:50%"></span><span class="sk" style="height:12px;flex:1;max-width:240px"></span></div>`).join("")}</div>`) : this._draft ? this._renderEditor() : this._renderList();
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>
+    morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style>
       <div class="${this._busy ? "busy" : ""}">${body}</div>
-      <div class="toast ${this._error && this._data ? "error-toast" : ""} ${(this._error && this._data) || this._flash ? "show" : ""}">${esc((this._data && this._error) || this._flash || "")}</div>`;
+      <div class="toast ${this._error && this._data ? "error-toast" : ""} ${(this._error && this._data) || this._flash ? "show" : ""}">${esc((this._data && this._error) || this._flash || "")}</div>`);
     if (this._draft) this._paintPreview();
     paintRanges(this.shadowRoot);
     if ((this._flash || this._error) && !this._busy) {

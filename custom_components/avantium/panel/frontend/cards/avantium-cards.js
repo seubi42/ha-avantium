@@ -1641,8 +1641,7 @@ class AvantiumAppearanceSettings extends HTMLElement {
         ${key === "accent" && look.accent === "fixe" ? `<label class="color">Couleur <input type="color" data-color value="${esc(look.couleur)}"></label>` : ""}
       </div>`;
     }).join("");
-    const keep = this.shadowRoot.querySelector(".preview");
-    this.shadowRoot.innerHTML = `<style>
+    morph(this.shadowRoot, `<style>
       :host { display: block; }
       .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
       @media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
@@ -1700,18 +1699,18 @@ class AvantiumAppearanceSettings extends HTMLElement {
       <div class="opts">${rows}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}</div>
       <div class="side">
         <div class="side-head"><ha-icon icon="mdi:eye-outline"></ha-icon><span>Aperçu${room ? ` · ${esc(room.name)}` : ""}</span>${scope === "house" ? `<button class="reset" data-reset><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button>` : ""}</div>
-        <div class="preview"></div>
+        <div class="preview" data-keep></div>
         <span class="note">Les cartes de l'aperçu sont réelles : elles pilotent vraiment la pièce.</span>
       </div>
-    </div>`;
+    </div>`);
     // The preview shows the style being edited (house or personal), whatever this user's own is.
     const shown = { apparence: "sur_mesure", ...look };
     const preview = this.shadowRoot.querySelector(".preview");
-    if (keep && keep.dataset.area === room?.area_id) {
-      preview.replaceWith(keep);
-      keep.querySelectorAll(":scope > *").forEach((card) => card.setConfig({ ...card._base, ...shown }));
+    if (preview._area && preview._area === room?.area_id) {
+      preview.querySelectorAll(":scope > *").forEach((card) => card.setConfig({ ...card._base, ...shown }));
     } else if (room && this._hass) {
-      preview.dataset.area = room.area_id;
+      preview.replaceChildren();
+      preview._area = room.area_id;
       for (const [tag, config] of [["avantium-room-card", { area: room.area_id, mode: "compact" }], ["avantium-dimmer-card", { area: room.area_id, mode: "compact" }], ["avantium-ambiance-card", { area: room.area_id, mode: "detaille" }]]) {
         const card = document.createElement(tag);
         card._base = config;

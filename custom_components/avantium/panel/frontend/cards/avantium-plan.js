@@ -16,7 +16,7 @@
  * `planSvg()` is shared with the panel's editor.
  */
 const V = new URL(import.meta.url).search;
-const { kelvinToHex } = await import(`../components/theme.js${V}`);
+const { kelvinToHex, morph: morphHtml } = await import(`../components/theme.js${V}`);
 const { roomStore, airBubble, leaksOf } = await import(`./avantium-cards.js${V}`);
 const { plantsStore, potSvg, potRadius, openPlantDialog, DIALOG_STYLES, statusOf, needsWater, PLANT_ACCENT, plantColor, STATUS_TEXT } = await import(`./avantium-plants.js${V}`);
 const { houseStore } = await import(`./avantium-house.js${V}`);
@@ -617,7 +617,7 @@ class AvantiumPlanCard extends HTMLElement {
       this._root = this.shadowRoot.querySelector(".root");
     }
     const top = this._root.querySelector(".top");
-    top.innerHTML = `${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}${sum ? this._banner(sum) : ""}${this._veg && drawn ? this._vegBanner(plan) : ""}`;
+    morphHtml(top, `${this._config.title || tabs ? `<div class="head">${this._config.title ? `<div class="title">${esc(this._config.title)}</div>` : ""}${tabs}</div>` : ""}${sum ? this._banner(sum) : ""}${this._veg && drawn ? this._vegBanner(plan) : ""}`);
     const wrap = this._root.querySelector(".wrap");
     wrap.classList.toggle("veg", !!this._veg);
     wrap.classList.toggle("placing", !!this._placing);

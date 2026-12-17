@@ -23,7 +23,7 @@ const SUBTABS = [
 ];
 const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
-const { cardStyles, formatMinute, minuteOfDay, kelvinGradient, paintRanges, helpText } = await import(`../components/theme.js${V}`);
+const { cardStyles, formatMinute, minuteOfDay, kelvinGradient, paintRanges, helpText, morph } = await import(`../components/theme.js${V}`);
 const { watchModule } = await import(`../components/shared.js${V}`);
 await import(`../components/curve-chart.js${V}`);
 await import(`./house.js${V}`);
@@ -503,15 +503,16 @@ class AvantiumTabNaturalLight extends HTMLElement {
       $(".sim-time").textContent = `${formatMinute(minute)}:${String(data.simulation.active && minute === data.simulation.minute ? data.simulation.second || 0 : 0).padStart(2, "0")}`;
     }
     $(".sim-kelvin").textContent = `${data.now.kelvin} K · ${PHASES[data.now.phase] ?? ""}`;
-    $(".sim-chips").innerHTML = [...EVENTS, [null, "Minuit"]]
+    morph($(".sim-chips"), [...EVENTS, [null, "Minuit"]]
       .map(([key, label]) => {
         const minute = key ? minuteOfDay(data.events[key]) : 0;
         return minute === null ? "" : `<button data-minute="${Math.round(minute / 5) * 5}"><b>${label}</b><span class="muted">${formatMinute(minute)}</span></button>`;
       })
-      .join("");
-    this.shadowRoot.querySelectorAll(".sim-chips button").forEach((btn) =>
-      btn.addEventListener("click", () => this._apply({ simulated_minute: Number(btn.dataset.minute) % 1440 })),
-    );
+      .join(""));
+    $(".sim-chips").onclick = (ev) => {
+      const btn = ev.target.closest("button[data-minute]");
+      if (btn) this._apply({ simulated_minute: Number(btn.dataset.minute) % 1440 });
+    };
 
     // Manual pane
     const lim = data.limits.manual_kelvin;
@@ -522,13 +523,13 @@ class AvantiumTabNaturalLight extends HTMLElement {
       manual.value = s.manual_kelvin;
       $(".manual-value").textContent = `${s.manual_kelvin} K`;
     }
-    $(".manual-scale").innerHTML = `<span>${lim.min} K · chaud</span><span>froid · ${lim.max} K</span>`;
+    morph($(".manual-scale"), `<span>${lim.min} K · chaud</span><span>froid · ${lim.max} K</span>`);
 
     // Events
-    $(".events").innerHTML = EVENTS.map(([key, label]) => {
+    morph($(".events"), EVENTS.map(([key, label]) => {
       const minute = minuteOfDay(data.events[key]);
       return minute === null ? "" : `<span>${label}<b>${formatMinute(minute)}</b></span>`;
-    }).join("");
+    }).join(""));
 
     // Curve settings
     this.shadowRoot.querySelectorAll(".setting").forEach((row) => {

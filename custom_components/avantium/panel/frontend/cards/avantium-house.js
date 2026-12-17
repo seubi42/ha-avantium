@@ -12,6 +12,7 @@
  */
 const V = new URL(import.meta.url).search;
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
+const { morph } = await import(`../components/theme.js${V}`);
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
 const dayText = (iso) => {
   if (!iso) return "";
@@ -190,20 +191,20 @@ class AvantiumHouseBar extends HTMLElement {
     const [day, time] = d?.until ? [d.until.slice(0, 10), d.until.slice(11, 16)] : this._defaultReturn();
     const alerts = d?.alerts || [];
     if (this.hasAttribute("compact")) return this._renderCompact(d, modes, mode, day, time, alerts);
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+    morph(this.shadowRoot, `<style>${STYLE}</style>
       <div class="bar" style="--mode:${MODE_COLORS[mode]}">
         <div class="pills" role="radiogroup" aria-label="Mode Maison">${modes.map((m) => `<button role="radio" aria-checked="${m.id === mode}" data-mode="${m.id}" class="${m.id === mode ? "active" : ""}" style="--mode:${MODE_COLORS[m.id]}" title="${esc(m.label)}"><ha-icon icon="${m.icon}"></ha-icon><span>${esc(m.label)}</span></button>`).join("")}</div>
         ${this.hasAttribute("no-status") || !d ? "" : `<div class="status"><span class="dot"></span>${esc(houseStatus(d))}</div>`}
         ${alerts.length ? `<div class="alerts">${alerts.map((o) => `<span class="alert"><ha-icon icon="${o.kind === "lock" ? "mdi:lock-open-variant-outline" : "mdi:window-open-variant"}"></ha-icon>${esc(o.name)} · ${esc(o.room)}</span>`).join("")}</div>` : ""}
         ${this._vac ? `<div class="vac"><ha-icon icon="mdi:island"></ha-icon><span>Retour le</span><input id="vday" type="date" value="${day}"><input id="vtime" type="time" value="${time}"><button class="go" data-vac="go">${mode === "vacances" ? "Changer la date" : "Partir en vacances"}</button><button class="no" data-vac="no">Annuler</button></div>` : ""}
         ${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}
-      </div>`;
+      </div>`);
   }
 }
 AvantiumHouseBar.prototype._renderCompact = function (d, modes, mode, day, time, alerts) {
   const cur = modes.find((m) => m.id === mode) || modes[0];
   const status = d ? houseStatus(d) : "";
-  this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+  morph(this.shadowRoot, `<style>${STYLE}</style>
     <button class="one" style="--mode:${MODE_COLORS[mode]}" aria-haspopup="true" aria-expanded="${!!this._menu}" title="${esc(status || "Mode Maison")}"><ha-icon icon="${cur.icon}"></ha-icon><span>${esc(cur.label)}</span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>${alerts.length ? `<sup>${alerts.length}</sup>` : ""}</button>
     ${this._menu ? `<div class="menu" role="menu" aria-label="Mode Maison" style="--mode:${MODE_COLORS[mode]}">
       ${status ? `<div class="status"><span class="dot"></span>${esc(status)}</div>` : ""}
@@ -211,7 +212,7 @@ AvantiumHouseBar.prototype._renderCompact = function (d, modes, mode, day, time,
       ${alerts.length ? `<div class="alerts">${alerts.map((o) => `<span class="alert"><ha-icon icon="${o.kind === "lock" ? "mdi:lock-open-variant-outline" : "mdi:window-open-variant"}"></ha-icon>${esc(o.name)} · ${esc(o.room)}</span>`).join("")}</div>` : ""}
       ${this._vac ? `<div class="vac"><ha-icon icon="mdi:island"></ha-icon><span>Retour le</span><input id="vday" type="date" value="${day}"><input id="vtime" type="time" value="${time}"><button class="go" data-vac="go">${mode === "vacances" ? "Changer la date" : "Partir en vacances"}</button><button class="no" data-vac="no">Annuler</button></div>` : ""}
       ${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}
-    </div>` : ""}`;
+    </div>` : ""}`);
 };
 if (!customElements.get("avantium-house-bar")) customElements.define("avantium-house-bar", AvantiumHouseBar);
 

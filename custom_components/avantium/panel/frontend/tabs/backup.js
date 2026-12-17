@@ -9,7 +9,7 @@
  *  undo      the settings replaced by the last restore can come back once
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, emptyState } = await import(`../components/theme.js${V}`);
+const { cardStyles, emptyState, morph } = await import(`../components/theme.js${V}`);
 
 const MODULE = "backup";
 const { esc } = await import(`../components/shared.js${V}`);
@@ -195,8 +195,8 @@ class AvantiumTabBackup extends HTMLElement {
         ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}
         <p class="hint">Les sauvegardes de Home Assistant contiennent déjà Avantium. Ce fichier est un complément : il ne contient ni l'historique des pièces ni vos identifiants.</p>`;
     }
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}</div>
-      <div class="toast ${this._flash ? "show" : ""}">${esc(this._flash || "")}</div>`;
+    morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}</div>
+      <div class="toast ${this._flash ? "show" : ""}">${esc(this._flash || "")}</div>`);
   }
 
   _copiesCard(d) {

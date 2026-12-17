@@ -10,7 +10,7 @@
  * every 5 seconds while visible.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, kelvinToHex, emptyState } = await import(`../components/theme.js${V}`);
+const { cardStyles, kelvinToHex, emptyState, morph } = await import(`../components/theme.js${V}`);
 
 const FALLBACK_MS = 120_000; // safety net: a new journal line comes with the rooms push
 const { esc, watchModule } = await import(`../components/shared.js${V}`);
@@ -128,7 +128,7 @@ class AvantiumRoomHistory extends HTMLElement {
             : "Aucun événement de ce type sur la période.")}
         <p class="hint">Chaque ligne dit ce qu'Avantium a fait, puis ce qu'il voyait à ce moment : qui a agi, la présence, la luminosité et la lumière donnée. Gardé ${d.keep_hours} h, même après un redémarrage.</p>`;
     }
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style>${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}`;
+    morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style>${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}`);
     const list = this.shadowRoot.querySelector(".list");
     if (list && scroll) list.scrollTop = scroll;
   }

@@ -13,7 +13,7 @@
  * store when a status changes or a watering is noticed.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, paintRanges, helpText } = await import(`../components/theme.js${V}`);
+const { cardStyles, paintRanges, helpText, morph } = await import(`../components/theme.js${V}`);
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 
 const num = (v, d = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
@@ -330,7 +330,7 @@ class AvantiumPlantSheet extends HTMLElement {
     const d = this._store.data;
     const pl = this._plant;
     if (!d || !pl) {
-      this.shadowRoot.innerHTML = `<style>${cardStyles}${SHEET_STYLES}</style><div class="msg">${d ? "Cette plante n'existe plus." : esc(this._store.error || "Chargement…")}</div>`;
+      morph(this.shadowRoot, `<style>${cardStyles}${SHEET_STYLES}</style><div class="msg">${d ? "Cette plante n'existe plus." : esc(this._store.error || "Chargement…")}</div>`);
       return;
     }
     if (this._dragging) return;
@@ -352,7 +352,7 @@ class AvantiumPlantSheet extends HTMLElement {
     };
     const stats = [stat("temperature", "mdi:thermometer", "air", " °C"), stat("humidity", "mdi:water-percent", "humidité de l'air", " %", 0), stat("battery", "mdi:battery-outline", "pile", " %", 0)].join("");
     const deg = ((m ?? 0) / 100) * 360;
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${SHEET_STYLES}</style>
+    morph(this.shadowRoot, `<style>${cardStyles}${SHEET_STYLES}</style>
       <div class="sheet" style="--c:${c}">
         <div class="head"><span class="ic"><ha-icon icon="${esc(prof?.icon || "mdi:sprout")}"></ha-icon></span>
           <div class="t"><b>${esc(pl.name)}</b><span>${[pl.area_name, pl.custom ? "Sur mesure" : prof?.name].filter(Boolean).map(esc).join(" · ")}</span></div>
@@ -366,7 +366,7 @@ class AvantiumPlantSheet extends HTMLElement {
         ${stats ? `<div class="stats">${stats}</div>` : ""}
         <div class="water"><ha-icon icon="mdi:water-check-outline"></ha-icon>${pl.last_watered ? `Arrosée ${esc(agoText(pl.last_watered))}` : "Aucun arrosage noté pour l'instant : Avantium le repère seul, quand l'humidité remonte d'un coup."}</div>
         ${this._settings(pl, d)}
-      </div>`;
+      </div>`);
     paintRanges(this.shadowRoot);
   }
 }
@@ -493,7 +493,7 @@ class AvantiumPlantsCard extends HTMLElement {
       this.shadowRoot.innerHTML = `<style>${cardStyles}${PILL_STYLES}${DIALOG_STYLES}${CARD_STYLES}</style><ha-card></ha-card>`;
       this._root = this.shadowRoot.querySelector("ha-card");
     }
-    this._root.innerHTML = head + body;
+    morph(this._root, head + body);
     if (keep && !keep.isConnected) this.shadowRoot.appendChild(keep);
   }
 }

@@ -14,7 +14,7 @@
  * net (pausable). The only action is clearing the journal.
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, kelvinToHex, emptyState } = await import(`../components/theme.js${V}`);
+const { cardStyles, kelvinToHex, emptyState, morph } = await import(`../components/theme.js${V}`);
 
 const MODULE = "diagnostic";
 const MIN_GAP_MS = 2000;
@@ -159,13 +159,13 @@ class AvantiumTabDiagnostic extends HTMLElement {
     else {
       const room = d.rooms.find((r) => r.area_id === this._area) || (this._fixed ? null : d.rooms[0]);
       if (!room) {
-        this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}</div>`;
+        morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style><div class="wrap">${emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}</div>`);
         return;
       }
       this._area = room.area_id;
       body = `${this._toolbar(d, room)}${room.engine ? this._room(d, room) : emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}`;
     }
-    this.shadowRoot.innerHTML = `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}</div>`;
+    morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}</div>`);
     for (const [key, top] of scroll) {
       const x = this.shadowRoot.querySelector(`[data-scroll="${key}"]`);
       if (x) x.scrollTop = top;

@@ -5,7 +5,7 @@
  * (recommended defaults in core/air.py).
  */
 const V = new URL(import.meta.url).search;
-const { cardStyles, helpText } = await import(`../components/theme.js${V}`);
+const { cardStyles, helpText, morph } = await import(`../components/theme.js${V}`);
 const { roomStore, AIR_ICONS } = await import(`../cards/avantium-cards.js${V}`);
 
 const { esc } = await import(`../components/shared.js${V}`);
@@ -207,11 +207,11 @@ class AvantiumAirSettings extends HTMLElement {
 
   _render() {
     if (!this._s) {
-      this.shadowRoot.innerHTML = `<style>${cardStyles}</style><div class="card">${this._error ? `<span class="error">${esc(this._error)}</span>` : "Chargement…"}</div>`;
+      morph(this.shadowRoot, `<style>${cardStyles}</style><div class="card">${this._error ? `<span class="error">${esc(this._error)}</span>` : "Chargement…"}</div>`);
       return;
     }
     const rooms = (this._store.data?.rooms || []).filter((r) => r.air?.sensors?.length);
-    this.shadowRoot.innerHTML = `<style>${cardStyles}
+    morph(this.shadowRoot, `<style>${cardStyles}
         .lead { margin: 0 0 14px; color: var(--secondary-text-color); font-size: 13px; }
         .head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
         .head h2 { flex: 1; margin: 0; }
@@ -247,7 +247,7 @@ class AvantiumAirSettings extends HTMLElement {
         <p class="note">${rooms.length ? `${rooms.length} pièce${rooms.length > 1 ? "s" : ""} suivie${rooms.length > 1 ? "s" : ""} : ${rooms.map((r) => esc(r.name)).join(", ")}.` : "Aucune pièce n'a encore de capteur d'air, d'humidité ou de température."}</p>
       </div>
       ${CARDS.map((c) => this._card(c)).join("")}
-      ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}`;
+      ${this._error ? `<div class="error">${esc(this._error)}</div>` : ""}`);
   }
 }
 if (!customElements.get("avantium-air-settings")) customElements.define("avantium-air-settings", AvantiumAirSettings);
