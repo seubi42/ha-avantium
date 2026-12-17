@@ -26,6 +26,8 @@ export async function fakeHass() {
     callWS: async (msg) => {
       calls.push(msg);
       if (msg.type === "avantium/info") return fx.info;
+      if (msg.type === "avantium/diagnostic/client_error") { window.__test.clientErrors.push(msg); return null; }
+      if (msg.type === "avantium/module/update" && msg.changes?.action === "report") return structuredClone(fx.report);
       if (msg.type === "avantium/module/get" || msg.type === "avantium/module/update" || msg.type === "avantium/module/preview") {
         const data = fx.modules[msg.module];
         if (data === undefined) throw Object.assign(new Error("Module inconnu"), { code: "unknown_module" });
@@ -48,7 +50,7 @@ export async function fakeHass() {
     },
   };
   window.__test = {
-    hass, fx, calls,
+    hass, fx, calls, clientErrors: [],
     push: (module) => subs.get(module)?.forEach((cb) => cb({ changed: true })),
     subscribers: (module) => subs.get(module)?.size || 0,
   };

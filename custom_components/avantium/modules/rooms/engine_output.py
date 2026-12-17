@@ -4,6 +4,8 @@ Mixed into :class:`RoomEngine` (``self`` is the engine)."""
 
 from __future__ import annotations
 
+import asyncio
+
 from datetime import datetime
 import logging
 from typing import Any
@@ -18,6 +20,7 @@ from ...core.themes import WLED, Lamp
 from ..themes.module import wled_sibling
 from .engine_const import PRELIGHT_S, MIN_GAP_S
 
+SERVICE_TIMEOUT_S = 20  # a lamp that does not answer: noted as refused
 _LOGGER = logging.getLogger(__name__)
 WLED_SOLID = "Solid"
 
@@ -156,12 +159,26 @@ class LampOutput:
                  **{k: v for k, v in data.items() if k != "entity_id"}}
         ids = data.get("entity_id")
         entry["entity_id"] = ids if isinstance(ids, str) else ", ".join(ids or [])
-        try:
-            await self.hass.services.async_call(domain, service, data, blocking=blocking)
-        except Exception as err:  # noqa: BLE001 — one device must never block the room
-            self.commands_failed += 1
-            entry["error"] = str(err)
-            _LOGGER.warning("Avantium %s: %s.%s %s refusé : %s", self.area_id, domain, service, data, err)
+        trace = self.module.trace()
+        context = trace.new_context() if trace else None
         self.commands.appendleft(entry)
+        line = trace.command(self.area_id, entry, context) if trace else None
+
+        async def _run() -> None:
+            try:
+                async with asyncio.timeout(SERVICE_TIMEOUT_S):
+                    await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
+            except Exception as err:  # noqa: BLE001 — one device must never block the room
+                self.commands_failed += 1
+                entry["error"] = str(err) or type(err).__name__
+                if line is not None:
+                    line["error"] = entry["error"]
+                _LOGGER.warning("Avantium %s: %s.%s %s refusé : %s", self.area_id, domain, service, data, entry["error"])
+
+        if blocking:
+            await _run()
+        else:
+            # Not waited for (the room goes on), but its error is still seen.
+            self.hass.async_create_background_task(_run(), f"avantium {self.area_id} {service}")
 
     # ----------------------------------------------------------- diagnostic

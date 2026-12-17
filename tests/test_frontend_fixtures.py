@@ -71,6 +71,10 @@ async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, so
         msg = await client.receive_json()
         assert msg["success"], (module, msg)
         out["modules"][module] = msg["result"]
+    await client.send_json_auto_id({"type": "avantium/module/update", "module": "diagnostic", "changes": {"action": "report"}})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    out["report"] = msg["result"]
     await client.send_json_auto_id({"type": "avantium/info"})
     out["info"] = (await client.receive_json())["result"]
     await client.send_json_auto_id({"type": "avantium/room/history", "area_id": prime.id})

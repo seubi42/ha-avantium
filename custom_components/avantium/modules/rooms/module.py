@@ -456,6 +456,20 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
             if kept:
                 self._stored_journal[area_id] = kept[:JOURNAL_MAX]
 
+    def trace(self):
+        """The 48 h diagnostic trace (None before the Diagnostic module starts)."""
+        diagnostic = self.runtime.modules.get("diagnostic")
+        return getattr(diagnostic, "trace_log", None)
+
+    def managed_lamps(self) -> dict[str, str]:
+        """entity_id -> area_id of every lamp confirmed in a managed room."""
+        lamps: dict[str, str] = {}
+        for room in self.rooms():
+            if room.managed:
+                for eq in active_equipment(room, Kind.LIGHT):
+                    lamps[eq.entity.entity_id] = room.area.id
+        return lamps
+
     def stored_journal(self, area_id: str) -> list[dict[str, Any]]:
         """Saved journal of a room (newest first), handed once to its new engine."""
         return self._stored_journal.pop(area_id, [])

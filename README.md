@@ -114,6 +114,22 @@ Les teintes de fond (pastilles, bandeaux) sont calculées à partir de ces
 couleurs. Le plan lit les tokens définis sur la page (thème HA), pas ceux
 d'une seule carte.
 
+## Trouver un bug : rapport de diagnostic
+
+Avantium garde 48 h sur disque (`.storage/avantium.trace`, hors sauvegarde) :
+chaque commande envoyée aux lampes (et son refus éventuel), chaque changement
+d'état d'une lampe avec qui l'a causé (Avantium, un utilisateur, ou
+l'extérieur : appareil, autre intégration, coupure), les avertissements du
+serveur et les erreurs JavaScript du panneau et des cartes. Le journal des
+décisions de chaque pièce est gardé 48 h lui aussi.
+
+Bouton **Rapport de diagnostic** (Diagnostic, en mode Configuration) : télécharge
+un fichier JSON avec tout cela, les réglages et l'état de chaque pièce, et
+affiche les **points à vérifier** trouvés seuls (lampe allumée dans une pièce
+éteinte, minuterie en retard, commandes refusées, rafales, allumages en boucle,
+capteurs indisponibles…). Le même rapport sort par « Télécharger les
+diagnostics » sur la page de l'intégration dans Home Assistant.
+
 ## Développement
 
 - Architecture du code : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

@@ -107,6 +107,7 @@ class AvantiumPanel extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    if (first) import(`./components/shared.js${new URL(import.meta.url).search}`).then((m) => m.reportErrors(hass)).catch(() => {});
     if (first) this._applyRoute();
     const page = this.shadowRoot.querySelector(".page > *");
     if (page) page.hass = hass;

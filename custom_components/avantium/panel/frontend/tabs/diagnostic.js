@@ -143,10 +143,55 @@ class AvantiumTabDiagnostic extends HTMLElement {
         }
         this._render();
         break;
+      case "report":
+        await this._report();
+        break;
+      case "report-close":
+        this._findings = null;
+        this._render();
+        break;
       case "more-info":
         this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: el.dataset.entity }, bubbles: true, composed: true }));
         break;
     }
+  }
+
+  /** Rapport de diagnostic: downloaded as JSON, and its findings shown here. */
+  async _report() {
+    if (this._reporting) return;
+    this._reporting = true;
+    this._render();
+    try {
+      const report = await this._hass.callWS({ type: "avantium/module/update", module: MODULE, changes: { action: "report" } });
+      this._findings = report.findings || [];
+      const stamp = new Date().toISOString().slice(0, 16).replace("T", "-").replace(":", "h");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: `avantium-rapport-${stamp}.json` });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      this._error = null;
+    } catch (err) {
+      this._error = err.message || String(err);
+    }
+    this._reporting = false;
+    this._render();
+  }
+
+  _findingsCard() {
+    const f = this._findings;
+    if (!f) return "";
+    const LEVELS = { bug: ["Bug probable", "mdi:bug-outline"], attention: ["À vérifier", "mdi:alert-outline"], info: ["Pour info", "mdi:information-outline"] };
+    const rows = f.map((x) => {
+      const [label, icon] = LEVELS[x.level] || LEVELS.info;
+      return `<li class="finding ${esc(x.level)}"><ha-icon icon="${icon}"></ha-icon><span><b>${esc(x.title)}</b>${x.room ? ` · ${esc(x.room)}` : ""}<small>${esc(label)} · ${esc(x.detail)}</small></span></li>`;
+    }).join("");
+    return `<div class="card findings" data-key="findings">
+      <h3 class="section">Points à vérifier<button class="link" data-do="report-close">Fermer</button></h3>
+      ${f.length ? `<ul>${rows}</ul>` : `<p class="muted">Rien d'anormal sur les dernières 48 h.</p>`}
+      <p class="muted small">Le rapport complet (réglages, pièces, journal, commandes envoyées, changements des lampes et erreurs des 48 dernières heures) vient d'être téléchargé.</p>
+    </div>`;
   }
 
   _render() {
@@ -163,7 +208,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
         return;
       }
       this._area = room.area_id;
-      body = `${this._toolbar(d, room)}${room.engine ? this._room(d, room) : emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}`;
+      body = `${this._toolbar(d, room)}${this._findingsCard()}${room.engine ? this._room(d, room) : emptyState("mdi:engine-off-outline", "Moteur pas démarré", "Le moteur de cette pièce ne tourne pas encore : vérifiez ses équipements dans la Configuration.")}`;
     }
     morph(this.shadowRoot, `<style>${cardStyles}${STYLES}</style><div class="wrap">${body}${this._error && d ? `<div class="error">${esc(this._error)}</div>` : ""}</div>`);
     for (const [key, top] of scroll) {
@@ -178,6 +223,7 @@ class AvantiumTabDiagnostic extends HTMLElement {
       <div class="tools">
         ${d.simulating ? `<span class="sim"><ha-icon icon="mdi:clock-fast"></ha-icon>Heure simulée ${hm(d.clock)}</span>` : ""}
         <span class="muted small">Référence ${d.reference_k ?? "—"} K · v${esc(d.version)}</span>
+        <button class="chip" data-do="report" ${this._reporting ? "disabled" : ""} title="Télécharge tout ce qui explique les 48 dernières heures, et montre les points à vérifier"><ha-icon icon="mdi:file-download-outline"></ha-icon>${this._reporting ? "Rapport…" : "Rapport de diagnostic"}</button>
         <button class="chip" data-do="pause"><ha-icon icon="${this._paused ? "mdi:play" : "mdi:pause"}"></ha-icon>${this._paused ? "Reprendre" : "En direct"}</button>
       </div>
     </div>`;
@@ -293,6 +339,14 @@ const STYLES = `
   .empty { padding: 40px; text-align: center; color: var(--secondary-text-color); }
   .empty.small { padding: 14px; font-size: 13px; }
   .small { font-size: 12px; }
+  .findings ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .finding { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--av-soft); }
+  .finding ha-icon { flex: none; --mdc-icon-size: 20px; color: var(--secondary-text-color); }
+  .finding.bug ha-icon { color: var(--avantium-danger, #ef5350); }
+  .finding.attention ha-icon { color: var(--avantium-warning, #ffb74d); }
+  .finding span { display: flex; flex-direction: column; gap: 2px; }
+  .finding small { color: var(--secondary-text-color); }
+  .findings { margin-bottom: 16px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   .chips, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: var(--secondary-background-color, #262a33); color: var(--primary-text-color); font: inherit; font-size: 13px; cursor: pointer; }

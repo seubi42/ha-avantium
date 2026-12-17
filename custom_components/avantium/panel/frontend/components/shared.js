@@ -37,6 +37,7 @@ export class ModuleStore {
 
   /** Called with every new hass: first load, push subscription, safety reload. */
   attach(hass) {
+    reportErrors(hass);
     this.hass = hass;
     this.listen();
     if (!this.data && !this.loading && !this.failed) {
@@ -134,4 +135,27 @@ export const toast = (root, text, { error = false, ms } = {}) => {
   el.classList.toggle("show", !!text);
   clearTimeout(el._timer);
   if (text) el._timer = setTimeout(() => el.classList.remove("show"), ms ?? (error ? 5000 : 2500));
+};
+
+/**
+ * JavaScript errors of the panel and the cards go to the server's diagnostic
+ * trace (Rapport de diagnostic). Installed once per page; only errors raised
+ * by Avantium's own files, each message once, 20 at most per page load.
+ */
+export const reportErrors = (hass) => {
+  window.__avantiumErrors ??= { hass: null, seen: new Set(), sent: 0 };
+  const state = window.__avantiumErrors;
+  state.hass = hass;
+  if (state.installed) return;
+  state.installed = true;
+  const send = (message, stack, where) => {
+    if (!/avantium_static|avantium-/.test(`${stack} ${where}`)) return;
+    const key = String(message).slice(0, 200);
+    if (state.seen.has(key) || state.sent >= 20 || !state.hass) return;
+    state.seen.add(key);
+    state.sent += 1;
+    state.hass.callWS({ type: "avantium/diagnostic/client_error", message: String(message).slice(0, 1000), stack: String(stack || "").slice(0, 1500), where: String(where || "").slice(0, 300), page: location.pathname }).catch(() => {});
+  };
+  window.addEventListener("error", (ev) => send(ev.message, ev.error?.stack, `${ev.filename || ""}:${ev.lineno || ""}`));
+  window.addEventListener("unhandledrejection", (ev) => send(ev.reason?.message || ev.reason, ev.reason?.stack, ""));
 };

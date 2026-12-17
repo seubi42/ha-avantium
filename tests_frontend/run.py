@@ -129,7 +129,7 @@ def main() -> int:
         except Exception:  # noqa: BLE001 - no Google Chrome: Playwright's own Chromium
             browser = p.chromium.launch()
         for width, label in ((1400, "large"), (390, "telephone")):
-            ctx = browser.new_context(viewport={"width": width, "height": 900}, locale="fr-FR", timezone_id="Europe/Paris")
+            ctx = browser.new_context(viewport={"width": width, "height": 900}, locale="fr-FR", timezone_id="Europe/Paris", accept_downloads=True)
             for path, needle in VIEWS:
                 path = path.format(prime=prime)
                 if args.only and args.only not in path:
@@ -155,6 +155,20 @@ def main() -> int:
                     kept = page.evaluate("window.__probe && window.__probe.isConnected && window.__probe.value === 'texte en cours'")
                     if not kept:
                         errors.append("le texte en cours a été effacé par un rechargement")
+                # Rapport de diagnostic: downloaded, its findings shown.
+                if not errors and path.endswith("/diagnostic?config=1"):
+                    try:
+                        with page.expect_download(timeout=5000) as dl:
+                            page.locator("button[data-do=report]").click()
+                        if not dl.value.suggested_filename.startswith("avantium-rapport-"):
+                            errors.append(f"rapport : nom de fichier {dl.value.suggested_filename}")
+                        page.wait_for_timeout(300)
+                        if "points à vérifier" not in page.evaluate(DEEP_TEXT).lower():
+                            errors.append("rapport : « Points à vérifier » absent")
+                    except Exception as err:  # noqa: BLE001
+                        errors.append(f"rapport : {err}")
+                if not errors:
+                    errors += [f"erreur envoyée au serveur : {e['message']}" for e in page.evaluate("window.__test.clientErrors")]
                 if shots:
                     page.screenshot(path=str(shots / f"{label}{path.replace('/', '_').replace('?', '_')}.png"), full_page=True)
                 status = "OK " if not errors else "ÉCHEC"

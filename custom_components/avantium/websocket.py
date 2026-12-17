@@ -31,6 +31,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_module_update)
     websocket_api.async_register_command(hass, ws_module_preview)
     websocket_api.async_register_command(hass, ws_room_history)
+    websocket_api.async_register_command(hass, ws_client_error)
 
 
 def _unauthorized(connection, msg) -> None:
@@ -181,3 +182,24 @@ def ws_room_history(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
         connection.send_result(msg["id"], module.history(msg["area_id"]))
     except ValueError as err:
         connection.send_error(msg["id"], "not_managed", str(err))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avantium/diagnostic/client_error",
+        vol.Required("message"): str,
+        vol.Optional("where"): str,
+        vol.Optional("stack"): str,
+        vol.Optional("page"): str,
+    }
+)
+@callback
+def ws_client_error(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """A JavaScript error of the panel or a card, kept in the diagnostic trace (any user)."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    diagnostic = entries[0].runtime_data.modules.get("diagnostic") if entries else None
+    trace = getattr(diagnostic, "trace_log", None)
+    if trace is not None:
+        trace.error("panneau", msg["message"][:1000], where=msg.get("where"), stack=msg.get("stack", "")[:1500],
+                    page=msg.get("page"), admin="oui" if connection.user.is_admin else "non")
+    connection.send_result(msg["id"])
