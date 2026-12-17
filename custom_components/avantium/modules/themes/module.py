@@ -15,7 +15,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.entity import Entity
 
 from ...const import DOMAIN
-from ...core.theme_defaults import wled_rule
+from ...core.theme_defaults import EFFECTS_ADDED_0_59, EFFECTS_REMOVED_0_59, effect_keys, wled_rule
 from ...core.themes import DEFAULT_IDS, DEFAULT_THEMES, WLED, validate_theme
 from ...module import AvantiumModule
 
@@ -44,8 +44,9 @@ class ThemesModule(AvantiumModule):
         added = [copy.deepcopy(t) for t in DEFAULT_THEMES if t["id"] not in seeded and t["id"] not in ids]
         self.themes.extend(added)
         self._seeded = sorted(seeded | set(DEFAULT_IDS))
+        migrated |= self._seed_effects(stored)
         if added or migrated or "seeded" not in stored:
-            self.runtime.store.save_section(self.key, {"themes": self.themes, "seeded": self._seeded})
+            self._store()
         if (rooms := self.runtime.modules.get("rooms")) is not None:
             self._listeners.append(rooms.themes_changed)
 
@@ -66,8 +67,48 @@ class ThemesModule(AvantiumModule):
     def get(self, theme_id: str) -> dict[str, Any] | None:
         return next((t for t in self.themes if t["id"] == theme_id), None)
 
+    def _seed_effects(self, stored: dict[str, Any]) -> bool:
+        """Govee effects added to a supplied ambiance reach the stored copy once.
+
+        An effect the user removed later is not put back (`seeded_effects`
+        remembers what was already proposed). True when something changed.
+        """
+        defaults = effect_keys(DEFAULT_THEMES)
+        if "seeded_effects" in stored:
+            seeded = set(stored["seeded_effects"])
+            removed: set[str] = set()
+        elif "themes" in stored:  # store older than v0.59
+            seeded = defaults - EFFECTS_ADDED_0_59
+            removed = EFFECTS_REMOVED_0_59
+        else:  # fresh install: the defaults are already there
+            seeded, removed = set(defaults), set()
+        changed = "seeded_effects" not in stored
+        by_id = {t["id"]: t for t in self.themes}
+        for key in sorted(defaults - seeded):
+            theme_id, model, effect = key.split("|", 2)
+            rule = next((r for r in by_id.get(theme_id, {}).get("models", []) if r.get("model") == model), None)
+            # A deleted ambiance or model rule stays deleted.
+            if rule is not None and effect not in rule["effects"]:
+                rule["effects"].append(effect)
+                changed = True
+        for key in removed:
+            theme_id, model, effect = key.split("|", 2)
+            theme = by_id.get(theme_id)
+            for rule in list((theme or {}).get("models", [])):
+                if rule.get("model") == model and effect in rule.get("effects", []):
+                    rule["effects"].remove(effect)
+                    if not rule["effects"]:
+                        theme["models"].remove(rule)
+                    changed = True
+        self._seeded_effects = sorted(seeded | defaults)
+        return changed
+
+    def _store(self) -> None:
+        self.runtime.store.save_section(self.key, {"themes": self.themes, "seeded": self._seeded,
+                                                   "seeded_effects": self._seeded_effects})
+
     def _save(self) -> None:
-        self.runtime.store.save_section(self.key, {"themes": self.themes, "seeded": self._seeded})
+        self._store()
         for listener in list(self._listeners):
             listener()
 

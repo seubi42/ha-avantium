@@ -101,7 +101,7 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
     _amb("miami", "Miami", "mdi:palm-tree", "#ff2d95",
          ["#ff2d95", "#00e5ff", "#ff8a3d", "#8a2be2", "#ffd23f"], 30, None,
          ["Aurora", "Sunset Glow", "Rainbow", "Dreamlike"],
-         ["Neon City", "Cyber", "Sunset Beach", "Aurora", "Dance Party"], [], rotate=2),
+         ["Neon City", "Cyber", "Sunset Beach", "Aurora", "Dance Party", "Sunset Glow"], [], rotate=2),
     _amb("ocean", "Océan", "mdi:waves", "#1e88e5",
          ["#0077be", "#00a3cc", "#004e7c"], 90, None,
          ["Ocean", "Wave", "Lake"], ["Ocean", "Waterfall", "River", "Jellyfish"], ["Ocean", "Wave"], rotate=15),
@@ -112,18 +112,18 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
          ["Forest", "Firefly", "Grassland"], rotate=15),
     _amb("aurore_boreale", "Aurore boréale", "mdi:shimmer", "#26c6da",
          ["#00e5a0", "#26c6da", "#7c4dff", "#1de9b6"], 60, None,
-         ["Aurora", "Sky"], ["Aurora", "Glacier", "Snowy Mountain"], ["Aurora"], rotate=10),
+         ["Aurora", "Sky"], ["Aurora", "Glacier", "Snowy Mountain", "Night"], ["Aurora"], rotate=10),
     _amb("riviere", "Rivière", "mdi:waterfall", "#29b6f6",
          ["#4fc3f7", "#0288d1", "#80deea", "#26a69a"], 90, 4000,
          ["Lake", "Wave"], ["Waterfall", "River", "Lotus Pond"], ["Clear lake", "Stream", "Wave"], rotate=15),
     _amb("ciel_nuages", "Ciel et nuages", "mdi:weather-partly-cloudy", "#90caf9",
          ["#90caf9", "#e3f2fd", "#64b5f6", "#bbdefb"], 150, 5000,
          ["Sky", "Dreamlike", "Dreamland"],
-         ["Cumulus", "Cirrocumulus", "Altocumulus", "Floating Mist"],
+         ["Cumulus", "Cirrocumulus", "Altocumulus", "Floating Mist", "Summer"],
          ["Colorful Clouds", "Blue Sky & White Clouds", "Skyline"], rotate=20),
     _amb("desert", "Désert", "mdi:cactus", "#e0a050",
          ["#e6a04f", "#c96a2b", "#f3cf8a", "#a0522d"], 120, 2700,
-         ["Desert", "Karst Cave"], ["Desert", "Delicate Arch", "The Pyramids", "Sunlit Golden Mountain"],
+         ["Desert", "Karst Cave"], ["Desert", "Delicate Arch", "The Pyramids", "Sunlit Golden Mountain", "Sunset"],
          ["Desert"], rotate=20),
     _amb("volcan", "Volcan", "mdi:volcano-outline", "#e53935",
          ["#d50000", "#ff3d00", "#ff9100", "#5d1000"], 45, None,
@@ -137,7 +137,7 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
          ["Sunrise", "Morning"], ["Sunrise", "Morning", "Morning Mist"], ["Sunrise", "Morning"], rotate=20),
     _amb("coucher_soleil", "Coucher de soleil", "mdi:weather-sunset-down", "#ff7043",
          ["#ff5722", "#ff9800", "#e91e63", "#7b1fa2"], 120, 2200,
-         ["Sunset", "Sunset Glow"], ["Sunset", "Sunset Glow", "Sunset Tide", "Sunset Beach"],
+         ["Sunset", "Sunset Glow"], ["Sunset", "Sunset Glow", "Sunset Tide", "Sunset Beach", "Windmill"],
          ["Sunset", "Sunset Glow", "Sunset B", "Twilight", "Dusk"], rotate=15),
     _amb("nuit_etoilee", "Nuit étoilée", "mdi:star-shooting-outline", "#3949ab",
          ["#1a237e", "#3949ab", "#5c6bc0", "#0d1b4c"], 150, None,
@@ -151,17 +151,17 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
     # --- seasons
     _amb("printemps", "Printemps", "mdi:flower", "#f48fb1",
          ["#f8bbd0", "#aed581", "#fff59d", "#f48fb1"], 120, 3500,
-         ["Spring", "Cherry blossoms", "Falling Petals", "Spring Wind"], ["Spring", "Flower Field", "Lotus Pond"],
+         ["Spring", "Cherry blossoms", "Falling Petals", "Spring Wind"], ["Spring", "Flower Field", "Lotus Pond", "Sunflower"],
          ["Spring", "Dandelion", "Flower Field"], rotate=15),
     _amb("ete", "Été", "mdi:sunglasses", "#ffca28",
          ["#ffca28", "#ff7043", "#29b6f6", "#ffee58"], 90, 4000,
-         ["Summer"], ["Summer", "Sunny Beach", "Sunshine", "Sunny"], ["Summer", "Sunny", "Green Wheat Field"], rotate=15),
+         ["Summer"], ["Summer", "Sunny Beach", "Sunshine", "Sunny", "Ocean", "Sunflower"], ["Summer", "Sunny", "Green Wheat Field"], rotate=15),
     _amb("automne", "Automne", "mdi:leaf-maple", "#ef6c00",
          ["#bf360c", "#ef6c00", "#ffb300", "#6d4c41"], 120, 2400,
-         ["Fall"], ["Fall", "Falling Leaves"], ["Fall", "Cornfield", "Haystack", "Rustling leaves"], rotate=15),
+         ["Fall"], ["Fall", "Falling Leaves", "Windmill", "Sunset"], ["Fall", "Cornfield", "Haystack", "Rustling leaves"], rotate=15),
     _amb("hiver", "Hiver", "mdi:snowflake", "#81d4fa",
          ["#e1f5fe", "#81d4fa", "#b3e5fc", "#4fc3f7"], 150, 5000,
-         ["Winter", "Snow flake", "Snow House"], ["Winter", "Accumulated Snow", "Snowy Mountain", "Winter Cottage"],
+         ["Winter", "Snow flake", "Snow House"], ["Winter", "Accumulated Snow", "Snowy Mountain", "Winter Cottage", "Lunar Eclipse"],
          ["Winter"], rotate=15),
     # --- moods
     _amb("zen", "Zen", "mdi:meditation", "#81c784",
@@ -170,7 +170,7 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
          ["Meditation", "Relax", "Peaceful", "Soothing"], rotate=30),
     _amb("cocooning", "Cocooning", "mdi:coffee-outline", "#ffab70",
          ["#ff9e57", "#ffcc80", "#d9825b"], 300, 2200,
-         ["Leisure", "Accompany", "Dreamland"], ["Winter Cottage", "Beachside Cottage", "Peaceful"],
+         ["Leisure", "Accompany", "Dreamland"], ["Winter Cottage", "Beachside Cottage", "Peaceful", "Windmill"],
          ["Mild", "Care", "Herbal", "Sweet"], rotate=30),
     _amb("romantique", "Romantique", "mdi:heart-outline", "#e91e63",
          ["#e91e63", "#ad1457", "#ff80ab", "#7b1fa2"], 120, 2200,
@@ -181,7 +181,7 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
          ["Mysterious", "Night"], ["Night", "Mysterious"], ["Night", "Blue"], rotate=60),
     _amb("veilleuse", "Veilleuse", "mdi:lightbulb-night-outline", "#ff8f00",
          ["#ff6f00", "#ff8f00"], 600, 1800,
-         ["Night Light"], ["Night"], ["Night Light"], rotate=120, animate=False),
+         ["Night Light"], [], ["Night Light"], rotate=120, animate=False),
     # --- party
     _amb("fete", "Fête", "mdi:party-popper", "#ff4081",
          ["#ff4081", "#7c4dff", "#00e5ff", "#ffea00", "#76ff03"], 30, None,
@@ -223,3 +223,22 @@ DEFAULT_THEMES: list[dict[str, Any]] = [
 ]
 
 DEFAULT_IDS: list[str] = [t["id"] for t in DEFAULT_THEMES]
+
+
+def effect_keys(themes: list[dict[str, Any]]) -> set[str]:
+    """« id|MODEL|effect » for every Govee effect of these ambiances."""
+    return {f"{t['id']}|{r['model']}|{e}" for t in themes for r in t.get("models", []) for e in r.get("effects", [])}
+
+
+# Effects added to supplied ambiances after v0.58 (Seb's favourite scenes of
+# the Ceiling Light Ultra, sorted by their colours, 17/12). Stores older than
+# the `seeded_effects` list get them once; later additions need no entry here:
+# any supplied effect missing from `seeded_effects` is proposed once.
+EFFECTS_ADDED_0_59: set[str] = {
+    "miami|H1270|Sunset Glow", "aurore_boreale|H1270|Night", "ciel_nuages|H1270|Summer",
+    "desert|H1270|Sunset", "coucher_soleil|H1270|Windmill", "printemps|H1270|Sunflower",
+    "ete|H1270|Ocean", "ete|H1270|Sunflower", "automne|H1270|Windmill", "automne|H1270|Sunset",
+    "hiver|H1270|Lunar Eclipse", "cocooning|H1270|Windmill",
+}
+# Removed once from stored copies (Night is sky blue: wrong for the Veilleuse).
+EFFECTS_REMOVED_0_59: set[str] = {"veilleuse|H1270|Night"}
