@@ -576,13 +576,16 @@ class AvantiumTabRooms extends HTMLElement {
     if (this._curveDrag) { this._curvePending = true; return; }
     if (this._orderDragging) return; // keep the row under the finger while it is dragged
     if (this._cmd && this.shadowRoot.querySelector("dialog.cmd-pop[open]")) { this._fillCmd(); return; }
-    // A room popup is open on the plan: moving the card would close it. Refresh later.
-    const openPlan = this.shadowRoot.querySelector("avantium-plan-card");
-    if (openPlan?.shadowRoot?.querySelector("dialog[open]")) {
-      openPlan.hass = this._hass;
-      if (!openPlan._waitClose) {
-        openPlan._waitClose = true;
-        openPlan.shadowRoot.querySelector("dialog[open]").addEventListener("close", () => { openPlan._waitClose = false; setTimeout(() => this._render()); }, { once: true });
+    // A popup is open (a card's, the plan's, the YAML one): rebuilding the page
+    // would destroy it and close it a few seconds after it opened (periodic
+    // refresh). The cards keep updating themselves; the page refreshes on close.
+    const openDlg = this._openDialog();
+    if (openDlg) {
+      this.shadowRoot.querySelectorAll("[data-card], avantium-plan-card, avantium-tab-diagnostic, avantium-room-history").forEach((el) => { el.hass = this._hass; });
+      if (this._showsCards()) this._updateLive();
+      if (!openDlg._avWaitClose) {
+        openDlg._avWaitClose = true;
+        openDlg.addEventListener("close", () => { openDlg._avWaitClose = false; setTimeout(() => this._render()); }, { once: true });
       }
       return;
     }
@@ -621,6 +624,18 @@ class AvantiumTabRooms extends HTMLElement {
         this.shadowRoot.querySelector(".toast")?.classList.remove("show");
       }, 2500);
     }
+  }
+
+  /** The open popup of this page, if any: its own or one inside an embedded card. */
+  _openDialog() {
+    const root = this.shadowRoot;
+    const own = root.querySelector("dialog[open]");
+    if (own) return own;
+    for (const el of root.querySelectorAll("[data-card], avantium-plan-card, avantium-tab-diagnostic, avantium-room-history")) {
+      const dlg = el.shadowRoot?.querySelector("dialog[open]");
+      if (dlg) return dlg;
+    }
+    return null;
   }
 
   _skeleton() {
