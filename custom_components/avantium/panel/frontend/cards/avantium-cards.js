@@ -170,10 +170,15 @@ export const airBubble = (hass, r) => {
   const sum = r?.air?.summary;
   if (!sum?.metric) return null;
   const s = r.air.sensors.find((x) => x.metric === sum.metric);
-  if (!s) return null;
+  const t = r.air.sensors.find((x) => x.metric === "temperature"), h = r.air.sensors.find((x) => x.metric === "humidity");
+  const climate = sum.metric === "climate" && t && h;
+  if (!s && !climate) return null;
   const lines = r.air.sensors.map((x) => `${AIR_NAMES[x.metric]} : ${airValue(hass, x)}`);
   const advice = sum.issues.map((i) => i.advice);
-  return { level: sum.level, metric: sum.metric, icon: AIR_ICONS[sum.metric], value: airValue(hass, s), text: sum.text,
+  // Temperature and humidity side by side: « 21° 47% ».
+  const short = (x) => { const v = Number(hass?.states?.[x.entity_id]?.state ?? x.value); return Number.isFinite(v) ? Math.round(v) : "—"; };
+  const value = climate ? `${short(t)}° ${short(h)}%` : airValue(hass, s);
+  return { level: sum.level, metric: sum.metric, icon: climate ? "mdi:home-thermometer-outline" : AIR_ICONS[sum.metric], value, text: sum.text,
     title: [sum.level === "ok" ? "Qualité de l'air : dans les recommandations" : sum.text, ...lines, ...advice].join("\n") };
 };
 const ago = (iso) => {

@@ -55,11 +55,13 @@ class AirMixin:
             show = air.validate_show(stored.get("show", air.DEFAULT_SHOW))
         except ValueError:
             show = air.DEFAULT_SHOW
+        if not stored.get("show_set"):
+            show = air.DEFAULT_SHOW  # never chosen by hand: follows the default (0.45 saved « humidity »)
         rooms = {
             str(area): {m: str(e) for m, e in per.items() if m in air.METRICS and e}
             for area, per in (stored.get("rooms") or {}).items() if isinstance(per, dict)
         }
-        self._air = {"thresholds": thresholds, "show": show, "rooms": {k: v for k, v in rooms.items() if v},
+        self._air = {"thresholds": thresholds, "show": show, "show_set": bool(stored.get("show_set")), "rooms": {k: v for k, v in rooms.items() if v},
                      "sync": [str(a) for a in (stored.get("sync") or [])]}
 
     def _stop_air(self) -> None:
@@ -227,6 +229,7 @@ class AirMixin:
             self._air["thresholds"] = air.validate_thresholds(values, self._air["thresholds"])
             if show is not None:
                 self._air["show"] = air.validate_show(show)
+                self._air["show_set"] = True
         elif action == "reset_air_settings":
             keys = changes.get("keys")
             if keys:
@@ -234,6 +237,7 @@ class AirMixin:
             else:
                 self._air["thresholds"] = dict(air.DEFAULTS)
                 self._air["show"] = air.DEFAULT_SHOW
+                self._air["show_set"] = False
         elif action == "set_air_sensor":
             area_id = self._room(changes["area_id"]).area.id
             metric = changes.get("metric")

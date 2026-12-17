@@ -6,7 +6,7 @@ particles, humidity, temperature), picks one per measure (a dedicated air
 sensor first) and says, measure by measure, whether it is within the house's
 recommendations: ``ok`` (green), ``warn`` (orange) or ``alert`` (red).
 
-A bubble on the room shows the humidity while everything is fine, and the
+A bubble on the room shows temperature and humidity while everything is fine, and the
 measure that needs attention otherwise. Thresholds come from the general
 settings (house values, recommended defaults); each level ends only once the
 value is back past its threshold by a small margin, so the bubble does not
@@ -73,8 +73,9 @@ RANGES: dict[str, tuple[float, float, float]] = {
 MARGINS: dict[str, float] = {CO2: 50, VOC: 10, HCHO: 2, PM25: 2, HUMIDITY: 1.5, TEMPERATURE: 0.3}
 # VOC given as an index (Sensirion, 0-500, no unit): fixed scale.
 VOC_INDEX = (150, 250)
-SHOW_CHOICES = (HUMIDITY, TEMPERATURE, CO2, NONE)
-DEFAULT_SHOW = HUMIDITY
+CLIMATE = "climate"  # temperature and humidity side by side: « 21° 47% »
+SHOW_CHOICES = (CLIMATE, HUMIDITY, TEMPERATURE, CO2, NONE)
+DEFAULT_SHOW = CLIMATE
 
 # What the bubble says when a measure is out of its recommendations.
 ADVICE: dict[tuple[str, str], str] = {
@@ -185,7 +186,7 @@ def validate_thresholds(changes: dict[str, Any], current: dict[str, float] | Non
 
 def validate_show(value: Any) -> str:
     if value not in SHOW_CHOICES:
-        raise ValueError("Valeur affichée : humidity, temperature, co2 ou none")
+        raise ValueError("Valeur affichée : climate, humidity, temperature, co2 ou none")
     return str(value)
 
 
@@ -267,7 +268,8 @@ def summary(levels: dict[str, dict[str, Any]], show: str) -> dict[str, Any] | No
     """The room's bubble, None when the room has no air sensor at all.
 
     ``metric`` is the measure the bubble shows: the worst one out of its
-    recommendations, otherwise the one chosen in Général (humidity by default).
+    recommendations, otherwise the one chosen in Général (temperature and
+    humidity together by default, ``climate``, or the one of the two the room has).
     """
     if not levels:
         return None
@@ -282,8 +284,10 @@ def summary(levels: dict[str, dict[str, Any]], show: str) -> dict[str, Any] | No
         metric = issues[0]["metric"]
     elif show == NONE:
         metric = None
+    elif show == CLIMATE and HUMIDITY in readable and TEMPERATURE in readable:
+        metric = CLIMATE
     else:
-        metric = show if show in readable else (HUMIDITY if HUMIDITY in readable else (readable[0] if readable else None))
+        metric = show if show in readable else next((m for m in (HUMIDITY, TEMPERATURE) if m in readable), readable[0] if readable else None)
     return {
         "level": issues[0]["level"] if issues else OK,
         "metric": metric,

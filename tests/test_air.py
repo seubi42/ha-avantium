@@ -88,6 +88,10 @@ def test_summary() -> None:
     sensors = {a.HUMIDITY: _e("h", a.HUMIDITY, "52.2", unit="%"), a.CO2: _e("c", a.CO2, "367", unit="ppm")}
     s = a.summary(a.evaluate(sensors, T), a.HUMIDITY)
     assert s["level"] == a.OK and s["metric"] == a.HUMIDITY and s["text"] == "Air sain"
+    # Temperature and humidity together, or the one the room has.
+    assert a.summary(a.evaluate(sensors, T), a.CLIMATE)["metric"] == a.HUMIDITY
+    both = {**sensors, a.TEMPERATURE: _e("t", a.TEMPERATURE, "21", unit="°C")}
+    assert a.summary(a.evaluate(both, T), a.CLIMATE)["metric"] == a.CLIMATE
     sensors[a.CO2] = _e("c", a.CO2, "1700", unit="ppm")
     s = a.summary(a.evaluate(sensors, T), a.HUMIDITY)
     assert s["level"] == a.ALERT and s["metric"] == a.CO2 and s["text"] == "Aérer"
@@ -147,7 +151,7 @@ async def test_room_bubble(hass: HomeAssistant, air_sensor, entry, hass_ws_clien
     picked = {s["metric"]: s["entity_id"] for s in room["air"]["sensors"]}
     assert picked["co2"] == ids["co2"] and picked["hcho"] == ids["formaldehyd"]
     assert picked["humidity"] == ids["humidity"]  # the air box beats the screen sensor
-    assert room["air"]["summary"]["level"] == "ok" and room["air"]["summary"]["metric"] == "humidity"
+    assert room["air"]["summary"]["level"] == "ok" and room["air"]["summary"]["metric"] == "climate"
 
     hass.states.async_set(ids["co2"], "1250", {"device_class": "carbon_dioxide", "unit_of_measurement": "ppm"})
     await hass.async_block_till_done()

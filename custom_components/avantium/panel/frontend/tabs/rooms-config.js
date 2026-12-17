@@ -149,7 +149,7 @@ export class ConfigMethods {
         <label class="toggle"><input type="checkbox" id="air-sync" data-do="air-sync" ${air.sync ? "checked" : ""}></label></div>` : "";
     return `<div class="card air-card">
       <div class="kind-head"><ha-icon icon="mdi:air-filter"></ha-icon><h2>Qualité de l'air</h2>${head}</div>
-      <p class="subtitle">${helpText("Avantium repère tout seul les capteurs de la pièce : CO₂, COV, formaldéhyde, particules fines, humidité et température. Une pastille discrète s'affiche sur la pièce, avec l'humidité en vert tant que tout va bien ; elle passe en orange ou en rouge dès qu'une mesure sort des recommandations. Les seuils se règlent pour toute la maison dans Général › Qualité de l'air.")}</p>
+      <p class="subtitle">${helpText("Avantium repère tout seul les capteurs de la pièce : CO₂, COV, formaldéhyde, particules fines, humidité et température. Une pastille discrète s'affiche sur la pièce, avec la température et l'humidité en vert tant que tout va bien ; elle passe en orange ou en rouge dès qu'une mesure sort des recommandations. Les seuils se règlent pour toute la maison dans Général › Qualité de l'air.")}</p>
       ${metrics.length ? `<div class="air-list">${metrics.map(row).join("")}</div>`
         : `<p class="empty small">Aucun capteur de qualité de l'air, d'humidité ou de température dans cette pièce. Dès qu'un capteur rangé ici apparaît dans Home Assistant, il est pris en compte.</p>`}
       ${comfort}

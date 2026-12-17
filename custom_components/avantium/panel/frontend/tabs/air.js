@@ -20,7 +20,7 @@ const CARDS = [
   { m: "humidity", title: "Humidité", text: "Confortable entre 40 et 60 %. Au-dessus de 70 %, moisissures et acariens se développent ; sous 30 %, l'air sec irrite la gorge et les yeux.", two: true },
   { m: "temperature", title: "Température", text: "Repères de confort de l'ADEME : environ 19 °C dans les pièces de vie, 16 à 17 °C dans les chambres. La pastille signale une pièce trop froide ou trop chaude pour la maison.", two: true },
 ];
-const SHOW = [["humidity", "Humidité"], ["temperature", "Température"], ["co2", "CO₂"], ["none", "Rien"]];
+const SHOW = [["climate", "Température et humidité"], ["humidity", "Humidité"], ["temperature", "Température"], ["co2", "CO₂"], ["none", "Rien"]];
 
 class AvantiumAirSettings extends HTMLElement {
   constructor() {

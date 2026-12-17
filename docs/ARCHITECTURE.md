@@ -445,8 +445,8 @@ Règles pures dans `core/air.py`, suivi dans `modules/rooms/air.py` (mixin
   dans `DEFAULTS`. Hystérésis par mesure (`MARGINS`) : un niveau ne cesse
   qu'une fois la valeur repassée de ce pas sous le seuil.
 - **Pastille** : `air.summary` de chaque pièce (`None` sans capteur) : niveau,
-  mesure montrée (la pire, sinon celle choisie dans Général, l'humidité par
-  défaut), conseils. Le serveur ne prévient le panneau que quand un niveau
+  mesure montrée (la pire, sinon celle choisie dans Général, température et humidité ensemble par
+  défaut, `climate`), conseils. Le serveur ne prévient le panneau que quand un niveau
   change ; les valeurs sont lues en direct dans `hass.states` par les cartes
   (`airBubble` dans `cards/avantium-cards.js`).
 - **Écran du capteur** (`set_air_sync`, par pièce) : les entités `number`
