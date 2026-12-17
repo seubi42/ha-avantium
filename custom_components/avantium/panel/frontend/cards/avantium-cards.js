@@ -341,7 +341,7 @@ class AvantiumCard extends HTMLElement {
     const has = (b) => show.includes(b);
     const coversHere = has("covers") && r.engine.covers?.entities?.length;
     const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._unreachChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
-    const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") ? this._lightsD(r, true) : ""].join("");
+    const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") && !has("dimmer") ? this._lightsD(r, true) : ""  /* the dimmer's settings button already opens the lamps */].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
       <div class="cols" data-key="cols"><div class="col" data-key="col-a">
