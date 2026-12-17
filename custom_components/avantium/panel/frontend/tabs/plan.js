@@ -11,7 +11,7 @@ const V = new URL(import.meta.url).search;
 const { cardStyles } = await import(`../components/theme.js${V}`);
 const { planSvg, openingEnds, setPlanData } = await import(`../cards/avantium-plan.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const TOOLS = [

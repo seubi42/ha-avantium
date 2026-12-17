@@ -15,7 +15,7 @@ const { EDITOR_STYLES, roomStore } = await import(`./avantium-cards.js${V}`);
 const { planState, loadPlan } = await import(`./avantium-plan.js${V}`);
 const { plantsStore } = await import(`./avantium-plants.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 
 // ---------------------------------------------------------------- helpers
 const seg = (key, options, value) =>

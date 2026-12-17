@@ -22,8 +22,8 @@
  */
 const V = new URL(import.meta.url).search;
 const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
+const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "covers"];
 const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets", air: "Qualité de l'air" };
 const DEFAULT_ICONS = { room: "mdi:home-lightbulb-outline", power: "mdi:power", ambiance: "mdi:palette-outline", dimmer: "mdi:knob", presence: "mdi:motion-sensor", lights: "mdi:lightbulb-group-outline" };
@@ -55,86 +55,20 @@ const SUB_DEFAULT = ["presence", "covers", "ambiance"];
 
 // ------------------------------------------------------------------ store
 /** One store per HA connection, shared by the panel and every card. */
-class RoomStore {
-  constructor() {
-    this.data = null;
-    this.subs = new Set();
-    this.sig = "";
-    this.at = 0;
-  }
-
-  attach(hass) {
-    this.hass = hass;
-    this.listen();
-    if (!this.data && !this.loading) {
-      this.load();
-      return;
-    }
-    if (!this.data) return;
-    // Reload when an Avantium room entity changes (engine decisions), or every 30 s.
+class RoomStore extends ModuleStore {
+  /** Without server push: reload when an Avantium room entity changes (engine decisions). */
+  signature(hass) {
     const ids = this.data.rooms.flatMap((r) => r.engine_entities || []);
-    const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.current_option ?? ""}` : ""; }).join(";");
-    if ((sig !== this.sig || Date.now() - this.at > 30_000) && !this.loading && !this.timer) {
-      this.timer = setTimeout(() => { this.timer = null; this.load(); }, sig !== this.sig ? 400 : 0);
-    }
-    this.sig = sig;
-  }
-
-  /** Server push: Avantium says when its data changed, the store reloads it. */
-  listen() {
-    if (this.listening || typeof this.hass?.connection?.subscribeMessage !== "function") return;
-    this.listening = true;
-    this.hass.connection
-      .subscribeMessage(() => this.reloadSoon(), { type: "avantium/module/subscribe", module: "rooms" })
-      .catch(() => {}); // older server: the 30 s polling below still applies
-  }
-
-  reloadSoon() {
-    if (this.timer) return;
-    this.timer = setTimeout(() => { this.timer = null; this.load(); }, 150);
-  }
-
-  async load() {
-    if (!this.hass) return;
-    this.loading = true;
-    try {
-      this.set(await this.hass.callWS({ type: "avantium/module/get", module: "rooms" }));
-      this.error = null;
-    } catch (err) {
-      this.error = err.message || String(err);
-      this.subs.forEach((f) => f());
-    }
-    this.loading = false;
-  }
-
-  set(data) {
-    if (!data || data === this.data) return;
-    this.data = data;
-    this.at = Date.now();
-    this.subs.forEach((f) => f());
-  }
-
-  subscribe(fn) {
-    this.subs.add(fn);
-    return () => this.subs.delete(fn);
+    return ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.current_option ?? ""}` : ""; }).join(";");
   }
 
   room(area) {
     return this.data?.rooms.find((r) => r.area_id === area || r.name.toLowerCase() === String(area).toLowerCase());
   }
-
-  async act(changes) {
-    const data = await this.hass.callWS({ type: "avantium/module/update", module: "rooms", changes });
-    this.set(data);
-    return data;
-  }
 }
 
-window.__avantiumStores ||= new Map();
 export const roomStore = (hass) => {
-  const key = hass.connection || "default";
-  if (!window.__avantiumStores.has(key)) window.__avantiumStores.set(key, new RoomStore());
-  const store = window.__avantiumStores.get(key);
+  const store = sharedStore(hass, "rooms", RoomStore);
   store.hass = hass;
   return store;
 };

@@ -9,16 +9,18 @@
  *  commands     last light commands sent (count, failures)
  *  journal      latest decisions, newest first
  *
- * Read-only: it polls the server every 2 s while open (pausable). The only
- * action is clearing the journal.
+ * Read-only: it reloads when the rooms change (server push) or when one of the
+ * room's lamps or sensors changes in HA, at most every 2 s, with a 2 min safety
+ * net (pausable). The only action is clearing the journal.
  */
 const V = new URL(import.meta.url).search;
 const { cardStyles, kelvinToHex, emptyState } = await import(`../components/theme.js${V}`);
 
 const MODULE = "diagnostic";
-const POLL_MS = 2000;
+const MIN_GAP_MS = 2000;
+const FALLBACK_MS = 120_000;
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc, watchModule } = await import(`../components/shared.js${V}`);
 /** Wall-clock time of a local ISO string sent by the server. */
 const hms = (iso) => (iso ? iso.split("T")[1].slice(0, 8) : "—");
 const hm = (iso) => (iso ? iso.split("T")[1].slice(0, 5) : "—");
@@ -58,6 +60,35 @@ class AvantiumTabDiagnostic extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (first) this._load();
+    if (!this._watching && this.isConnected) this._watch();
+    // A lamp or sensor of the room moved: the "real" column changes.
+    const sig = this._watched().map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.last_updated}` : ""; }).join(";");
+    if (sig !== this._sig) {
+      if (this._sig !== undefined) this._soon();
+      this._sig = sig;
+    }
+  }
+
+  _watch() {
+    this._watching = true;
+    watchModule(this._hass, "rooms", () => this._soon()).then((unsub) => {
+      if (this._watching) this._unwatch = unsub;
+      else unsub?.();
+    });
+  }
+
+  _watched() {
+    const rooms = this._data?.rooms || [];
+    const r = rooms.find((x) => x.area_id === this._area) || rooms[0];
+    const e = r?.engine;
+    return e ? [...(e.lamps || []), ...(e.sensors || [])].map((x) => x.entity_id) : [];
+  }
+
+  /** Reload soon, never more than once every 2 s. */
+  _soon() {
+    if (this._paused || this._soonTimer) return;
+    const wait = Math.max(150, MIN_GAP_MS - (Date.now() - (this._loadedAt || 0)));
+    this._soonTimer = setTimeout(() => { this._soonTimer = null; if (!document.hidden) this._load(); }, wait);
   }
 
   connectedCallback() {
@@ -65,16 +96,23 @@ class AvantiumTabDiagnostic extends HTMLElement {
     this._fixed = this.getAttribute("area");
     if (this._fixed) this._area = this._fixed;
     if (this._data) this._render();
-    this._timer = setInterval(() => { if (!this._paused && !document.hidden) this._load(); }, POLL_MS);
+    this._timer = setInterval(() => { if (!this._paused && !document.hidden) this._load(); }, FALLBACK_MS);
+    if (this._hass && !this._watching) this._watch();
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
     this._timer = null;
+    clearTimeout(this._soonTimer);
+    this._soonTimer = null;
+    this._watching = false;
+    this._unwatch?.();
+    this._unwatch = null;
   }
 
   async _load() {
     if (!this._hass) return;
+    this._loadedAt = Date.now();
     try {
       this._data = lastData = await this._hass.callWS({ type: "avantium/module/get", module: MODULE });
       this._error = null;

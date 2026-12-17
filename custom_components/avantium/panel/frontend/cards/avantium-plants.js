@@ -14,8 +14,8 @@
  */
 const V = new URL(import.meta.url).search;
 const { cardStyles, paintRanges, helpText } = await import(`../components/theme.js${V}`);
+const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (v, d = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
 
 export const PLANT_COLORS = { ok: "#7bd88f", thirst: "#ffb547", dry: "#ef5350", wet: "#4fc3f7", watered: "#7bd88f", unknown: "#8b95a5" };
@@ -62,60 +62,13 @@ export const agoText = (iso) => {
 };
 
 // ------------------------------------------------------------------ store
-class PlantsStore {
-  constructor() {
-    this.data = null;
-    this.subs = new Set();
-  }
-
-  attach(hass) {
-    this.hass = hass;
-    if (!this.listening && typeof hass?.connection?.subscribeMessage === "function") {
-      this.listening = true;
-      hass.connection.subscribeMessage(() => this.reloadSoon(), { type: "avantium/module/subscribe", module: "plants" }).catch(() => {});
-    }
-    if (!this.data && !this.loading && !this.failed) this.load();
-  }
-
-  reloadSoon() {
-    if (this.timer) return;
-    this.timer = setTimeout(() => { this.timer = null; this.load(); }, 150);
-  }
-
-  async load() {
-    if (!this.hass || this.loading) return;
-    this.loading = true;
-    try {
-      this.data = await this.hass.callWS({ type: "avantium/module/get", module: "plants" });
-      this.error = null;
-    } catch (err) {
-      this.error = err.message || String(err);
-      this.failed = err?.code === "unknown_module";
-    }
-    this.loading = false;
-    this.subs.forEach((f) => f());
-  }
-
-  subscribe(fn) {
-    this.subs.add(fn);
-    return () => this.subs.delete(fn);
-  }
-
+class PlantsStore extends ModuleStore {
   plant(id) {
     return this.data?.plants?.find((p) => p.id === id) || null;
   }
-
-  async act(changes) {
-    this.data = await this.hass.callWS({ type: "avantium/module/update", module: "plants", changes });
-    this.subs.forEach((f) => f());
-    return this.data;
-  }
 }
-window.__avantiumPlants ||= new Map();
 export const plantsStore = (hass) => {
-  const key = hass.connection || "default";
-  if (!window.__avantiumPlants.has(key)) window.__avantiumPlants.set(key, new PlantsStore());
-  const store = window.__avantiumPlants.get(key);
+  const store = sharedStore(hass, "plants", PlantsStore);
   store.attach(hass);
   return store;
 };

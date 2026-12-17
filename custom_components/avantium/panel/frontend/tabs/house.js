@@ -6,7 +6,7 @@
 const V = new URL(import.meta.url).search;
 const { cardStyles, paintRanges, helpText } = await import(`../components/theme.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 const TRIGGER_CLASSES = ["door", "garage_door", "opening", "motion", "occupancy", "presence", "gate", "garage", "lock"];
 const YAML = `action: avantium.set_mode_maison
 data:

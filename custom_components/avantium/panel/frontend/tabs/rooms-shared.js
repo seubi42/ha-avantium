@@ -27,9 +27,9 @@ const { loadPlan, planState, roomGlow } = await import(`../cards/avantium-plan.j
 await import(`../components/curve-edit.js${V}`);
 
 const MODULE = "rooms";
-const REFRESH_MS = 15_000;
+const REFRESH_MS = 120_000; // safety net: the server push reloads the store on every change
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 
 // Actions a gesture of a physical control can run (same ids as core/commands.py).
 const CMD_ACTIONS = [

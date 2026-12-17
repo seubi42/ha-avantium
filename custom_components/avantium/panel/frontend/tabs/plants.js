@@ -14,7 +14,7 @@ await import(`../cards/avantium-plan.js${V}`);
 const { plantsStore, plantPill, openPlantDialog, statusOf, needsWater, plantColor, PILL_STYLES, DIALOG_STYLES, PLANT_ACCENT } = await import(`../cards/avantium-plants.js${V}`);
 const { navigate, routeUrl } = await import(`../components/route.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 const num = (v, d = 0) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
 const ORDER = { dry: 0, thirst: 1, wet: 2, unknown: 3, ok: 4 };
 

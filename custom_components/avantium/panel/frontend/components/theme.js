@@ -71,7 +71,7 @@ export const paintRanges = (root) => {
   }
 };
 
-const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc: escHtml } = await import(`./shared.js${new URL(import.meta.url).search}`);
 
 /** Help text: the first sentence, the rest folded behind "En savoir plus". `text` is plain text. */
 export const helpText = (text) => {

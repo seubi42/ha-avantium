@@ -24,12 +24,13 @@ const SUBTABS = [
 const V = new URL(import.meta.url).search;
 const { routeUrl, navigate, wantsNewTab } = await import(`../components/route.js${V}`);
 const { cardStyles, formatMinute, minuteOfDay, kelvinGradient, paintRanges, helpText } = await import(`../components/theme.js${V}`);
+const { watchModule } = await import(`../components/shared.js${V}`);
 await import(`../components/curve-chart.js${V}`);
 await import(`./house.js${V}`);
 await import(`./air.js${V}`);
 
 const MODULE = "natural_light";
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 60_000; // the clock line; every real change comes from the server push
 const PREVIEW_DELAY_MS = 100;
 
 const PHASES = { nuit: "Nuit", aube: "Aube", jour: "Jour", crepuscule: "Crépuscule" };
@@ -92,6 +93,10 @@ class AvantiumTabNaturalLight extends HTMLElement {
     if (first) {
       this._build();
       this._load();
+      watchModule(hass, MODULE, () => {
+        clearTimeout(this._pushTimer);
+        this._pushTimer = setTimeout(() => { if (!Object.keys(this._draft).length) this._load(); }, 150);
+      }).then((unsub) => { this._unwatch = unsub; });
     }
     const house = this.shadowRoot.querySelector("avantium-house-prefs");
     if (house) house.hass = hass;
@@ -105,7 +110,7 @@ class AvantiumTabNaturalLight extends HTMLElement {
 
   connectedCallback() {
     this._interval = setInterval(() => {
-      if (!Object.keys(this._draft).length) this._load();
+      if (!Object.keys(this._draft).length && !document.hidden) this._load();
     }, REFRESH_MS);
   }
 

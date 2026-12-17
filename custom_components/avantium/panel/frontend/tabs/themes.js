@@ -18,7 +18,7 @@ const { cardStyles, kelvinToHex, kelvinGradient, paintRanges, emptyState } = awa
 
 const MODULE = "themes";
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 /** Effect names compared loosely: some lists contain odd spaces. */
 const norm = (t) => String(t).replace(/Â /g, " ").replace(/ /g, " ").normalize("NFKC").split(/\s+/).filter(Boolean).join(" ").toLowerCase();
 const clean = (t) => String(t).replace(/Â /g, " ").replace(/ /g, " ").replace(/\s+/g, " ").trim();

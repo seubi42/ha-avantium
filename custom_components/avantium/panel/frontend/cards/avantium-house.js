@@ -10,7 +10,8 @@
  * Everything goes through the "house" module of the integration; the same mode
  * is select.avantium_mode_maison and the avantium.set_mode_maison action.
  */
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const V = new URL(import.meta.url).search;
+const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
 const dayText = (iso) => {
   if (!iso) return "";
@@ -34,54 +35,15 @@ const FALLBACK_MODES = [
 ];
 
 // ------------------------------------------------------------------ store
-class HouseStore {
-  constructor() {
-    this.data = null;
-    this.subs = new Set();
-  }
-
-  attach(hass) {
-    this.hass = hass;
-    if (!this.listening && typeof hass?.connection?.subscribeMessage === "function") {
-      this.listening = true;
-      hass.connection.subscribeMessage(() => this.load(), { type: "avantium/module/subscribe", module: "house" }).catch(() => {});
-    }
-    // The select entity moves with the mode: a cheap way to notice changes made elsewhere.
+class HouseStore extends ModuleStore {
+  /** The select entity moves with the mode: noticed even without server push. */
+  signature(hass) {
     const st = hass.states["select.avantium_mode_maison"];
-    const sig = st ? `${st.state}|${st.last_changed}` : "";
-    if ((!this.data && !this.loading) || sig !== this.sig) this.load();
-    this.sig = sig;
-  }
-
-  async load() {
-    if (!this.hass || this.loading) return;
-    this.loading = true;
-    try {
-      this.data = await this.hass.callWS({ type: "avantium/module/get", module: "house" });
-      this.error = null;
-    } catch (err) {
-      this.error = err.message || String(err);
-    }
-    this.loading = false;
-    this.subs.forEach((f) => f());
-  }
-
-  subscribe(fn) {
-    this.subs.add(fn);
-    return () => this.subs.delete(fn);
-  }
-
-  async act(changes) {
-    this.data = await this.hass.callWS({ type: "avantium/module/update", module: "house", changes });
-    this.subs.forEach((f) => f());
-    return this.data;
+    return st ? `${st.state}|${st.last_changed}` : "";
   }
 }
-window.__avantiumHouse ||= new Map();
 export const houseStore = (hass) => {
-  const key = hass.connection || "default";
-  if (!window.__avantiumHouse.has(key)) window.__avantiumHouse.set(key, new HouseStore());
-  const store = window.__avantiumHouse.get(key);
+  const store = sharedStore(hass, "house", HouseStore);
   store.attach(hass);
   return store;
 };

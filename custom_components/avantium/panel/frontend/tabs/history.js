@@ -12,8 +12,8 @@
 const V = new URL(import.meta.url).search;
 const { cardStyles, kelvinToHex, emptyState } = await import(`../components/theme.js${V}`);
 
-const POLL_MS = 5000;
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const FALLBACK_MS = 120_000; // safety net: a new journal line comes with the rooms push
+const { esc, watchModule } = await import(`../components/shared.js${V}`);
 const hm = (iso) => (iso ? iso.split("T")[1].slice(0, 5) : "—");
 const day = (iso) => (iso ? iso.split("T")[0] : "");
 
@@ -61,6 +61,18 @@ class AvantiumRoomHistory extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (first) this._load();
+    if (!this._watching && this.isConnected) this._watch();
+  }
+
+  _watch() {
+    this._watching = true;
+    watchModule(this._hass, "rooms", () => {
+      clearTimeout(this._soonTimer);
+      this._soonTimer = setTimeout(() => { if (!document.hidden) this._load(); }, 300);
+    }).then((unsub) => {
+      if (this._watching) this._unwatch = unsub;
+      else unsub?.();
+    });
   }
 
   connectedCallback() {
@@ -71,12 +83,17 @@ class AvantiumRoomHistory extends HTMLElement {
       this._data ||= kept.data;
     }
     this._render();
-    this._timer = setInterval(() => { if (!document.hidden) this._load(); }, POLL_MS);
+    this._timer = setInterval(() => { if (!document.hidden) this._load(); }, FALLBACK_MS);
+    if (this._hass && !this._watching) this._watch();
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
     this._timer = null;
+    clearTimeout(this._soonTimer);
+    this._watching = false;
+    this._unwatch?.();
+    this._unwatch = null;
   }
 
   async _load() {

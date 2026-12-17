@@ -12,7 +12,7 @@ const V = new URL(import.meta.url).search;
 const { cardStyles, emptyState } = await import(`../components/theme.js${V}`);
 
 const MODULE = "backup";
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 const when = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" }) : "—");
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 const ICONS = { rooms: "mdi:sofa-outline", natural_light: "mdi:white-balance-sunny", themes: "mdi:palette-outline", plan: "mdi:floor-plan", house: "mdi:home-switch-outline" };

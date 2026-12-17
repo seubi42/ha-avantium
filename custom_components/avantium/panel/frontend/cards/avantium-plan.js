@@ -26,7 +26,7 @@ function sensorsOf(r) {
   return (r?.equipment || []).filter((e) => e.role === "presence" && e.source === "etiquette" && !e.excluded).map((e) => e.entity_id);
 }
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 const rad = (deg) => (deg * Math.PI) / 180;
 const WALL = 7;
 // SVG attributes cannot read CSS variables: the --avantium-* tokens (set by a HA

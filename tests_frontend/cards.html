@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Avantium · test des cartes</title>
+<style>html,body{margin:0;background:#111;color:#eee;font-family:Roboto,sans-serif}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px;padding:16px}</style></head>
+<body><main id="m"></main>
+<script type="module">
+  import { fakeHass } from "/tests/fake-hass.js";
+  const hass = await fakeHass();
+  for (const f of ["avantium-icons.js", "avantium-cards.js", "avantium-plants.js", "avantium-plan.js", "avantium-house.js"]) await import(`/avantium_static/cards/${f}?v=test`);
+  const area = window.__test.fx.areas.prime;
+  const configs = [
+    { type: "avantium-room-card", area },
+    { type: "avantium-room-card", area, mode: "compact" },
+    { type: "avantium-power-card", area },
+    { type: "avantium-ambiance-card", area },
+    { type: "avantium-dimmer-card", area },
+    { type: "avantium-presence-card", area },
+    { type: "avantium-lights-card", area },
+    { type: "avantium-covers-card", area },
+    { type: "avantium-air-card", area },
+    { type: "avantium-maison-card" },
+    { type: "avantium-plants-card" },
+    { type: "avantium-plan-card" },
+  ];
+  const errors = [];
+  for (const c of configs) {
+    try {
+      const el = document.createElement(c.type);
+      el.dataset.type = c.type + (c.mode ? `-${c.mode}` : "");
+      el.setConfig({ ...c, type: `custom:${c.type}` });
+      document.getElementById("m").appendChild(el);
+      el.hass = hass;
+    } catch (err) {
+      errors.push(`${c.type}: ${err.message}`);
+    }
+  }
+  window.__test.cardErrors = errors;
+  window.__test.ready = true;
+</script>
+</body></html>

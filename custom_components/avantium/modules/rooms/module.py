@@ -465,8 +465,10 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
         return {"rooms": rooms}
 
     def journal_changed(self) -> None:
-        """A journal line was added (or the journal cleared): save it soon."""
+        """A journal line was added (or the journal cleared): save it soon, and tell
+        the open Historique / Diagnostic views (the push is debounced)."""
         self._journal_store.async_delay_save(self._journal_data, JOURNAL_SAVE_DELAY_S)
+        self._notify()
 
     def history(self, area_id: str) -> dict[str, Any]:
         """The room's Historique: what happened and why, newest first (every user)."""
@@ -1175,6 +1177,11 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
         air_found = self._collect_air()
         self._air_refresh(air_found)
         data = [{**self._room_data(room, by_area.get(room.area.id, [])), "air": self._air_room(room.area.id, air_found)} for room in rooms]
+        for item in data:
+            if not item["managed"]:
+                # Not driven by Avantium: only what the Configuration needs.
+                for key in ("schedule", "schedule_now"):
+                    item.pop(key, None)
         return {
             "labels": labels,
             "missing_labels": sum(not label["exists"] for label in labels),
@@ -1197,6 +1204,7 @@ class RoomsModule(AirMixin, LeakMixin, AvantiumModule):
             "battery_threshold": self._batt["threshold"],
             "battery_range": list(batteries.THRESHOLD_RANGE),
             "air_settings": self.air_settings(),
+            "air_candidates": self.air_candidates(air_found),
             "rooms": data,
             "stats": {
                 "managed": sum(r["managed"] for r in data),

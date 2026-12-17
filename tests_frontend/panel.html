@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Avantium · test du panneau</title>
+<style>html,body{margin:0;background:#111;color:#eee;font-family:Roboto,sans-serif;height:100%}avantium-panel{display:block;min-height:100vh}</style></head>
+<body>
+<script type="module">
+  import { fakeHass } from "/tests/fake-hass.js";
+  // ?config=1 : the admin Configuration mode (Matériel, Diagnostic…)
+  localStorage.setItem("avantium.config", new URLSearchParams(location.search).get("config") || "0");
+  const hass = await fakeHass();
+  await import("/avantium_static/avantium-panel.js?v=test");
+  const el = document.createElement("avantium-panel");
+  el.narrow = innerWidth < 870;
+  el.panel = { config: { version: "test" } };
+  document.body.appendChild(el);
+  el.hass = hass;
+  window.__test.ready = true;
+</script>
+</body></html>

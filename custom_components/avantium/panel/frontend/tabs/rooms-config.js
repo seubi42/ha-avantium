@@ -120,14 +120,17 @@ export class ConfigMethods {
 
   /** Config: the room's air sensors, found by themselves, each one changeable. */
   _airCard(r) {
-    const air = r.air || { sensors: [], candidates: {}, none: [], comfort: [] };
+    const air = r.air || { sensors: [], none: [], comfort: [] };
+    // Every air sensor of the house is sent once; the room's own come first.
+    const all = this._data?.air_candidates || {};
+    const candidates = Object.fromEntries(Object.entries(all).map(([m, list]) => [m, list.map((c) => ({ ...c, here: c.area_id === r.area_id }))]));
     const by = Object.fromEntries(air.sensors.map((s) => [s.metric, s]));
-    const metrics = AIR_ORDER.filter((m) => by[m] || air.candidates[m]?.length || air.none.includes(m));
+    const metrics = AIR_ORDER.filter((m) => by[m] || candidates[m]?.length || air.none.includes(m));
     const sum = air.summary;
     const head = sum ? `<span class="air-count ${sum.level}">${esc(sum.text)}</span>` : "";
     const row = (m) => {
       const s = by[m];
-      const cands = air.candidates[m] || [];
+      const cands = candidates[m] || [];
       const here = cands.filter((c) => c.here), elsewhere = cands.filter((c) => !c.here);
       const opt = (c) => `<option value="${esc(c.entity_id)}" ${s && !s.auto && s.entity_id === c.entity_id ? "selected" : ""}>${esc(c.name)}</option>`;
       const autoName = s && s.auto ? s.name : here[0]?.name;

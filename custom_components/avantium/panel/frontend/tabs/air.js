@@ -8,7 +8,7 @@ const V = new URL(import.meta.url).search;
 const { cardStyles, helpText } = await import(`../components/theme.js${V}`);
 const { roomStore, AIR_ICONS } = await import(`../cards/avantium-cards.js${V}`);
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc } = await import(`../components/shared.js${V}`);
 const num = (v) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 // One card per measure: what it is, why it matters, which thresholds.

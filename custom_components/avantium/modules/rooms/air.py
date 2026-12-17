@@ -150,11 +150,6 @@ class AirMixin:
         levels = self._air_levels.get(area_id, {})
         result = air.evaluate(sensors, self._air["thresholds"], levels)
         chosen = self._air["rooms"].get(area_id, {})
-        candidates: dict[str, list[dict[str, Any]]] = {}
-        for e in found:
-            candidates.setdefault(e.metric, []).append({"entity_id": e.entity_id, "name": e.name, "here": e.area_id == area_id})
-        for per in candidates.values():
-            per.sort(key=lambda c: (not c["here"], c["name"].lower()))
         return {
             "sensors": [
                 {"metric": m, "entity_id": s.entity_id, "name": s.name, "unit": s.unit,
@@ -163,11 +158,20 @@ class AirMixin:
                 for m, s in ((m, sensors[m]) for m in air.METRICS if m in sensors)
             ],
             "none": [m for m, e in chosen.items() if e == air.NONE],
-            "candidates": candidates,
             "summary": air.summary(result, self._air["show"]),
             "comfort": self._comfort_entities(sensors),
             "sync": area_id in self._air["sync"],
         }
+
+    @staticmethod
+    def air_candidates(found: list[air.AirEntity]) -> dict[str, list[dict[str, Any]]]:
+        """Every air sensor of the house, once, by metric (the panel sorts them per room)."""
+        candidates: dict[str, list[dict[str, Any]]] = {}
+        for e in found:
+            candidates.setdefault(e.metric, []).append({"entity_id": e.entity_id, "name": e.name, "area_id": e.area_id})
+        for per in candidates.values():
+            per.sort(key=lambda c: c["name"].lower())
+        return candidates
 
     def air_settings(self) -> dict[str, Any]:
         return {
