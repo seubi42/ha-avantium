@@ -390,9 +390,8 @@ export const STYLES = `
   .pilot-cards.compact { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
   .pilot-cards.detaille .slot:first-child, .pilot-cards.detaille .slot:nth-child(2) { grid-column: 1 / -1; }
   .wide-slot { grid-column: 1 / -1; }
+  /* One column, centred, on every screen (Seb prefers it to the two-column layout). */
   .pilot-main { max-width: 560px; margin: 0 auto 16px; }
-  /* Wide screen: the room card spreads over two columns (7A). */
-  @media (min-width: 1180px) { .pilot-main { max-width: none; } }
   .pilot-covers { display: flex; flex-direction: column; gap: 10px; }
   .cards-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; padding: 18px 0; }
   .cards-label { display: flex; flex-direction: column; gap: 4px; }
