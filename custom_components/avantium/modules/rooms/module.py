@@ -29,7 +29,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from ...const import DOMAIN
+from ...const import DOMAIN, platform_of
 from ...core.discovery import (
     LABELS,
     LABELS_BY_KEY,
@@ -590,7 +590,7 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
         dev_reg = dr.async_get(self.hass)
         found: list[batteries.BatteryEntity] = []
         for entry in er.async_get(self.hass).entities.values():
-            if entry.disabled_by or entry.platform == DOMAIN:
+            if entry.disabled_by or platform_of(entry) == DOMAIN:
                 continue
             domain = entry.entity_id.split(".", 1)[0]
             role = batteries.role_of(domain, entry.device_class or entry.original_device_class, entry.entity_id, entry.platform)
@@ -682,7 +682,7 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
                 area_id=area_id,
                 labels=frozenset(entry.labels),
                 device_class=entry.device_class or entry.original_device_class,
-                platform=entry.platform,
+                platform=platform_of(entry),
                 available=state is not None and state.state != "unavailable",
                 attributes=dict(state.attributes) if state else {},
             ))

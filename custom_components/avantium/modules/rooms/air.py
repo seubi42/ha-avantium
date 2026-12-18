@@ -19,7 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
-from ...const import DOMAIN
+from ...const import DOMAIN, platform_of
 from ...core import air
 
 AIR_ACTIONS = frozenset({"set_air_settings", "reset_air_settings", "set_air_sensor", "set_air_sync"})
@@ -78,7 +78,7 @@ class AirMixin:
         plants = self.runtime.modules.get("plants")
         potted = plants.plant_devices() if plants is not None else set()
         for entry in er.async_get(self.hass).entities.values():
-            if entry.disabled_by or entry.platform == DOMAIN or entry.entity_category is not None:
+            if entry.disabled_by or platform_of(entry) == DOMAIN or entry.entity_category is not None:
                 continue
             if entry.device_id and entry.device_id in potted:
                 continue

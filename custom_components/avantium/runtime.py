@@ -18,13 +18,14 @@ from .modules.plan import PlanModule
 from .modules.plants import PlantsModule
 from .modules.rooms import RoomsModule
 from .modules.themes import ThemesModule
+from .modules.virtual import VirtualModule
 from .storage import AvantiumStore
 
 # Registered feature modules, in panel tab order.
 # The house mode starts first: the rooms read it from their very first decision.
 MODULE_TYPES: tuple[type[AvantiumModule], ...] = (
     HouseModule, NaturalLightModule, RoomsModule, ThemesModule, DiagnosticModule, PlanModule, PlantsModule, BackupModule,
-    InstallationModule,
+    InstallationModule, VirtualModule,
 )
 
 

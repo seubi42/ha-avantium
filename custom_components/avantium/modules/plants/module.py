@@ -31,7 +31,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from ...const import DOMAIN
+from ...const import DOMAIN, platform_of
 from ...core import plants as p
 from ...module import AvantiumModule
 from .entities import PlantsToWaterSensor
@@ -130,7 +130,7 @@ class PlantsModule(AvantiumModule):
         dev_reg = dr.async_get(self.hass)
         found: list[p.SoilEntity] = []
         for entry in er.async_get(self.hass).entities.values():
-            if entry.disabled_by or entry.platform == DOMAIN:
+            if entry.disabled_by or platform_of(entry) == DOMAIN:
                 continue
             domain = entry.entity_id.split(".", 1)[0]
             name = entry.name or entry.original_name or ""

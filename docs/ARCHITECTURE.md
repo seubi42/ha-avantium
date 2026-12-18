@@ -351,6 +351,14 @@ Famille « Installation » de l'onglet Général (admin), sous-onglet Zigbee2MQT
 - `enable_option` (`availability` ou `last_seen`) publie sur `<base>/bridge/request/options` ; `restart` publie sur `<base>/bridge/request/restart`. Seule une base déjà vue est acceptée. La réponse de `<base>/bridge/response/options` (refus, redémarrage nécessaire) est montrée telle quelle.
 - Pourquoi : sans la disponibilité, une lampe débranchée reste « on » dans HA, les commandes MQTT réussissent quand même, et rien ne la signale. Le rapport de diagnostic reprend la liste (`zigbee2mqtt`) et ajoute « Disponibilité Zigbee2MQTT désactivée » et « Zigbee2MQTT attend un redémarrage ».
 
+### Matériel virtuel
+
+Sous-onglet « Matériel virtuel » de la même famille (`panel/frontend/tabs/virtual.js`), module `modules/virtual` : un catalogue fixe de 4 lampes RGB (HS + blanc 2000–6500 K, transitions acceptées), 3 prises (`switch`, classe `outlet`) et 3 volets (`cover`, classe `shutter`, position, 20 s pour une course complète) à activer un par un, pour tester sans matériel.
+
+- Chaque élément est une vraie entité HA avec **son propre appareil** (fabricant Avantium, modèle « … virtuel(le) »), son état restauré au redémarrage (`RestoreEntity`). On le met dans une pièce depuis la page ou dans HA, comme un vrai.
+- Les unique_id commencent par `virtual_` : `const.platform_of(entry)` les rapporte comme intégration `avantium_virtual`, donc les pièces, l'air, les végétaux, les piles et les ambiances les traitent comme du matériel ordinaire (les autres entités Avantium restent ignorées). Toute nouvelle vérification « entité à nous ? » doit passer par `platform_of`.
+- Désactivé : entité et appareil retirés des registres ; la pièce de l'appareil est gardée dans le store (`virtual.areas`) et reposée (`suggested_area`) à la réactivation.
+
 ## Robustesse
 
 - **Redémarrage pendant un coucher ou un réveil** (spec §15.4) : le moteur garde `t_kind` et `t_end` dans son état. Au démarrage, rien n'est rejoué : coucher interrompu → Sommeil (manuel si l'échéance n'était pas passée) ; réveil interrompu → pas de rallumage, sortie du Sommeil à l'heure prévue (`wake_exit_at`), réveil du jour marqué comme fait. Le Diagnostic le note dans le journal.

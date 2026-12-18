@@ -24,7 +24,7 @@ from .test_plants import soil  # noqa: F401
 from .test_rooms import _ws, house  # noqa: F401
 
 TARGET = os.environ.get("AVANTIUM_FRONTEND_FIXTURES")
-MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "plants", "backup", "installation")
+MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "plants", "backup", "installation", "virtual")
 
 
 @pytest.mark.skipif(not TARGET, reason="only when generating the browser fixtures")
@@ -64,6 +64,16 @@ async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, so
     await client.send_json_auto_id({"type": "avantium/module/update", "module": "plants", "changes": {
         "action": "add_plant", "sensor": soil["soil_moisture"], "name": "Ficus", "profile": "tropicale", "floor": "floor_1", "x": 120, "y": 80}})
     await client.receive_json()
+
+    # Virtual equipment: a lamp on in colour, a shutter half open, one in PRIME.
+    for item, extra in (("lampe_1", {"area_id": prime.id}), ("volet_1", {})):
+        if extra:
+            await client.send_json_auto_id({"type": "avantium/module/update", "module": "virtual", "changes": {"action": "area", "id": item, **extra}})
+            await client.receive_json()
+        await client.send_json_auto_id({"type": "avantium/module/update", "module": "virtual", "changes": {"action": "set", "id": item, "enabled": True}})
+        await client.receive_json()
+    await hass.async_block_till_done()
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.lampe_virtuelle_1", "rgb_color": [255, 80, 200]}, blocking=True)
 
     out: dict = {"modules": {}, "history": {}}
     for module in MODULES:

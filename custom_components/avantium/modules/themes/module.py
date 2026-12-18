@@ -14,7 +14,7 @@ from homeassistant.const import Platform
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import Entity
 
-from ...const import DOMAIN
+from ...const import DOMAIN, platform_of
 from ...core.theme_defaults import EFFECTS_ADDED_0_59, EFFECTS_REMOVED_0_59, effect_keys, wled_rule
 from ...core.themes import DEFAULT_IDS, DEFAULT_THEMES, WLED, validate_theme
 from ...module import AvantiumModule
@@ -189,7 +189,7 @@ class ThemesModule(AvantiumModule):
         for state in self.hass.states.async_all("light"):
             effects = list(state.attributes.get("effect_list") or [])
             entry = ent_reg.async_get(state.entity_id)
-            if not effects or entry is None or entry.platform in (DOMAIN, WLED) or not entry.device_id:
+            if not effects or entry is None or platform_of(entry) in (DOMAIN, WLED) or not entry.device_id:
                 continue  # groups and Avantium's own lights have no model; WLED has its own rule
             device = dev_reg.async_get(entry.device_id)
             if device is None or not device.model:
