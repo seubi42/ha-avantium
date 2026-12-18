@@ -15,6 +15,8 @@ ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("toggle", "Allumer / éteindre", "mdi:lightbulb-on-outline"),
     ("on", "Allumer", "mdi:lightbulb-on"),
     ("off", "Éteindre", "mdi:lightbulb-off-outline"),
+    ("brighter_5", "Plus fort (+5 %)", "mdi:brightness-6"),
+    ("dimmer_5", "Moins fort (−5 %)", "mdi:brightness-4"),
     ("brighter", "Plus fort (+10 %)", "mdi:brightness-7"),
     ("dimmer", "Moins fort (−10 %)", "mdi:brightness-5"),
     ("ambiance_next", "Ambiance suivante", "mdi:palette-outline"),
@@ -31,14 +33,15 @@ ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("all_off", "Tout éteindre (maison)", "mdi:home-lightbulb-outline"),
 )
 ACTION_IDS = frozenset(a[0] for a in ACTIONS)
-STEP = 10  # % per brighter / dimmer gesture
+# Change of the room dimmer, in %, for each brighter / dimmer action.
+DIM_PCT = {"brighter_5": 5, "dimmer_5": -5, "brighter": 10, "dimmer": -10}
 
 # Usual gesture names, accent-free lower case, by family. The first match wins.
 _DEFAULTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("ambiance_next", ("double", "multi_press_2", "press_2", "2_click", "click_2")),
     ("sleep", ("long", "hold")),
-    ("brighter", ("rotate_right", "clockwise", "turn_right", "up", "plus", "increase", "brightness_move_up", "brightness_step_up")),
-    ("dimmer", ("rotate_left", "counter", "anticlockwise", "turn_left", "down", "minus", "decrease", "brightness_move_down", "brightness_step_down")),
+    ("brighter_5", ("rotate_right", "clockwise", "turn_right", "up", "plus", "increase", "brightness_move_up", "brightness_step_up")),
+    ("dimmer_5", ("rotate_left", "counter", "anticlockwise", "turn_left", "down", "minus", "decrease", "brightness_move_down", "brightness_step_down")),
     ("none", ("release", "stop", "triple", "multi_press_3")),
     ("toggle", ("press", "single", "click", "short", "toggle", "on", "off", "initial")),
 )

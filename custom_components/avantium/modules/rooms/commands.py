@@ -32,7 +32,7 @@ class RoomCommands:
         self._watched: tuple[str, ...] = ()
         self.last: dict[str, dict[str, str]] = {}  # entity_id → {type, at, action}
         # Rotary notches arriving while a change is being sent add up into one command.
-        self._dim_steps = 0
+        self._dim_pct = 0
         self._dimming = False
 
     def entity_ids(self) -> list[str]:
@@ -94,9 +94,8 @@ class RoomCommands:
         name = new.attributes.get("friendly_name") or entity_id
         label = next((a[1] for a in rules.ACTIONS if a[0] == action), action)
         self.engine._log("commande", f"{name} : {gesture} → {label}")
-        if action in ("brighter", "dimmer"):
-            steps = rules.dim_factor(str(gesture))
-            self._dim_steps += steps if action == "brighter" else -steps
+        if action in rules.DIM_PCT:
+            self._dim_pct += rules.dim_factor(str(gesture)) * rules.DIM_PCT[action]
             if not self._dimming:
                 self._dimming = True
                 self.hass.async_create_task(self._run_dim())
@@ -109,20 +108,20 @@ class RoomCommands:
         engine = self.engine
         engine._via = "geste"
         try:
-            while self._dim_steps:
-                steps, self._dim_steps = self._dim_steps, 0
+            while self._dim_pct:
+                pct, self._dim_pct = self._dim_pct, 0
                 if not engine.state["on"]:
-                    if steps > 0:
+                    if pct > 0:
                         await engine.async_turn_on()
                     continue
-                level = max(1, min(100, engine.level() + steps * rules.STEP))
+                level = max(1, min(100, engine.level() + pct))
                 await engine.async_turn_on(float(level))
         except (ValueError, KeyError) as err:
             engine._log("commande", f"Variateur impossible : {err}")
         finally:
             engine._via = None
             self._dimming = False
-            self._dim_steps = 0
+            self._dim_pct = 0
 
     async def _run(self, action: str) -> None:
         engine = self.engine

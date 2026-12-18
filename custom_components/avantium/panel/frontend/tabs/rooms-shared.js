@@ -34,6 +34,7 @@ const { esc } = await import(`../components/shared.js${V}`);
 // Actions a gesture of a physical control can run (same ids as core/commands.py).
 const CMD_ACTIONS = [
   ["none", "Rien"], ["toggle", "Allumer / éteindre"], ["on", "Allumer"], ["off", "Éteindre"],
+  ["brighter_5", "Plus fort (+5 %)"], ["dimmer_5", "Moins fort (−5 %)"],
   ["brighter", "Plus fort (+10 %)"], ["dimmer", "Moins fort (−10 %)"], ["ambiance_next", "Ambiance suivante"],
   ["naturel", "Ambiance Naturel"], ["sleep", "Sommeil (marche / arrêt)"], ["auto", "Auto / Manuel"], ["reevaluate", "Réévaluer (présence et puissance)"],
   ["covers_toggle", "Volets : ouvrir / fermer"], ["covers_open", "Volets : ouvrir"], ["covers_close", "Volets : fermer"],

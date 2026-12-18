@@ -20,11 +20,12 @@ def test_defaults_and_validation():
     assert default_action("double_press") == "ambiance_next"
     assert default_action("long_press") == "sleep"
     assert default_action("short_release") == "none"
-    assert default_action("rotate_right") == "brighter"
-    assert default_action("rotate_left") == "dimmer"
+    assert default_action("rotate_right") == "brighter_5"  # 5 % by default, 10 % still on offer
+    assert default_action("rotate_left") == "dimmer_5"
     for kind in ("step", "slow", "fast"):  # PresKnob and Hue dial (Zigbee2MQTT) names
-        assert default_action(f"rotate_right_{kind}") == "brighter"
-        assert default_action(f"dial_rotate_left_{kind}") == "dimmer"
+        assert default_action(f"rotate_right_{kind}") == "brighter_5"
+        assert default_action(f"dial_rotate_left_{kind}") == "dimmer_5"
+    assert validate_mapping({"rotate_right_step": "brighter", "rotate_left_step": "dimmer_5"})
     assert (dim_factor("rotate_right_step"), dim_factor("rotate_left_slow"), dim_factor("dial_rotate_right_fast")) == (1, 1, 3)
     assert effective_mapping(["press", "hold"], {"press": "covers_toggle"}) == {"press": "covers_toggle", "hold": "sleep"}
     # Outside a bedroom, Sommeil is never mapped, even when stored.
@@ -107,8 +108,8 @@ async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_
     room = next(r for r in data["rooms"] if r["area_id"] == prime.id)
     assert room["engine"]["controls"][ev.entity_id]["mapping"] == {
         "click": "toggle", "double_click": "ambiance_next", "long_press": "naturel",  # prime is not a bedroom
-        **{f"rotate_left_{k}": "dimmer" for k in ("step", "slow", "fast")},
-        **{f"rotate_right_{k}": "brighter" for k in ("step", "slow", "fast")},
+        **{f"rotate_left_{k}": "dimmer_5" for k in ("step", "slow", "fast")},
+        **{f"rotate_right_{k}": "brighter_5" for k in ("step", "slow", "fast")},
     }
     rt = entry.runtime_data
     engine = rt.modules["rooms"].engines[prime.id]
@@ -137,5 +138,13 @@ async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_
         await asyncio.sleep(0)
     gate.set()
     await hass.async_block_till_done()
-    assert sent == [start + 10, min(100, start + 40)]  # +1, then +1 +3 −1 in one command
-    assert engine.level() == min(100, start + 40)
+    assert sent == [start + 5, min(100, start + 20)]  # +1, then +1 +3 −1 notches of 5 % in one command
+    assert engine.level() == min(100, start + 20)
+
+    # A knob saved with the 10 % actions keeps them.
+    engine.async_turn_on = real_turn_on
+    await _ws(client, action="set_command", area_id=prime.id, entity_id=ev.entity_id, mapping={"rotate_left_step": "dimmer"})
+    before = engine.level()
+    send("rotate_left_step", 6)
+    await hass.async_block_till_done()
+    assert engine.level() == max(1, before - 10)

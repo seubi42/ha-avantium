@@ -6,7 +6,7 @@ const { helpText, closeOnBackdrop } = await import(`../components/theme.js${V}`)
 const { batteryIcon, airValue, AIR_ICONS, AIR_NAMES } = await import(`../cards/avantium-cards.js${V}`);
 const CMD_LABELS = Object.fromEntries(CMD_ACTIONS);
 const CMD_GROUPS = [
-  ["Lumière", ["none", "toggle", "on", "off", "brighter", "dimmer"]],
+  ["Lumière", ["none", "toggle", "on", "off", "brighter_5", "dimmer_5", "brighter", "dimmer"]],
   ["Pièce", ["ambiance_next", "naturel", "sleep", "auto", "reevaluate"]],
   ["Volets", ["covers_toggle", "covers_open", "covers_close"]],
   ["Maison", ["house_toggle", "house_absent", "house_present", "all_off"]],

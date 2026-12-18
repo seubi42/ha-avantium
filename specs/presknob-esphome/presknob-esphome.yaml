@@ -12,12 +12,12 @@
 #   Variateur (molette + son poussoir) :
 #     click → allumer/éteindre, double_click → ambiance suivante,
 #     long_press → Sommeil, rotate_right_* → plus fort, rotate_left_* → moins fort
-#   Rotation, comme le Philips Hue dial (Zigbee2MQTT) :
-#     rotate_<sens>_step : 1er cran, envoyé tout de suite
-#     rotate_<sens>_slow : 1 à 2 crans de plus dans la fenêtre suivante
-#     rotate_<sens>_fast : 3 crans ou plus dans la fenêtre
-#   Pendant qu'on tourne, un seul événement part par fenêtre (rotation_fenetre) :
-#   les crans sont regroupés au lieu de partir un par un.
+#   Rotation :
+#     rotate_<sens>_step : un événement par cran, aucun cran perdu.
+#     Le 1er cran part tout de suite ; si on tourne vite, les suivants
+#     partent un par un, espacés d'au moins rotation_fenetre.
+#     rotate_<sens>_slow / _fast : déclarés mais plus émis (dans Avantium,
+#     un cran vaut 5 % par défaut, ou 10 % au choix dans « Actions »).
 #   Bouton 1 à 4 (poussoirs à côté, une entité par bouton) :
 #     click, double_click, long_press (chacun réglable à part dans Avantium)
 #
@@ -42,8 +42,7 @@ substitutions:
   clic_max: 400ms        # appui plus court = clic
   entre_clics: 300ms     # attente d'un 2e clic avant de valider un clic simple
   appui_long: 700ms      # appui tenu au moins ce temps = appui long
-  rotation_fenetre: "200"  # ms : regroupement des crans pendant la rotation
-  rotation_rapide: "3"     # crans par fenêtre à partir desquels c'est « fast »
+  rotation_fenetre: "60"   # ms : écart minimum entre deux crans envoyés
 
 esphome:
   name: presknob-lab
@@ -65,6 +64,7 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   output_power: 8.5dB              # évite le crash au boot de la Super Mini
+  power_save_mode: none            # pas d'économie d'énergie : moins de latence
   ap: {}
 
 uart:
@@ -127,30 +127,30 @@ event:
       - double_click
       - long_press
 
-# ---------- Regroupement des crans (entrée seulement, aucune action) ----------
+# ---------- Envoi des crans, un par un (entrée seulement, aucune action) ----------
 globals:
-  - id: crans
+  - id: crans                      # crans en attente (> 0 à droite, < 0 à gauche)
     type: int
     initial_value: '0'
-  - id: en_rotation
-    type: bool
-    initial_value: 'false'
-  - id: dernier_cran
+  - id: dernier_envoi              # millis() du dernier cran envoyé
     type: uint32_t
     initial_value: '0'
 
 interval:
-  - interval: ${rotation_fenetre}ms
+  - interval: 10ms
     then:
       - lambda: |-
           const int n = id(crans);
-          if (n != 0) {
-            id(crans) = 0;
-            const char *sens = n > 0 ? "right" : "left";
-            const char *vitesse = abs(n) >= ${rotation_rapide} ? "fast" : "slow";
-            id(ev_variateur).trigger(std::string("rotate_") + sens + "_" + vitesse);
-          } else if (id(en_rotation) && millis() - id(dernier_cran) > 2 * ${rotation_fenetre}) {
-            id(en_rotation) = false;   // la prochaine rotation repartira par un « step »
+          if (n == 0) return;
+          const uint32_t maintenant = millis();
+          if (maintenant - id(dernier_envoi) < ${rotation_fenetre}) return;
+          id(dernier_envoi) = maintenant;
+          if (n > 0) {
+            id(crans) -= 1;
+            id(ev_variateur).trigger("rotate_right_step");
+          } else {
+            id(crans) += 1;
+            id(ev_variateur).trigger("rotate_left_step");
           }
 
 # ---------- Présence (capteurs bruts) ----------
@@ -330,11 +330,7 @@ sensor:
     resolution: 1
     on_clockwise:
       - lambda: |-
-          id(dernier_cran) = millis();
-          if (!id(en_rotation)) { id(en_rotation) = true; id(ev_variateur).trigger("rotate_right_step"); }
-          else id(crans) += 1;
+          id(crans) += 1;
     on_anticlockwise:
       - lambda: |-
-          id(dernier_cran) = millis();
-          if (!id(en_rotation)) { id(en_rotation) = true; id(ev_variateur).trigger("rotate_left_step"); }
-          else id(crans) -= 1;
+          id(crans) -= 1;
