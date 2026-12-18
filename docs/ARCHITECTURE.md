@@ -263,6 +263,8 @@ panneau est construit avec ces mêmes cartes.
 | `custom:avantium-dimmer-card` | variateur (barre à glisser), bouton vers la popup des lampes |
 | `custom:avantium-presence-card` | pastille présence ; popup Capteur / Présent / Pièce vide / Planning |
 | `custom:avantium-lights-card` | ligne de résumé (détaillé) ou pastilles de lampes ; popup : intensité et blanc par lampe, Standard / Sommeil |
+| `custom:avantium-badges-card` | les badges de la room-card (présence, lux, Auto, air, piles…) + ligne d'explication (détaillé) ou badges seuls (compact) ; `marche: true` ajoute Allumé / Éteint, `air: false` retire l'air |
+| `custom:avantium-room-badges` | les mêmes badges, à mettre dans la rangée **badges** d'une vue HA (`window.customBadges`) |
 
 ```yaml
 type: custom:avantium-room-card
@@ -271,6 +273,7 @@ mode: compact        # compact | detaille
 name: Chambre        # facultatif
 icon: mdi:bed        # facultatif
 show: [power, dimmer]  # room-card détaillée : blocs affichés
+badges: false        # room-card détaillée sans ses badges (mis ailleurs avec avantium-badges-card)
 ```
 
 - Un **magasin partagé** (`roomStore`) lit le module `rooms` une fois pour

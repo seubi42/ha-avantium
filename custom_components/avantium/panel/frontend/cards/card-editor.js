@@ -67,6 +67,8 @@ class AvantiumCardEditor extends HTMLElement {
     if (!this._config) return;
     const rooms = this._store?.data?.rooms.filter((r) => r.managed) || [];
     const isRoom = this._type() === "avantium-room-card";
+    const isBadges = ["avantium-badges-card", "avantium-room-badges"].includes(this._type());
+    const sw = (key, on, title, text) => `<label class="sw"><span><b>${title}</b><small>${text}</small></span><input type="checkbox" data-bool="${key}" ${on ? "checked" : ""}></label>`;
     const show = this._config.show || BLOCKS;
     const subs = Array.isArray(this._config.sub_buttons) ? this._config.sub_buttons : SUB_DEFAULT;
     const custom = this._config.apparence === "sur_mesure";
@@ -75,11 +77,14 @@ class AvantiumCardEditor extends HTMLElement {
     this.innerHTML = `<style>${EDITOR_STYLES}</style>
     <div class="ae">
       <label>Pièce<select data-k="area">${rooms.length ? "" : `<option value="${this._config.area || ""}">${this._config.area || "Chargement…"}</option>`}${rooms.map((r) => `<option value="${esc(r.area_id)}" ${r.area_id === this._config.area ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select><small>La pièce Avantium que pilote la carte.</small></label>
-      <label>Mode<select data-k="mode"><option value="compact" ${this._config.mode === "compact" ? "selected" : ""}>Compact : une pilule minimaliste</option><option value="detaille" ${this._config.mode !== "compact" ? "selected" : ""}>Détaillé : comme dans le panneau Avantium</option></select><small>Compact : une pilule variateur avec ses sous-boutons. Détaillé : les blocs choisis ci-dessous, comme dans le panneau.</small></label>
+      ${isBadges ? `<label>Mode<select data-k="mode"><option value="detaille" ${this._config.mode !== "compact" ? "selected" : ""}>Badges et explication</option><option value="compact" ${this._config.mode === "compact" ? "selected" : ""}>Badges seuls</option></select><small>Avec l'explication, une petite ligne sous les badges dit pourquoi la pièce est allumée ou éteinte (ex. « Allumé : présence détectée »).</small></label>
+      ${sw("marche", !!this._config.marche, "Bouton Marche", "Ajoute un badge Allumé / Éteint. Inutile si la carte de la pièce, avec son variateur, est juste à côté.")}
+      ${sw("air", this._config.air !== false, "Qualité de l'air", "Le badge température, humidité et alertes de l'air, quand la pièce a des capteurs.")}` : `<label>Mode<select data-k="mode"><option value="compact" ${this._config.mode === "compact" ? "selected" : ""}>Compact : une pilule minimaliste</option><option value="detaille" ${this._config.mode !== "compact" ? "selected" : ""}>Détaillé : comme dans le panneau Avantium</option></select><small>Compact : une pilule variateur avec ses sous-boutons. Détaillé : les blocs choisis ci-dessous, comme dans le panneau.</small></label>
       <div class="row"><label>Nom (facultatif)<input type="text" data-k="name" value="${esc(this._config.name || "")}" placeholder="Nom de la pièce"></label>
       <label>Icône (facultatif)<input type="text" data-k="icon" value="${esc(this._config.icon || "")}" placeholder="mdi:…"></label></div>
-      <div class="hint">Nom et icône remplacent ceux de la pièce sur cette carte seulement ; vides, la carte reprend ceux de la pièce.</div>
+      <div class="hint">Nom et icône remplacent ceux de la pièce sur cette carte seulement ; vides, la carte reprend ceux de la pièce.</div>`}
       ${isRoom ? `<div><div class="hint">Blocs affichés en mode détaillé</div><div class="checks">${BLOCKS.map((b) => `<label><input type="checkbox" data-show="${b}" ${show.includes(b) ? "checked" : ""}>${BLOCK_NAMES[b]}</label>`).join("")}</div></div>
+      ${sw("badges", this._config.badges !== false, "Badges en haut de la carte", "Présence, luminosité, Auto, air, piles… et la ligne d'explication (mode détaillé). Décochez pour les mettre ailleurs avec la carte ou le badge « Avantium · Badges de la pièce ».")}
       <div><div class="hint">Sous-boutons de la pilule (mode compact)</div><div class="checks">${SUB_BUTTONS.map(([b, label]) => `<label><input type="checkbox" data-subbtn="${b}" ${subs.includes(b) ? "checked" : ""}>${label}</label>`).join("")}</div></div>` : ""}
       <details ${custom ? "open" : ""}><summary><ha-icon icon="mdi:palette-swatch-outline"></ha-icon>Apparence · ${custom ? "sur mesure" : "comme la maison"}</summary>
         <div class="look">
@@ -89,6 +94,9 @@ class AvantiumCardEditor extends HTMLElement {
         </div></details>
     </div>`;
     this.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("change", () => this._set(el.dataset.k, el.value.trim())));
+    // Switches: only the value that differs from the default is written.
+    const DEF = { marche: false, air: true, badges: true };
+    this.querySelectorAll("[data-bool]").forEach((el) => el.addEventListener("change", () => this._set(el.dataset.bool, el.checked === DEF[el.dataset.bool] ? "" : el.checked)));
     this.querySelectorAll("[data-show]").forEach((el) => el.addEventListener("change", () => {
       const next = BLOCKS.filter((b) => this.querySelector(`[data-show=${b}]`).checked);
       this._set("show", next.length === BLOCKS.length ? "" : next);

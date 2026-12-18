@@ -14,6 +14,9 @@
  *   custom:avantium-dimmer-card     room dimmer (zones + temperature)
  *   custom:avantium-presence-card   presence and light level
  *   custom:avantium-lights-card     the room's lamps
+ *   custom:avantium-badges-card     the room's badges (presence, lux, Auto, air,
+ *                                    batteries…) and the reason line; also a
+ *                                    dashboard badge: custom:avantium-room-badges
  *
  * Config: { area, mode, name, icon, show } (show: room card blocks).
  *
@@ -97,10 +100,11 @@ class AvantiumCard extends HTMLElement {
 
   getCardSize() {
     if (this._config?.mode === "compact") return 1;
-    return { room: 8, power: 2, ambiance: 2, dimmer: 2, presence: 2, lights: 3, air: 4 }[this.block] || 2;
+    return { room: 8, power: 2, ambiance: 2, dimmer: 2, presence: 2, lights: 3, air: 4, badges: 1 }[this.block] || 2;
   }
 
   getGridOptions() {
+    if (this.block === "badges") return { columns: 12, rows: "auto", min_columns: 3 };
     const mural = lookOf(this._config, this._store?.data).densite === "mural";
     return this._config?.mode === "compact" ? { columns: 6, rows: mural ? "auto" : 1, min_rows: 1 } : { columns: 12, min_columns: 6 };
   }
@@ -112,7 +116,8 @@ class AvantiumCard extends HTMLElement {
   static getStubConfig(hass) {
     const store = hass ? roomStore(hass) : null;
     const first = store?.data?.rooms.find((r) => r.managed);
-    return { area: first?.area_id || "", mode: "compact" };
+    // Badges: detailed (badges + reason line) is the default, nothing to write.
+    return this.block === "badges" ? { area: first?.area_id || "" } : { area: first?.area_id || "", mode: "compact" };
   }
 
   _room() {
@@ -349,11 +354,12 @@ class AvantiumCard extends HTMLElement {
     if (this.block !== "room") return this[`_${this.block}D`](r);
     const show = this._config.show || BLOCKS;
     const has = (b) => show.includes(b);
-    const coversHere = has("covers") && r.engine.covers?.entities?.length;
-    const bar = [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._unreachChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
+    // badges: false = the room without its badges (an avantium-badges-card shows them elsewhere).
+    const badges = this._config.badges !== false;
+    const bar = !badges ? "" : [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._unreachChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") && !has("dimmer") ? this._lightsD(r, true) : ""  /* the dimmer's settings button already opens the lamps */].join("");
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
-      ${has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
+      ${badges && has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
       <div class="cols" data-key="cols"><div class="col" data-key="col-a">
       ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
       ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true)}` : ""}
@@ -617,6 +623,21 @@ class AvantiumCard extends HTMLElement {
     const airBtn = a && this._config.air !== false
       ? `<button class="sub-btn air-pill ${a.level}" data-act="pop" data-value="air" title="${esc(a.title)}" aria-label="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon><span>${esc(a.value)}</span></button>` : "";
     return this._dimmerC(r, batt + airBtn + html);
+  }
+
+  // ----- badges alone: the room card's top bar, for a dashboard or its badges row
+  _badgesBar(r) {
+    const bits = [this._presenceBits(r), this._powerBits(r, !this._config.marche), this._leakChip(r), this._batteryChip(r), this._unreachChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
+    return `<div class="chipbar">${bits}</div>`;
+  }
+
+  /** Detailed: the badges and the line saying why the room is on or off. */
+  _badgesD(r) {
+    return `${this._badgesBar(r)}<div class="reason-line">${this._reason(r)}</div>`;
+  }
+
+  _badgesC(r) {
+    return this._badgesBar(r);
   }
 
   // ----- water leak: a red bubble, only while a detector says wet
@@ -935,4 +956,13 @@ define("avantium-dimmer-card", "dimmer", "Variateur", "Le variateur de la pièce
 define("avantium-presence-card", "presence", "Présence", "Présence, luminosité, et choix manuel ou planning sans capteur.");
 define("avantium-lights-card", "lights", "Lampes", "Les lampes de la pièce, une par une.");
 define("avantium-covers-card", "covers", "Volets", "Auto volets, pause manuelle et commandes de chaque volet.");
+define("avantium-badges-card", "badges", "Badges", "Les badges de la pièce (présence, luminosité, Auto, air, piles…) et la ligne qui dit pourquoi elle est allumée.");
 define("avantium-air-card", "air", "Qualité de l'air", "Température et humidité en grand, puis une jauge par mesure (CO₂, COV…) ; touchez-en une pour ses dernières 24 h.");
+
+// The same badges in a dashboard's badges row (HA badges, at the top of a view).
+class AvantiumRoomBadges extends customElements.get("avantium-badges-card") {}
+if (!customElements.get("avantium-room-badges")) customElements.define("avantium-room-badges", AvantiumRoomBadges);
+window.customBadges = window.customBadges || [];
+if (!window.customBadges.some((b) => b.type === "avantium-room-badges")) {
+  window.customBadges.push({ type: "avantium-room-badges", name: "Avantium · Badges de la pièce", description: "Présence, luminosité, Auto, air, piles… et la ligne qui dit pourquoi la pièce est allumée.", preview: false, documentationURL: "https://github.com/seubi42/ha-avantium" });
+}
