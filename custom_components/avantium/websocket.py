@@ -17,6 +17,7 @@ from .const import DOMAIN
 from .module import AvantiumModule
 
 _REGISTERED = f"{DOMAIN}_websocket_registered"
+PUSH_GAP_S = 0.5  # at most two "changed" pushes a second per subscription
 
 
 @callback
@@ -84,7 +85,8 @@ def ws_module_subscribe(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
     """Tell the panel and the cards when a module's data changed, so they reload it.
 
     Only a bare "changed" event is sent, at most twice a second: the client then
-    asks for the snapshot it is allowed to read.
+    asks for the snapshot it is allowed to read. The first change goes out at
+    once (no waiting); the ones that follow within half a second are merged.
     """
     module = _module(hass, connection, msg)
     if module is None:
@@ -97,16 +99,23 @@ def ws_module_subscribe(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
         connection.send_error(msg["id"], "not_supported", "Ce module ne signale pas ses changements")
         return
     pending: list[Any] = []
+    last = [0.0]
 
     @callback
     def _send() -> None:
         pending.clear()
+        last[0] = hass.loop.time()
         connection.send_message(websocket_api.event_message(msg["id"], {"changed": True}))
 
     @callback
     def _changed() -> None:
-        if not pending:
-            pending.append(hass.loop.call_later(0.5, _send))
+        if pending:
+            return
+        wait = last[0] + PUSH_GAP_S - hass.loop.time()
+        if wait <= 0:
+            _send()
+        else:
+            pending.append(hass.loop.call_later(wait, _send))
 
     remove = add_listener(_changed)
 

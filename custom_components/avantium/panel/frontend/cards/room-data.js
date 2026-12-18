@@ -42,7 +42,27 @@ export class RoomStore extends ModuleStore {
   }
 
   room(area) {
-    return this.data?.rooms.find((r) => r.area_id === area || r.name.toLowerCase() === String(area).toLowerCase());
+    const r = this.data?.rooms.find((x) => x.area_id === area || x.name.toLowerCase() === String(area).toLowerCase());
+    return r ? this.live(r) : r;
+  }
+
+  /** The room with its on/off and level read from its HA light (light.<pièce>_eclairage).
+   *  HA pushes that state at once, the snapshot only follows the "changed" push:
+   *  reading it here makes the cards move as fast as HA's own more-info. */
+  live(r) {
+    const id = r.engine && r.engine_entities?.find((x) => x.startsWith("light."));
+    const st = id && this.hass?.states?.[id];
+    if (!st || (st.state !== "on" && st.state !== "off")) return r;
+    const on = st.state === "on";
+    const level = on && st.attributes.brightness != null ? Math.round((st.attributes.brightness * 100) / 255) : r.engine.level;
+    if (on === !!r.engine.on && level === r.engine.level) return r;
+    this._live ||= new WeakMap();
+    const key = `${on}|${level}`;
+    const hit = this._live.get(r);
+    if (hit?.key === key) return hit.room;
+    const room = { ...r, engine: { ...r.engine, on, level } };
+    this._live.set(r, { key, room });
+    return room;
   }
 }
 

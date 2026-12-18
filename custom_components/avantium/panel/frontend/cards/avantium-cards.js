@@ -73,8 +73,8 @@ class AvantiumCard extends HTMLElement {
     // Live states (lamps, sensors) without waiting for the store.
     const r = this._room();
     if (r) {
-      const ids = [...r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id), ...(r.air?.sensors || []).map((x) => x.entity_id), ...(r.windows || []).map((w) => w.entity_id)];
-      const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.color_temp_kelvin}|${s.attributes.rgb_color}|${s.attributes.current_position}` : ""; }).join(";");
+      const ids = [...(r.engine_entities || []), ...r.equipment.filter((e) => e.source === "etiquette" && !e.excluded).map((e) => e.entity_id), ...(r.air?.sensors || []).map((x) => x.entity_id), ...(r.windows || []).map((w) => w.entity_id)];
+      const sig = ids.map((id) => { const s = hass.states[id]; return s ? `${s.state}|${s.attributes.brightness}|${s.attributes.color_temp_kelvin}|${s.attributes.rgb_color}|${s.attributes.current_position}|${s.attributes.current_option ?? ""}` : ""; }).join(";");
       if (sig !== this._sig) {
         this._sig = sig;
         this._render();

@@ -60,7 +60,7 @@ export class ModuleStore {
   listen() {
     if (this.listening || typeof this.hass?.connection?.subscribeMessage !== "function") return;
     this.listening = true;
-    watchModule(this.hass, this.module, () => this.reloadSoon()).then((unsub) => { this.pushed = !!unsub; });
+    watchModule(this.hass, this.module, () => this.reloadSoon(0)).then((unsub) => { this.pushed = !!unsub; });
   }
 
   reloadSoon(delay = 150) {

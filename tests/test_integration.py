@@ -307,3 +307,35 @@ async def test_websocket_subscribe_signals_changes(hass: HomeAssistant, entry, h
     await hass.async_block_till_done()
     event = await client.receive_json()
     assert event["id"] == sub_id and event["type"] == "event" and event["event"] == {"changed": True}
+
+
+async def test_websocket_push_first_change_at_once(hass: HomeAssistant, entry, hass_ws_client, freezer) -> None:
+    """The first change is pushed without waiting (the cards follow HA's own speed);
+    the changes right after it are merged into one push, half a second later."""
+    from datetime import timedelta
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "avantium/module/subscribe", "module": "rooms"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    rooms = entry.runtime_data.modules["rooms"]
+
+    async def nothing_pending() -> None:
+        # A ping answered right away: no push was queued before it.
+        await client.send_json_auto_id({"type": "ping"})
+        assert (await client.receive_json())["type"] == "pong"
+
+    rooms.notify()
+    await hass.async_block_till_done()
+    assert (await client.receive_json())["event"] == {"changed": True}
+    rooms.notify()
+    rooms.notify()
+    await hass.async_block_till_done()
+    await nothing_pending()
+    freezer.tick(timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert (await client.receive_json())["event"] == {"changed": True}
+    await nothing_pending()
