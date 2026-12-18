@@ -32,7 +32,11 @@ export const STYLES = `
   .section i { flex: 1; height: 1px; background: var(--divider-color, #2c2d31); }
   /* chips (pills of the top bar) */
   .chipbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 18px; background: var(--av-panel); font-size: 13px; font-weight: 500; transition: background .25s; }
+  /* Dashboard badge (badges row): size from the content, not the container (inline-size containment collapses it to 0). */
+  :host(avantium-room-badges) { display: inline-block; max-width: 100%; }
+  ha-card.as-badge { container-type: normal; }
+  ha-card.as-badge .reason-line { white-space: nowrap; }
+  .chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 18px; background: var(--av-panel); font-size: 13px; font-weight: 500; transition: background .25s; }
   .chip:disabled { opacity: .55; cursor: default; }
   .chip ha-icon { --mdc-icon-size: 17px; }
   .chip.static { cursor: default; padding: 0 12px; }

@@ -308,7 +308,7 @@ class AvantiumCard extends HTMLElement {
       });
     }
     const card = this.shadowRoot.querySelector("ha-card");
-    card.className = `${this._config.mode === "compact" ? "compact" : ""} ${glow ? "lit" : ""} shape-${look.forme} bg-${look.fond} dens-${look.densite}`;
+    card.className = `${this.constructor.asBadge ? "as-badge" : ""} ${this._config.mode === "compact" ? "compact" : ""} ${glow ? "lit" : ""} shape-${look.forme} bg-${look.fond} dens-${look.densite}`;
     card.style.setProperty("--glow", glow || "transparent");
     // Targeted update (Bubble style): only what changed is touched.
     morph(card, `${body}${this._error ? `<div class="err">${esc(this._error)}</div>` : ""}`);
@@ -996,7 +996,10 @@ define("avantium-badges-card", "badges", "Badges", "Les badges de la pièce (pr�
 define("avantium-air-card", "air", "Qualité de l'air", "Température et humidité en grand, puis une jauge par mesure (CO₂, COV…) ; touchez-en une pour ses dernières 24 h.");
 
 // The same badges in a dashboard's badges row (HA badges, at the top of a view).
-class AvantiumRoomBadges extends customElements.get("avantium-badges-card") {}
+class AvantiumRoomBadges extends customElements.get("avantium-badges-card") {
+  // In HA's badges row the element is a flex item: it must take its content's width.
+  static asBadge = true;
+}
 if (!customElements.get("avantium-room-badges")) customElements.define("avantium-room-badges", AvantiumRoomBadges);
 window.customBadges = window.customBadges || [];
 if (!window.customBadges.some((b) => b.type === "avantium-room-badges")) {
