@@ -103,7 +103,7 @@ export const airGauge = (sc, value) => {
   return `<span class="air-gauge" aria-hidden="true">${sc.bands.map(([f, to, l]) => `<i class="${l}" style="left:${pctOf(sc, f)}%;width:${Math.max(0, pctOf(sc, to) - pctOf(sc, f))}%"></i>`).join("")}${Number.isFinite(v) ? `<em style="left:${pctOf(sc, v)}%"></em>` : ""}</span>`;
 };
 /** Last 24 hours of a sensor, drawn over its coloured bands (the row of the air popup, unfolded). */
-export const airChart = (sc, points) => {
+export const airChart = (sc, points, fmt = {}) => {
   if (!points?.length) return `<div class="air-chart empty">Pas encore d'historique sur 24 h.</div>`;
   const W = 300, H = 90;
   const t1 = Date.now(), t0 = t1 - 86_400_000;
@@ -116,8 +116,59 @@ export const airChart = (sc, points) => {
   points.forEach(([t, v], i) => { d += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; if (points[i + 1]) d += `L${x(points[i + 1][0]).toFixed(1)} ${y(v).toFixed(1)}`; });
   d += `L${W} ${y(vals[vals.length - 1]).toFixed(1)}`;
   const minV = Math.min(...vals), maxV = Math.max(...vals);
-  return `<div class="air-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}<path d="${d}" vector-effect="non-scaling-stroke"/></svg>
+  // Under the finger or the mouse: a cursor with the time and the value (filled by airChartHover).
+  const pts = JSON.stringify(points.map(([t, v]) => [Math.round((Math.max(t0, t) - t0) / 1000), v]));
+  const data = `data-pts="${pts}" data-t0="${t0}" data-t1="${t1}" data-lo="${lo}" data-hi="${hi}" data-suffix="${(fmt.suffix || "").replace(/"/g, "")}" data-digits="${fmt.digits ?? 1}"`;
+  return `<div class="air-chart"><div class="air-plot" ${data}><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}<path d="${d}" vector-effect="non-scaling-stroke"/></svg><div class="air-hover" data-keep></div></div>
     <div class="air-axis"><span>il y a 24 h</span><span>min ${frNum(minV, minV < 10 && !Number.isInteger(minV) ? 1 : 0)} · max ${frNum(maxV, maxV < 10 && !Number.isInteger(maxV) ? 1 : 0)}</span><span>maintenant</span></div></div>`;
+};
+/** How a reading is written on the chart cursor: "24,5°", "52 %", "830 ppm". */
+export const airFmt = (hass, s) => {
+  if (s.metric === "temperature") return { suffix: "°", digits: 1 };
+  if (s.metric === "humidity") return { suffix: " %", digits: 0 };
+  const unit = hass?.states?.[s.entity_id]?.attributes?.unit_of_measurement || s.unit || "";
+  return { suffix: s.metric === "voc" && s.index ? "" : unit ? ` ${unit}` : "", digits: 1 };
+};
+/** Mouse or finger over a 24 h chart: a vertical line, a dot on the curve and a bubble "14:32 · 24,5°". */
+export const airChartHover = (ev) => {
+  const plot = ev.target?.closest?.(".air-plot");
+  if (ev.type === "pointerout" || ev.type === "pointercancel") {
+    // A finger lifted keeps the reading on screen; the mouse leaving hides it.
+    const from = ev.target?.closest?.(".air-plot");
+    if (from && ev.pointerType !== "touch" && !from.contains(ev.relatedTarget)) from.querySelector(".air-hover").replaceChildren();
+    return;
+  }
+  if (!plot) return;
+  let pts;
+  try { pts = JSON.parse(plot.dataset.pts || "[]"); } catch { return; }
+  if (!pts.length) return;
+  const box = plot.getBoundingClientRect();
+  const fx = Math.max(0, Math.min(1, (ev.clientX - box.left) / (box.width || 1)));
+  const t0 = Number(plot.dataset.t0), t1 = Number(plot.dataset.t1);
+  const t = t0 + fx * (t1 - t0);
+  const rel = (t - t0) / 1000;
+  // The value in force at that moment (a sensor holds its last state).
+  let v = pts[0][1];
+  for (const [s, val] of pts) { if (s > rel) break; v = val; }
+  const lo = Number(plot.dataset.lo), hi = Number(plot.dataset.hi);
+  const fy = 1 - (v - lo) / (hi - lo || 1);
+  const digits = Number(plot.dataset.digits);
+  const val = `${frNum(v, Number.isInteger(v) && plot.dataset.suffix !== "°" ? 0 : digits)}${plot.dataset.suffix || ""}`;
+  const d = new Date(t);
+  const today = d.toDateString() === new Date().toDateString();
+  const when = `${today ? "" : "hier "}${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  const hover = plot.querySelector(".air-hover");
+  if (!hover.firstChild) hover.innerHTML = `<i class="air-line"></i><i class="air-dot"></i><span class="air-tip"><b></b><small></small></span>`;
+  const [line, dot, tip] = hover.children;
+  line.style.left = dot.style.left = `${fx * 100}%`;
+  dot.style.top = `${Math.max(0, Math.min(1, fy)) * 100}%`;
+  tip.querySelector("b").textContent = val;
+  tip.querySelector("small").textContent = when;
+  // The bubble stays inside the chart: pinned left near the start, right near the end.
+  tip.style.left = `${fx * 100}%`;
+  tip.style.transform = `translateX(${fx < 0.15 ? "0" : fx > 0.85 ? "-100%" : "-50%"})`;
+  tip.style.top = fy < 0.45 ? "auto" : "4px";
+  tip.style.bottom = fy < 0.45 ? "4px" : "auto";
 };
 /** 24 h of states of one entity, cached two minutes per entity. */
 export const AIR_HIST = new Map();

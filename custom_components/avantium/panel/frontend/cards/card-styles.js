@@ -284,6 +284,12 @@ export const STYLES = `
   .air-chart svg { display: block; width: 100%; height: 90px; border-radius: 10px; overflow: hidden; }
   .air-chart rect { opacity: .14; }
   .air-chart path { fill: none; stroke: var(--primary-text-color); stroke-width: 2; stroke-linejoin: round; }
+  .air-plot { position: relative; touch-action: pan-y; cursor: crosshair; }
+  .air-hover { position: absolute; inset: 0; pointer-events: none; }
+  .air-line { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--primary-text-color); opacity: .45; }
+  .air-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--card-background-color, #1c1d20), 0 1px 3px rgba(0, 0, 0, .5); }
+  .air-tip { position: absolute; display: flex; align-items: baseline; gap: 6px; padding: 3px 9px; border-radius: 10px; white-space: nowrap; background: var(--card-background-color, #1c1d20); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .air-tip small { color: var(--secondary-text-color); font-size: 11px; }
   .air-chart.empty { font-size: 12.5px; color: var(--secondary-text-color); padding: 18px 0; text-align: center; }
   .air-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   @keyframes av-batt-in { from { opacity: 0; transform: scale(.9); } }

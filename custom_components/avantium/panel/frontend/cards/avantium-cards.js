@@ -27,7 +27,7 @@ const V = new URL(import.meta.url).search;
 const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 const data = await import(`./room-data.js${V}`);
-const { BLOCKS, BLOCK_NAMES, DEFAULT_ICONS, hhmm, span, APPEARANCE, LOOK_DEFAULTS, lookOf, SUB_BUTTONS, SUB_DEFAULT, RoomStore, roomStore, leaksOf, LEAK_ICON, openWindows, WINDOW_OPEN_ICON, unreachText, UNREACH_ICON, batteryIcon, AIR_ICONS, AIR_NAMES, frNum, airValue, airScale, pctOf, airGauge, airChart, AIR_HIST, airHistory, airBubble, ago, active, glowOf, presenceOf, luxOf, lampColor } = data;
+const { BLOCKS, BLOCK_NAMES, DEFAULT_ICONS, hhmm, span, APPEARANCE, LOOK_DEFAULTS, lookOf, SUB_BUTTONS, SUB_DEFAULT, RoomStore, roomStore, leaksOf, LEAK_ICON, openWindows, WINDOW_OPEN_ICON, unreachText, UNREACH_ICON, batteryIcon, AIR_ICONS, AIR_NAMES, frNum, airValue, airScale, pctOf, airGauge, airChart, airFmt, airChartHover, AIR_HIST, airHistory, airBubble, ago, active, glowOf, presenceOf, luxOf, lampColor } = data;
 const { STYLES } = await import(`./card-styles.js${V}`);
 const { EDITOR_STYLES, cardYaml } = await import(`./card-editor.js${V}`);
 await import(`./appearance-settings.js${V}`);
@@ -49,6 +49,8 @@ class AvantiumCard extends HTMLElement {
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
     this.shadowRoot.addEventListener("pointerdown", (ev) => this._slideStart(ev));
+    // 24 h charts of the air popup: time and value under the cursor.
+    for (const type of ["pointermove", "pointerdown", "pointerout", "pointercancel"]) this.shadowRoot.addEventListener(type, airChartHover);
   }
 
   get block() {
@@ -665,7 +667,7 @@ class AvantiumCard extends HTMLElement {
       const facts = issue ? issue.advice : s.level == null ? "Ne répond pas en ce moment" : sc ? "" : "Dans les recommandations";
       const hist = open ? AIR_HIST.get(s.entity_id) : null;
       return `<div class="option air-row ${s.level || "off"} ${open ? "open" : ""}" data-act="air-expand" data-value="${s.metric}" data-key="air-${s.metric}" role="button" tabindex="0" aria-expanded="${open}"><ha-icon icon="${AIR_ICONS[s.metric]}"></ha-icon><span class="air-main"><b>${esc(AIR_NAMES[s.metric])}</b>${sc ? airGauge(sc, live) : ""}${facts ? `<small>${esc(facts)}</small>` : ""}</span><b class="air-val">${esc(airValue(this._hass, s))}</b><ha-icon class="air-chev" icon="mdi:chevron-down"></ha-icon></div>
-        ${open ? `<div class="air-more" data-key="air-more-${s.metric}">${hist ? airChart(sc || { min: 0, max: 1, bands: [] }, hist.points) : `<div class="air-chart empty">Chargement des dernières 24 h…</div>`}<button class="wide-btn small" data-act="more-info" data-entity="${esc(s.entity_id)}"><ha-icon icon="mdi:chart-line"></ha-icon>Historique complet</button></div>` : ""}`;
+        ${open ? `<div class="air-more" data-key="air-more-${s.metric}">${hist ? airChart(sc || { min: 0, max: 1, bands: [] }, hist.points, airFmt(this._hass, s)) : `<div class="air-chart empty">Chargement des dernières 24 h…</div>`}<button class="wide-btn small" data-act="more-info" data-entity="${esc(s.entity_id)}"><ha-icon icon="mdi:chart-line"></ha-icon>Historique complet</button></div>` : ""}`;
     }).join("");
   }
 
