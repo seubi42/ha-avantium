@@ -73,6 +73,7 @@ VIEWS = [
     ("/avantium/general/apparence", "Apparence"),
     ("/avantium/general/zigbee", "Zigbee2MQTT"),
     ("/avantium/general/virtuel", "Lampe virtuelle 1"),
+    ("/avantium/general/govee", "Plage réservée aux Govee"),
     ("/avantium/ambiances", "Ambiances"),
     ("/avantium/plan", "Plan"),
     ("/avantium/sauvegarde", "Sauvegarde"),

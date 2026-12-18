@@ -19,12 +19,13 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from .test_air import air_sensor  # noqa: F401
+from .test_govee import ID_A, ID_B, FakeGovee
 from .test_integration import entry  # noqa: F401
 from .test_plants import soil  # noqa: F401
 from .test_rooms import _ws, house  # noqa: F401
 
 TARGET = os.environ.get("AVANTIUM_FRONTEND_FIXTURES")
-MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "plants", "backup", "installation", "virtual")
+MODULES = ("house", "natural_light", "rooms", "themes", "diagnostic", "plan", "plants", "backup", "installation", "virtual", "govee")
 
 
 @pytest.mark.skipif(not TARGET, reason="only when generating the browser fixtures")
@@ -74,6 +75,14 @@ async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, so
         await client.receive_json()
     await hass.async_block_till_done()
     await hass.services.async_call("light", "turn_on", {"entity_id": "light.lampe_virtuelle_1", "rgb_color": [255, 80, 200]}, blocking=True)
+
+    # Govee: a range, one lamp ready, one with its IP out of the range.
+    FakeGovee(hass)
+    for changes in ({"action": "set_range", "first": "192.0.2.150", "last": "192.0.2.175"},
+                    {"action": "set_device", "device_id": ID_A, "ip": "192.0.2.150", "fixed": True, "mac": "02:00:00:00:00:0a"},
+                    {"action": "set_device", "device_id": ID_B, "ip": "192.0.2.20", "fixed": True}):
+        await client.send_json_auto_id({"type": "avantium/module/update", "module": "govee", "changes": changes})
+        assert (await client.receive_json())["success"]
 
     out: dict = {"modules": {}, "history": {}}
     for module in MODULES:

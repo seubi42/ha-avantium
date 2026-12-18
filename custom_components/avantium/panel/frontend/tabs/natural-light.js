@@ -22,6 +22,7 @@ const SUBTABS = [
   ["apparence", "mdi:palette-swatch-outline", "Apparence"],
   ["zigbee", "mdi:zigbee", "Zigbee2MQTT"],
   ["virtuel", "mdi:test-tube", "Matériel virtuel"],
+  ["govee", "mdi:lan-connect", "Govee"],
 ];
 // Families above the sub-tabs; the URL keeps naming the sub-tab
 // (/avantium/general/<sub>), so every existing link still opens the same page.
@@ -29,7 +30,7 @@ const FAMILIES = [
   ["lumiere", "mdi:lightbulb-on-outline", "Lumière", ["naturel", "variateur", "sommeil"]],
   ["foyer", "mdi:home-outline", "Maison", ["presence", "volets", "maison", "air"]],
   ["look", "mdi:palette-swatch-outline", "Apparence", ["apparence"]],
-  ["installation", "mdi:tools", "Installation", ["zigbee", "virtuel"]],
+  ["installation", "mdi:tools", "Installation", ["zigbee", "virtuel", "govee"]],
 ];
 const familyOf = (sub) => FAMILIES.find(([, , , subs]) => subs.includes(sub)) || FAMILIES[0];
 const V = new URL(import.meta.url).search;
@@ -41,6 +42,7 @@ await import(`./house.js${V}`);
 await import(`./air.js${V}`);
 await import(`./installation.js${V}`);
 await import(`./virtual.js${V}`);
+await import(`./govee.js${V}`);
 
 const MODULE = "natural_light";
 const REFRESH_MS = 60_000; // the clock line; every real change comes from the server push
@@ -123,6 +125,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
     if (install) install.hass = hass;
     const virtual = this.shadowRoot.querySelector("avantium-virtual-settings");
     if (virtual) virtual.hass = hass;
+    const govee = this.shadowRoot.querySelector("avantium-govee-settings");
+    if (govee) govee.hass = hass;
   }
 
   connectedCallback() {
@@ -385,7 +389,8 @@ class AvantiumTabNaturalLight extends HTMLElement {
       <div class="sub" data-sub="air"><avantium-air-settings></avantium-air-settings></div>
       <div class="sub" data-sub="apparence"><avantium-appearance-settings></avantium-appearance-settings></div>
       <div class="sub" data-sub="zigbee"><avantium-installation-settings></avantium-installation-settings></div>
-      <div class="sub" data-sub="virtuel"><avantium-virtual-settings></avantium-virtual-settings></div>`;
+      <div class="sub" data-sub="virtuel"><avantium-virtual-settings></avantium-virtual-settings></div>
+      <div class="sub" data-sub="govee"><avantium-govee-settings></avantium-govee-settings></div>`;
 
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._chart = $("avantium-curve-chart");
@@ -407,13 +412,14 @@ class AvantiumTabNaturalLight extends HTMLElement {
         b.classList.toggle("active", b.dataset.sub === key);
       });
       $('.sub[data-sub="naturel"]').classList.toggle("active", key === "naturel");
-      const roomBlock = !["naturel", "apparence", "maison", "air", "zigbee", "virtuel"].includes(key);
+      const roomBlock = !["naturel", "apparence", "maison", "air", "zigbee", "virtuel", "govee"].includes(key);
       $('.sub[data-sub="house"]').classList.toggle("active", roomBlock);
       $('.sub[data-sub="apparence"]').classList.toggle("active", key === "apparence");
       $('.sub[data-sub="maison"]').classList.toggle("active", key === "maison");
       $('.sub[data-sub="air"]').classList.toggle("active", key === "air");
       $('.sub[data-sub="zigbee"]').classList.toggle("active", key === "zigbee");
       $('.sub[data-sub="virtuel"]').classList.toggle("active", key === "virtuel");
+      $('.sub[data-sub="govee"]').classList.toggle("active", key === "govee");
       if (roomBlock) $("avantium-house-prefs").setAttribute("section", key);
       if (key === "naturel") this._chart?.requestUpdate?.();
     };

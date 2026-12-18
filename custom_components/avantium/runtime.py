@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .module import AvantiumModule
 from .modules.backup import BackupModule
 from .modules.diagnostic import DiagnosticModule
+from .modules.govee import GoveeModule
 from .modules.house import HouseModule
 from .modules.installation import InstallationModule
 from .modules.natural_light import NaturalLightModule
@@ -25,7 +26,7 @@ from .storage import AvantiumStore
 # The house mode starts first: the rooms read it from their very first decision.
 MODULE_TYPES: tuple[type[AvantiumModule], ...] = (
     HouseModule, NaturalLightModule, RoomsModule, ThemesModule, DiagnosticModule, PlanModule, PlantsModule, BackupModule,
-    InstallationModule, VirtualModule,
+    InstallationModule, VirtualModule, GoveeModule,
 )
 
 

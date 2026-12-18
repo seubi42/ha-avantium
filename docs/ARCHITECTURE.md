@@ -24,7 +24,8 @@ custom_components/avantium/
 │   ├── themes.py        Thèmes : quoi envoyer à chaque lampe (plan)
 │   ├── schedule.py      Habitudes de la semaine (présence, sommeil)
 │   ├── batteries.py     Piles et batteries : statut, seuil, pastille
-│   └── air.py           Qualité de l'air : mesures, seuils, pastille
+│   ├── air.py           Qualité de l'air : mesures, seuils, pastille
+│   └── govee.py         Govee en LAN : plage, états, option lan_targets
 ├── modules/             Une fonctionnalité = un sous-dossier
 │   ├── natural_light/
 │   │   ├── module.py    Logique HA : minuterie, publication, aperçu
@@ -338,7 +339,7 @@ Sous-onglet « Historique » de la fiche d'une pièce gérée, pour **tous les u
 
 Onglet « Sauvegarde » (admin), module `modules/backup` (aucune entité) :
 
-- `export` : fichier JSON `{"format": "avantium-backup", "format_version": 1, "version", "exported_at", "summary", "sections"}`. `sections` reprend les parties du store (`rooms`, `natural_light`, `themes`, `plan` ; les réglages jamais modifiés sont écrits avec leurs valeurs par défaut) plus `labels` : pièces gérées, chambres et rôles des équipements, qui vivent dans les étiquettes HA.
+- `export` : fichier JSON `{"format": "avantium-backup", "format_version": 1, "version", "exported_at", "summary", "sections"}`. `sections` reprend les parties du store (`rooms`, `natural_light`, `themes`, `plan`, `house`, `plants`, `govee` ; les réglages jamais modifiés sont écrits avec leurs valeurs par défaut) plus `labels` : pièces gérées, chambres et rôles des équipements, qui vivent dans les étiquettes HA.
 - `inspect` : vérifie le fichier (`check_backup`, message clair sinon) et résume ce qu'il contient, avec les pièces absentes de ce Home Assistant.
 - `restore` (`parts` au choix ; les étiquettes suivent la partie Pièces) : les réglages actuels sont mis de côté (`.storage/avantium.backup_previous`), le store est réécrit puis **gelé** (`AvantiumStore.async_replace` : les modules encore en marche ne peuvent plus écrire par-dessus), les étiquettes sont reposées (`RoomsModule.restore_labels`, entités et pièces absentes ignorées et listées), puis l'entrée est rechargée.
 - `undo` : remet les réglages mis de côté, une fois.
@@ -358,6 +359,20 @@ Sous-onglet « Matériel virtuel » de la même famille (`panel/frontend/tabs/vi
 - Chaque élément est une vraie entité HA avec **son propre appareil** (fabricant Avantium, modèle « … virtuel(le) »), son état restauré au redémarrage (`RestoreEntity`). On le met dans une pièce depuis la page ou dans HA, comme un vrai.
 - Les unique_id commencent par `virtual_` : `const.platform_of(entry)` les rapporte comme intégration `avantium_virtual`, donc les pièces, l'air, les végétaux, les piles et les ambiances les traitent comme du matériel ordinaire (les autres entités Avantium restent ignorées). Toute nouvelle vérification « entité à nous ? » doit passer par `platform_of`.
 - Désactivé : entité et appareil retirés des registres ; la pièce de l'appareil est gardée dans le store (`virtual.areas`) et reposée (`suggested_area`) à la réactivation.
+
+### Govee
+
+Sous-onglet « Govee » de la même famille (`panel/frontend/tabs/govee.js`), module `modules/govee` (aucune entité), calcul pur dans `core/govee.py`. But : que l'intégration HACS « Govee Cloud Integration » (domaine `govee`, lasswellt/govee-homeassistant) pilote les lampes en LAN, grâce à son option `lan_targets`.
+
+- **Plage** (`govee.first` / `govee.last` dans le store) : IPv4, début ≤ fin, 256 adresses au plus.
+- **Appareils** : lus dans le registre HA, identifiants `("govee", "<8 octets>")`, le `…_hub` ignoré. Par appareil (`govee.devices`) : MAC Wi-Fi, IP, IP fixe, envoi direct (`!`, coché par défaut), exclu, et d'où vient chaque valeur (UniFi, scan Govee, réglage Govee, saisie). Mode de connexion actuel = capteur Govee d'unique_id `<identifiant>_connection_mode`.
+- **États** (`core.govee.device_statuses`) : OK, IP inconnue, hors plage, en double, non fixe (dans cet ordre), exclu ; chaque problème a sa phrase (`status_message`).
+- **Découvrir** (`modules/govee/sources.py`, lecture seule) : 1) MAC connue → client UniFi par MAC ; 2) sinon IP vue par Govee (`entry.runtime_data._lan_devices`, privé : lu défensivement) ou présente dans `lan_targets` → client UniFi par IP, d'où la MAC ; 3) sinon suggestions par ressemblance des noms (`name_score`), jamais associées sans l'utilisateur. UniFi : `runtime_data.api.clients` (en ligne) puis `api.clients_all` (tous les connus, chargé au démarrage de UniFi) pour un client hors ligne, dont on prend l'IP fixe. Sans UniFi : étape Govee et saisie manuelle.
+- **`lan_targets`** (`build_lan_targets`) : la plage en CIDR (`summarize_address_range`), puis la 1re adresse de chaque bloc /30 ou plus grand (le scan de Govee parcourt `hosts()` + broadcast et ne la sonde jamais), puis `IDENTIFIANT=IP[!]` par appareil non exclu. L'identifiant Govee (8 octets) n'est pas la MAC Wi-Fi (6 octets).
+- **Appliquer** : refusé si un appareil non exclu a un problème, si rien ne change ou si Govee n'est pas chargé ; tout est revalidé (`validate_lan_targets` : IPv4, blocs /24 au plus, identifiants connus), car écrire l'option contourne le formulaire de Govee. Une valeur actuelle `off` ou avec des éléments qu'Avantium n'a pas écrits (`govee.applied`) demande une confirmation (`replace_foreign`). `async_update_entry(entry, options={**entry.options, "lan_targets": …})` : les autres options sont gardées et Govee se recharge seul par son update listener (seulement si les options changent) ; Avantium ne relance rien, sauf si Govee n'était pas chargé (pas de listener : un rechargement planifié). Une tâche attend que l'entrée soit rechargée (90 s au plus), puis `apply.status` = `done` et la page affiche le mode réel de chaque lampe. Avec `!`, Govee ne lit jamais la lampe : son capteur ne passe à `lan` qu'à la première commande envoyée.
+- **Retour arrière** : la valeur remplacée est gardée (`govee.previous`) ; « Revenir à la valeur précédente » la remet (et garde celle qu'elle remplace).
+- **Coupure** : les lampes Govee sont indisponibles 15 à 25 s pendant le rechargement ; le moteur de pièce les saute, renvoie la lumière de la pièce à leur retour (ou éteint une lampe revenue allumée dans une pièce éteinte), et la pastille « injoignable » n'arrive qu'après 10 min.
+- Sauvegarde : partie « Govee (réseau) ».
 
 ## Robustesse
 
