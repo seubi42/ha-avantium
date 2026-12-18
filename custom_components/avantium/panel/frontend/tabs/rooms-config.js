@@ -4,6 +4,15 @@ const { copyText, cardStyles, kelvinToHex, kelvinGradient, roomStore, cardYaml, 
 
 const { helpText, closeOnBackdrop } = await import(`../components/theme.js${V}`);
 const { batteryIcon, airValue, AIR_ICONS, AIR_NAMES } = await import(`../cards/avantium-cards.js${V}`);
+const CMD_LABELS = Object.fromEntries(CMD_ACTIONS);
+const CMD_GROUPS = [
+  ["Lumière", ["none", "toggle", "on", "off", "brighter", "dimmer"]],
+  ["Pièce", ["ambiance_next", "naturel", "sleep", "auto", "reevaluate"]],
+  ["Volets", ["covers_toggle", "covers_open", "covers_close"]],
+  ["Maison", ["house_toggle", "house_absent", "house_present", "all_off"]],
+];
+// Any action missing from the groups above still shows up, at the end.
+{ const grouped = new Set(CMD_GROUPS.flatMap(([, ids]) => ids)); const rest = CMD_ACTIONS.map(([id]) => id).filter((id) => !grouped.has(id)); if (rest.length) CMD_GROUPS.push(["Autres", rest]); }
 const AIR_ORDER = ["co2", "voc", "hcho", "pm25", "humidity", "temperature"];
 const COMFORT_NAMES = { comfort_humidity_min: "Humidité mini", comfort_humidity_max: "Humidité maxi", comfort_temperature_min: "Température mini", comfort_temperature_max: "Température maxi" };
 const BATT_KINDS = [["pile", "mdi:battery-outline", "Pile", "à remplacer"], ["batterie", "mdi:battery-charging-outline", "Batterie", "à recharger"], ["ignore", "mdi:eye-off-outline", "Ignorer", "jamais signalé"]];
@@ -396,6 +405,8 @@ export class ConfigMethods {
     this._fillCmd();
   }
 
+  /** Fills the popup. Built once, then patched in place: the learning mode
+   *  refreshes every second, and rebuilding the HTML closed an open list. */
   _fillCmd() {
     const dlg = this.shadowRoot.querySelector("dialog.cmd-pop");
     if (!dlg || !this._cmd) return;
@@ -406,21 +417,40 @@ export class ConfigMethods {
     const fresh = last && Date.parse(last.at) > this._cmd.opened - 1000 && Date.now() - Date.parse(last.at) < 8000;
     const mapping = ctl?.mapping || {};
     const gestures = Object.keys(mapping);
-    const focus = dlg.querySelector("select:focus")?.dataset.gesture;
-    dlg.innerHTML = `
+    const key = `${this._cmd.entity_id}|${gestures.join(",")}`;
+    if (dlg.dataset.key !== key) {
+      dlg.dataset.key = key;
+      dlg.innerHTML = `
       <div class="cmd-head"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>
         <div><div class="cmd-title">${esc(name)}</div><div class="hint">Choisissez ce que fait chaque geste dans la pièce.</div></div></div>
-      <div class="learn ${fresh ? "hit" : ""}"><ha-icon icon="${fresh ? "mdi:check-circle" : "mdi:radar"}"></ha-icon>
-        <span>${fresh ? `Reçu : <b>${esc(gestureName(last.type))}</b>` : "Appuyez sur la commande : le geste reçu s'allume ci-dessous."}</span></div>
+      <div class="learn"><ha-icon></ha-icon><span></span></div>
       ${gestures.length ? `<div class="gestures">${gestures.map((g) => `
-        <div class="gesture ${fresh && last.type === g ? "hit" : ""}">
+        <div class="gesture" data-g="${esc(g)}">
           <div><b>${esc(gestureName(g))}</b><span class="eid">${esc(g)}</span></div>
-          <select data-gesture="${esc(g)}">${CMD_ACTIONS.map(([id, label]) => `<option value="${id}" ${mapping[g] === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+          <select data-gesture="${esc(g)}" aria-label="Action pour ${esc(gestureName(g))}">${CMD_GROUPS.map(([label, ids]) => `<optgroup label="${esc(label)}">${ids.map((id) => `<option value="${id}">${esc(CMD_LABELS[id] || id)}</option>`).join("")}</optgroup>`).join("")}</select>
         </div>`).join("")}</div>`
         : `<div class="empty">Cette commande n'annonce aucun geste. Appuyez dessus une fois : il apparaîtra ici.</div>`}
-      <div class="yaml-actions"><span class="hint cmd-note">${esc(this._cmdNote || "")}</span><button class="small-btn" data-cmd="defaults"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button><button class="small-btn" data-cmd="close">Fermer</button></div>`;
-    if (focus) dlg.querySelector(`select[data-gesture="${CSS.escape(focus)}"]`)?.focus();
-    this._cmdNote = "";
+      <div class="yaml-actions"><span class="hint cmd-note"></span><button class="small-btn" data-cmd="defaults"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button><button class="small-btn" data-cmd="close">Fermer</button></div>`;
+    }
+    const learn = dlg.querySelector(".learn");
+    learn.classList.toggle("hit", !!fresh);
+    learn.querySelector("ha-icon").setAttribute("icon", fresh ? "mdi:check-circle" : "mdi:radar");
+    learn.querySelector("span").innerHTML = fresh ? `Reçu : <b>${esc(gestureName(last.type))}</b>` : "Appuyez sur la commande : le geste reçu s'allume ci-dessous.";
+    const active = this.shadowRoot.activeElement;
+    dlg.querySelectorAll(".gesture").forEach((row) => {
+      const g = row.dataset.g;
+      row.classList.toggle("hit", !!fresh && last.type === g);
+      const sel = row.querySelector("select");
+      // Never touch the list the user is choosing in.
+      if (sel !== active && sel.value !== (mapping[g] || "none")) sel.value = mapping[g] || "none";
+    });
+    const note = dlg.querySelector(".cmd-note");
+    if (this._cmdNote) {
+      note.textContent = this._cmdNote;
+      this._cmdNote = "";
+      clearTimeout(this._cmdNoteTimer);
+      this._cmdNoteTimer = setTimeout(() => { note.textContent = ""; }, 2500);
+    }
   }
 
   // ----- assistant
