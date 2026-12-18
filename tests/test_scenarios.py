@@ -28,13 +28,15 @@ async def _room(client, area_id):
     return next(r for r in data["rooms"] if r["area_id"] == area_id)
 
 
-async def _button(hass, client, prime, ids, action):
-    """A button whose single press runs ``action``."""
+async def _button(hass, client, prime, ids, action, bedroom=False):
+    """A button whose single press runs ``action`` (in a bedroom if ``bedroom``)."""
     ent_reg = er.async_get(hass)
     ev = ent_reg.async_get_or_create("event", "demo", "prime_bouton", suggested_object_id="prime_bouton", original_name="Bouton")
     ent_reg.async_update_entity(ev.entity_id, area_id=prime.id)
     hass.states.async_set(ev.entity_id, "unknown", {"event_types": TYPES, "friendly_name": "Bouton"})
     await _ws(client, action="manage_area", area_id=prime.id, managed=True)
+    if bedroom:
+        await _ws(client, action="set_bedroom", area_id=prime.id, bedroom=True)
     await _ws(client, action="apply_labels", assignments=[
         {"entity_id": ids["bedside"], "role": "bedside"},
         {"entity_id": ids["cover"], "role": "cover"},
@@ -66,7 +68,8 @@ async def test_every_gesture_action(hass: HomeAssistant, house, entry, hass_ws_c
         cover_calls.append(async_mock_service(hass, "cover", service))
     client = await hass_ws_client(hass)
     prime, _hub, ids = house
-    press = await _button(hass, client, prime, ids, action)
+    # Sommeil is only offered in a bedroom (v0.59.10).
+    press = await _button(hass, client, prime, ids, action, bedroom=action == "sleep")
     light = "light.prime_eclairage"
     if action in ("off", "all_off"):
         await _ws(client, action="power", area_id=prime.id, on=True)
@@ -94,6 +97,19 @@ async def test_every_gesture_action(hass: HomeAssistant, house, entry, hass_ws_c
     diag = (await client.receive_json())["result"]
     journal = next(r for r in diag["rooms"] if r["area_id"] == prime.id)["engine"]["journal"]
     assert not [j["text"] for j in journal if "impossible" in j["text"]]
+
+
+async def test_sleep_gesture_ignored_outside_a_bedroom(hass: HomeAssistant, house, entry, hass_ws_client) -> None:  # noqa: F811
+    """A stored « sommeil » gesture never puts a room that is not a bedroom to sleep."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    client = await hass_ws_client(hass)
+    prime, _hub, ids = house
+    press = await _button(hass, client, prime, ids, "sleep")
+    await press()
+    eng = (await _room(client, prime.id))["engine"]
+    assert eng["profile"] != "sommeil"
+    assert not eng["asleep"]
 
 
 async def test_user_takes_over_an_ambiance_trial(hass: HomeAssistant, house, entry, hass_ws_client, freezer) -> None:  # noqa: F811
