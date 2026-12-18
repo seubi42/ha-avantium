@@ -44,6 +44,7 @@ MODELS = {
     "light": "Lampe RGB virtuelle",
     "outlet": "Prise connectée virtuelle",
     "cover": "Volet roulant virtuel",
+    "screen": "Moustiquaire virtuelle",
 }
 
 
@@ -223,8 +224,15 @@ class VirtualCover(VirtualEntity, CoverEntity):
         self._move_to(kwargs[ATTR_POSITION])
 
 
+class VirtualScreen(VirtualCover):
+    """Motorised mosquito screen: same motor as the shutter, shown as a screen."""
+
+    _attr_device_class = CoverDeviceClass.SHADE
+
+
 ENTITY_TYPES: dict[str, type[VirtualEntity]] = {
     "light": VirtualLight,
     "outlet": VirtualOutlet,
     "cover": VirtualCover,
+    "screen": VirtualScreen,
 }

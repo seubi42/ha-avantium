@@ -34,7 +34,7 @@ async def test_virtual_equipment_comes_and_goes(hass: HomeAssistant, entry, hass
     msg = await _ws(client, type="avantium/module/get", module="virtual")
     assert msg["success"], msg
     items = msg["result"]["items"]
-    assert {i["kind"] for i in items} == {"light", "outlet", "cover"}
+    assert {i["kind"] for i in items} == {"light", "outlet", "cover", "screen"}
     assert not any(i["enabled"] for i in items)
 
     bureau = ar.async_get(hass).async_create("Bureau virtuel")

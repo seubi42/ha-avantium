@@ -174,6 +174,7 @@ class AvantiumCard extends HTMLElement {
       case "profile": this._act({ action: "room_control", profile: value }); break;
       case "sleep": this._act({ action: "sleep", on: value === "on" }); break;
       case "cover": this._act({ action: "cover", service: value, entity_id: entity || undefined }); break;
+      case "screen": this._act({ action: "screen", service: value, entity_id: entity || undefined }); break;
       case "resume-covers": this._act({ action: "resume_covers" }); break;
       case "covers-auto":
         if (r.engine.covers.auto && r.engine.covers.override_until) this._act({ action: "resume_covers" });
@@ -329,7 +330,7 @@ class AvantiumCard extends HTMLElement {
       batteries: () => this._popBatteries(r),
       unreachable: () => this._popUnreachable(r),
       air: () => this._popAir(r),
-      covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, "Volets", "", r.engine.covers ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
+      covers: () => [`<ha-icon icon="mdi:window-shutter"></ha-icon>`, r.engine.covers ? "Volets" : "Moustiquaires", "", r.engine.covers || r.engine.screens ? this._coversD(r, true) : `<div class="msg">Aucun volet dans cette pièce.</div>`],
     }[this._pop]?.() || ["", "", "", ""];
     morph(dlg, `<div class="sheet" tabindex="-1" autofocus>
       <div class="grabber" aria-hidden="true"></div>
@@ -362,7 +363,8 @@ class AvantiumCard extends HTMLElement {
       ${badges && has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
       <div class="cols" data-key="cols"><div class="col" data-key="col-a">
       ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
-      ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true)}` : ""}
+      ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true, false)}` : ""}
+      ${has("covers") && r.engine.screens ? `${this._section("mdi:grid", "Moustiquaires")}${this._screensPart(r)}` : ""}
       </div><div class="col" data-key="col-b">
       ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}
       </div></div>`;
@@ -602,7 +604,7 @@ class AvantiumCard extends HTMLElement {
       }
       if (key === "covers") {
         const c = en.covers;
-        if (!c) return "";
+        if (!c) return en.screens ? btn("pop", "covers", "mdi:grid", en.screens.position ? "" : "sky", "Moustiquaires") : "";
         const pos = c.position;
         return btn("pop", "covers", pos ? "mdi:window-shutter-open" : "mdi:window-shutter", pos ? "sky" : "", `Volets${pos != null ? ` : ${pos} %` : ""}`);
       }
@@ -859,8 +861,11 @@ class AvantiumCard extends HTMLElement {
     return typeof pos === "number" && !["opening", "closing"].includes(st.state) ? (pos === 0 ? "Fermé" : pos === 100 ? "Ouvert · 100 %" : `Ouvert à ${pos} %`) : word;
   }
 
-  _coversD(r, inRoom) {
+  /** Shutters (with their automation), then the mosquito screens (by hand only). */
+  _coversD(r, inRoom, withScreens = true) {
     const c = r.engine.covers;
+    const screens = withScreens && r.engine.screens ? this._screensPart(r, !!c || inRoom) : "";
+    if (!c) return `${inRoom ? "" : this._section("mdi:grid", this._config.name || "Moustiquaires")}${screens || `<div class="msg">Aucun volet dans cette pièce.</div>`}`;
     // The next opening or closing is said once, in the head line (not on every shutter).
     const open = openWindows(this._hass, r);
     const rows = active(r, "cover").map((e) => {
@@ -886,7 +891,29 @@ class AvantiumCard extends HTMLElement {
       : !c.auto ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>` : "";
     return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
       <div class="covers-head">${info}<span class="grow"></span>${open.length ? `<span class="win-badge" title="${esc(open.map((w) => w.name).join(", "))}"><ha-icon icon="${WINDOW_OPEN_ICON}"></ha-icon>${open.length > 1 ? `${open.length} fenêtres ouvertes` : "Fenêtre ouverte"}</span>` : ""}${this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null)}</div>
-      <div class="covers">${rows}</div>`;
+      <div class="covers">${rows}</div>${screens}`;
+  }
+
+  /** Mosquito screens: one row each, never automated (no Auto, no pause). */
+  _screensPart(r, titled = false) {
+    const rows = active(r, "screen").map((e) => {
+      const st = this._hass.states[e.entity_id];
+      const pos = st?.attributes.current_position;
+      const fillPos = typeof pos === "number" ? pos : st?.state === "open" ? 100 : 0;
+      const cls = fillPos >= 100 ? "is-open" : fillPos <= 0 ? "is-closed" : "is-partial";
+      // A screen "closed" (pulled down) is the net in place: grid; rolled up: grid-off.
+      return `<div class="cover-row soft-fill cover-fill ${cls} ${st?.state === "unavailable" ? "off-line" : ""}" style="--fill:${fillPos}">
+        <button class="cover-ico ${cls}" data-act="more-info" data-entity="${esc(e.entity_id)}" style="--pos:${fillPos}"><ha-icon icon="${fillPos >= 100 ? "mdi:grid-off" : "mdi:grid"}"></ha-icon></button>
+        <div class="cover-text"><b>${esc(e.name)}</b><span>${this._coverStatus(st)}</span></div>
+        <div class="cover-btns">
+          <button class="round" data-act="screen" data-value="open_cover" data-entity="${esc(e.entity_id)}" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+          <button class="round" data-act="screen" data-value="stop_cover" data-entity="${esc(e.entity_id)}" aria-label="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
+          <button class="round" data-act="screen" data-value="close_cover" data-entity="${esc(e.entity_id)}" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+        </div></div>`;
+    }).join("");
+    if (!rows) return "";
+    const head = titled ? `<div class="covers-head screens-head"><span class="mini"><ha-icon icon="mdi:grid"></ha-icon>Moustiquaires · à la main</span></div>` : "";
+    return `<div class="screens" data-key="screens">${head}<div class="covers">${rows}</div></div>`;
   }
 
   /** "Auto volets" chip for the top bar of the room (off during a manual pause; a tap resumes). */
@@ -901,6 +928,15 @@ class AvantiumCard extends HTMLElement {
 
   _coversC(r) {
     const c = r.engine.covers;
+    if (!c && r.engine.screens) {
+      const pos = r.engine.screens.position;
+      return `<div class="pill soft-fill cover-fill ${pos == null ? "" : pos >= 100 ? "is-open" : pos <= 0 ? "is-closed" : "is-partial"}" style="--fill:${pos ?? 0}">
+      <span class="pill-icon"><ha-icon icon="mdi:grid"></ha-icon></span>
+      <div class="pill-text"><b>${this._title(r)}</b><span>${pos != null ? `${pos} % · ` : ""}Moustiquaires, à la main</span></div>
+      <button class="pill-btn" data-act="screen" data-value="open_cover" aria-label="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+      <button class="pill-btn" data-act="screen" data-value="close_cover" aria-label="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+    </div>`;
+    }
     if (!c) return `<div class="msg"><span class="msg-icon"><ha-icon icon="mdi:window-shutter-alert"></ha-icon></span><span>Aucun volet dans cette pièce.</span></div>`;
     const [tone, text] = this._coversState(r);
     const pos = c.position;
@@ -955,7 +991,7 @@ define("avantium-ambiance-card", "ambiance", "Ambiance", "Naturel, Blanc et les 
 define("avantium-dimmer-card", "dimmer", "Variateur", "Le variateur de la pièce : puissance par lampe et température.");
 define("avantium-presence-card", "presence", "Présence", "Présence, luminosité, et choix manuel ou planning sans capteur.");
 define("avantium-lights-card", "lights", "Lampes", "Les lampes de la pièce, une par une.");
-define("avantium-covers-card", "covers", "Volets", "Auto volets, pause manuelle et commandes de chaque volet.");
+define("avantium-covers-card", "covers", "Volets", "Auto volets, pause manuelle et commandes de chaque volet, puis les moustiquaires (à la main).");
 define("avantium-badges-card", "badges", "Badges", "Les badges de la pièce (présence, luminosité, Auto, air, piles…) et la ligne qui dit pourquoi elle est allumée.");
 define("avantium-air-card", "air", "Qualité de l'air", "Température et humidité en grand, puis une jauge par mesure (CO₂, COV…) ; touchez-en une pour ses dernières 24 h.");
 

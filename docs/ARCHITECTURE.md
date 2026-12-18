@@ -307,6 +307,13 @@ Lever et coucher peuvent se faire en crans (`ramp_position`) : `covers_open_step
 - Entité `switch.<pièce>_volets_auto` (si la pièce a des volets), carte `custom:avantium-covers-card`, bloc Volets dans la carte de pièce et dans les Préférences. Actions : `cover` (`service`, `entity_id`, `position`), `resume_covers`.
 - Pas de capteur de fenêtre ou d'obstacle géré pour l'instant (spec §10) : à ajouter avec un rôle dédié.
 
+
+## Moustiquaires
+
+- Rôle `screen` (étiquette `avantium_screen`, « Avantium · Moustiquaire »), famille `Kind.SCREEN` : une entité `cover` que rien n'automatise. `modules/rooms/screens.py` (`RoomScreens`) : commandes seulement, pas de pause, pas d'état. Un nom contenant « moustiquaire » est proposé dans ce rôle.
+- Hors des volets : ni soleil, ni Sommeil, ni réveil, ni modes Maison ; bouger une moustiquaire ne met pas l'automatisme des volets en pause et ne compte pas dans leur position moyenne.
+- Snapshot `engine.screens` (`entities`, `position`). Action `screen` (`service`, `entity_id`, `position`). Commandes physiques `screens_toggle`, `screens_open`, `screens_close`. Cartes : lignes « Moustiquaires » sous les volets (carte de pièce, popup et carte Volets), pilule ↑ ↓ en compact quand la pièce n'a que des moustiquaires.
+- Matériel virtuel : `moustiquaire_1` et `moustiquaire_2` (même moteur que les volets).
 ## Ouvertures et serrures
 
 Rôles `opening` (binary_sensor door / window / opening / garage_door) et `lock` (domaine lock), famille `security`, étiquettes « AVANTIUM · Ouverture » et « AVANTIUM · Serrure ». Témoins seulement : rien n'est piloté. Dans la vue Cartes de l'onglet Pièces, un cadenas fermé quand tout est clos et verrouillé, ouvert (orange, avec le nombre) sinon ; le détail est dans l'infobulle.

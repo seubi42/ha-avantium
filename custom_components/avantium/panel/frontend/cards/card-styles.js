@@ -88,6 +88,9 @@ export const STYLES = `
   .reason-line ha-icon { --mdc-icon-size: 14px; }
   /* panels */
   .covers { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .screens { margin-top: 14px; }
+  .section + .screens { margin-top: 0; }
+  .screens-head { margin-bottom: 0; }
   .cover-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--av-panel); }
   .cover-row.off-line { opacity: .5; }
   /* soft fill (Bubble idea, toned down): the level tints the block, fading out at its edge */

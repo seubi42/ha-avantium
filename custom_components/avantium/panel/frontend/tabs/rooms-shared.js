@@ -38,6 +38,7 @@ const CMD_ACTIONS = [
   ["brighter", "Plus fort (+10 %)"], ["dimmer", "Moins fort (−10 %)"], ["ambiance_next", "Ambiance suivante"],
   ["naturel", "Ambiance Naturel"], ["sleep", "Sommeil (marche / arrêt)"], ["auto", "Auto / Manuel"], ["reevaluate", "Réévaluer (présence et puissance)"],
   ["covers_toggle", "Volets : ouvrir / fermer"], ["covers_open", "Volets : ouvrir"], ["covers_close", "Volets : fermer"],
+  ["screens_toggle", "Moustiquaires : ouvrir / fermer"], ["screens_open", "Moustiquaires : ouvrir"], ["screens_close", "Moustiquaires : fermer"],
   ["house_toggle", "Maison : Absent / Présent"], ["house_absent", "Maison : mode Absent"], ["house_present", "Maison : mode Présent"], ["all_off", "Tout éteindre (maison)"],
 ];
 const GESTURE_NAMES = {
@@ -48,13 +49,14 @@ const GESTURE_NAMES = {
 };
 const gestureName = (t) => GESTURE_NAMES[t] || t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-const KIND_ORDER = ["light", "presence", "illuminance", "cover", "security", "alert", "command"];
-const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", command: "mdi:knob", security: "mdi:shield-lock-outline", alert: "mdi:water-alert-outline" };
+const KIND_ORDER = ["light", "presence", "illuminance", "cover", "screen", "security", "alert", "command"];
+const KIND_ICONS = { light: "mdi:lightbulb-group-outline", presence: "mdi:motion-sensor", illuminance: "mdi:brightness-5", cover: "mdi:window-shutter", screen: "mdi:grid", command: "mdi:knob", security: "mdi:shield-lock-outline", alert: "mdi:water-alert-outline" };
 const KIND_HELP = {
   light: "Les lampes que la pièce pilotera, chacune avec son rôle (plafonnier, chevet…).",
   presence: "Ce qui dit si quelqu'un est là. Un radar (mmWave) voit aussi une personne immobile.",
   illuminance: "Mesure de lumière (lux), pour ne pas allumer quand il fait déjà clair.",
   cover: "Volets et stores, utilisés pour le réveil naturel et la nuit.",
+  screen: "Commandées à la main seulement (fiche, cartes, boutons physiques). Jamais bougées par le soleil, le Sommeil, le réveil ni les modes Maison.",
   command: "Variateurs et boutons physiques de la pièce.",
   security: "Capteurs d'ouverture et serrures : la pièce affiche un cadenas fermé quand tout est clos et verrouillé. Témoins seulement, rien n'est piloté. Un capteur de porte peut aussi allumer la pièce (Préférences).",
   alert: "Détecteurs de fuite d'eau : en cas de fuite, la pièce passe en rouge (cartes, fiche, plan) et Home Assistant affiche une notification.",

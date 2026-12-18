@@ -67,7 +67,7 @@ async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, so
     await client.receive_json()
 
     # Virtual equipment: a lamp on in colour, a shutter half open, one in PRIME.
-    for item, extra in (("lampe_1", {"area_id": prime.id}), ("volet_1", {})):
+    for item, extra in (("lampe_1", {"area_id": prime.id}), ("volet_1", {}), ("moustiquaire_1", {"area_id": prime.id})):
         if extra:
             await client.send_json_auto_id({"type": "avantium/module/update", "module": "virtual", "changes": {"action": "area", "id": item, **extra}})
             await client.receive_json()
@@ -75,6 +75,9 @@ async def test_dump_frontend_fixtures(hass: HomeAssistant, house, air_sensor, so
         await client.receive_json()
     await hass.async_block_till_done()
     await hass.services.async_call("light", "turn_on", {"entity_id": "light.lampe_virtuelle_1", "rgb_color": [255, 80, 200]}, blocking=True)
+    # The virtual mosquito screen of PRIME, with its role (never automated).
+    await _ws(client, action="apply_labels", assignments=[{"entity_id": "cover.moustiquaire_virtuelle_1", "role": "screen"}])
+    await hass.async_block_till_done()
 
     # Govee: a range, one lamp ready, one with its IP out of the range.
     FakeGovee(hass)

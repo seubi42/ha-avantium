@@ -177,7 +177,7 @@ export class UsageMethods {
       ["avantium-dimmer-card", "Variateur", "Barre à glisser et bouton vers la popup des lampes."],
       ["avantium-lights-card", "Lampes", "Ligne de résumé, ou une pastille par lampe en compact."],
       ["avantium-ambiance-card", "Ambiances", "Naturel, Blanc, ambiances récentes et « Autres ». En compact : une bulle."],
-      ...(r.engine?.covers ? [["avantium-covers-card", "Volets", "Auto volets, pause manuelle et commandes. En compact : une pilule ↑ ↓."]] : []),
+      ...(r.engine?.covers || r.engine?.screens ? [["avantium-covers-card", "Volets", "Auto volets, pause manuelle et commandes, puis les moustiquaires. En compact : une pilule ↑ ↓."]] : []),
       ...(r.air?.sensors?.length ? [["avantium-air-card", "Qualité de l'air", "Température et humidité en grand, une jauge par mesure. En compact : une pilule qui ouvre le détail."]] : []),
     ];
     const cell = (type, mode) => `<div class="cards-cell">

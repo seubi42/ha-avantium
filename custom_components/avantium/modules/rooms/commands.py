@@ -175,6 +175,11 @@ class RoomCommands:
                     pos = engine.covers.position()
                     action = "covers_close" if pos is None or pos > 0 else "covers_open"
                 await engine.covers.async_manual("open_cover" if action == "covers_open" else "close_cover")
+            elif action in ("screens_open", "screens_close", "screens_toggle"):
+                if action == "screens_toggle":
+                    await engine.screens.async_toggle()
+                else:
+                    await engine.screens.async_command("open_cover" if action == "screens_open" else "close_cover")
         except (ValueError, KeyError) as err:
             engine._log("commande", f"Action « {action} » impossible : {err}")
             _LOGGER.debug("Command %s failed in %s: %s", action, engine.area_id, err)

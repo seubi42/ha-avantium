@@ -117,6 +117,7 @@ ROLE_NAMES: dict[str, str] = {
     Role.PRESENCE: "Présence",
     Role.ILLUMINANCE: "Luminosité",
     Role.COVER: "Volet",
+    Role.SCREEN: "Moustiquaire",
     Role.COMMAND: "Commande",
     Role.OPENING: "Ouverture",
     Role.LOCK: "Serrure",
@@ -127,6 +128,7 @@ KIND_NAMES: dict[str, str] = {
     Kind.PRESENCE: "Présence",
     Kind.ILLUMINANCE: "Luminosité",
     Kind.COVER: "Volets",
+    Kind.SCREEN: "Moustiquaires",
     Kind.COMMAND: "Commandes",
     Kind.SECURITY: "Ouvertures et serrures",
     Kind.ALERT: "Alertes",
@@ -151,7 +153,7 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
     # Everyday use of a room, open to every user. Labels, rooms managed and
     # validation stay with administrators.
     user_actions = frozenset(
-        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "resume_covers", "reevaluate", "auto_power", "automations", "set_my_appearance", "reset_my_appearance", "battery_replaced"}
+        {"set_prefs", "set_custom", "set_zone", "reset_zone", "dimmer", "set_presence", "power", "room_control", "set_schedule", "sleep", "reset_prefs", "set_ambiance_order", "set_ambiance_hidden", "cover", "screen", "resume_covers", "reevaluate", "auto_power", "automations", "set_my_appearance", "reset_my_appearance", "battery_replaced"}
     )
     # Actions that act for the user who sends them: the websocket adds their id.
     user_scoped_actions = frozenset({"set_my_appearance", "reset_my_appearance"})
@@ -941,6 +943,9 @@ class RoomsModule(AirMixin, LeakMixin, UnreachableMixin, AvantiumModule):
         elif action == "cover":
             engine = self._engine(self._room(changes["area_id"]).area.id)
             await engine.covers.async_manual(str(changes.get("service")), changes.get("position"), changes.get("entity_id"))
+        elif action == "screen":
+            engine = self._engine(self._room(changes["area_id"]).area.id)
+            await engine.screens.async_command(str(changes.get("service")), changes.get("position"), changes.get("entity_id"))
         elif action == "resume_covers":
             engine = self._engine(self._room(changes["area_id"]).area.id)
             await engine.covers.async_resume()

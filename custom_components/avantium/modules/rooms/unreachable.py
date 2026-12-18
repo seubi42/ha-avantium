@@ -21,7 +21,7 @@ from ...core.discovery import ROLE_KIND, Kind, active_equipment
 
 UNREACHABLE_AFTER = timedelta(minutes=10)
 CHECK_EVERY = timedelta(minutes=1)
-KIND_LABEL = {Kind.LIGHT: "lampe", Kind.PRESENCE: "présence", Kind.ILLUMINANCE: "luminosité", Kind.COVER: "volet",
+KIND_LABEL = {Kind.LIGHT: "lampe", Kind.PRESENCE: "présence", Kind.ILLUMINANCE: "luminosité", Kind.COVER: "volet", Kind.SCREEN: "moustiquaire",
               Kind.COMMAND: "commande", Kind.SECURITY: "ouverture", Kind.ALERT: "fuite"}
 
 

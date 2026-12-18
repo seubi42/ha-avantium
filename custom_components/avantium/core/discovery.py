@@ -31,6 +31,7 @@ class Role(StrEnum):
     PRESENCE = "presence"
     ILLUMINANCE = "illuminance"
     COVER = "cover"
+    SCREEN = "screen"
     COMMAND = "command"
     OPENING = "opening"
     LOCK = "lock"
@@ -44,6 +45,7 @@ class Kind(StrEnum):
     PRESENCE = "presence"
     ILLUMINANCE = "illuminance"
     COVER = "cover"
+    SCREEN = "screen"  # mosquito screens: shown and driven by hand, never automated
     COMMAND = "command"
     SECURITY = "security"
     ALERT = "alert"
@@ -58,6 +60,7 @@ ROLE_KIND: dict[Role, Kind] = {
     Role.PRESENCE: Kind.PRESENCE,
     Role.ILLUMINANCE: Kind.ILLUMINANCE,
     Role.COVER: Kind.COVER,
+    Role.SCREEN: Kind.SCREEN,
     Role.COMMAND: Kind.COMMAND,
     Role.OPENING: Kind.SECURITY,
     Role.LOCK: Kind.SECURITY,
@@ -109,6 +112,7 @@ LABELS: tuple[LabelSpec, ...] = (
     LabelSpec(Role.PRESENCE, "avantium_presence", "Avantium · Présence", "mdi:motion-sensor", "green", "Rôle : capteur de présence"),
     LabelSpec(Role.ILLUMINANCE, "avantium_illuminance", "Avantium · Luminosité", "mdi:brightness-5", "green", "Rôle : mesure de luminosité (lux)"),
     LabelSpec(Role.COVER, "avantium_cover", "Avantium · Volet", "mdi:window-shutter", "blue", "Rôle : volet roulant"),
+    LabelSpec(Role.SCREEN, "avantium_screen", "Avantium · Moustiquaire", "mdi:grid", "blue", "Rôle : moustiquaire, jamais pilotée automatiquement"),
     LabelSpec(Role.COMMAND, "avantium_rotary", "Avantium · Commande", "mdi:knob", "purple", "Rôle : variateur ou bouton physique"),
     LabelSpec(Role.OPENING, "avantium_opening", "Avantium · Ouverture", "mdi:door-sensor", "cyan", "Rôle : capteur d'ouverture de porte ou de fenêtre"),
     LabelSpec(Role.LOCK, "avantium_lock", "Avantium · Serrure", "mdi:lock-outline", "cyan", "Rôle : serrure connectée"),
@@ -272,6 +276,8 @@ def classify(entity: EntityInfo) -> Classification:
         )
 
     if domain == "cover":
+        if _has(text, ("moustiquaire",)):
+            return Classification(Role.SCREEN, Source.SUGGESTION, Confidence.SURE, "Nom contenant « moustiquaire »")
         if entity.device_class in (None, "shutter", "blind", "shade", "curtain", "awning"):
             return Classification(Role.COVER, Source.SUGGESTION, Confidence.SURE, "Volet ou store")
         return Classification(

@@ -33,6 +33,7 @@ PLATFORM_OF_KIND: dict[str, Platform] = {
     "light": Platform.LIGHT,
     "outlet": Platform.SWITCH,
     "cover": Platform.COVER,
+    "screen": Platform.COVER,
 }
 
 # The catalogue, in the panel's order: id -> (kind, name).
@@ -40,6 +41,7 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     **{f"lampe_{n}": ("light", f"Lampe virtuelle {n}") for n in range(1, 5)},
     **{f"prise_{n}": ("outlet", f"Prise virtuelle {n}") for n in range(1, 4)},
     **{f"volet_{n}": ("cover", f"Volet virtuel {n}") for n in range(1, 4)},
+    **{f"moustiquaire_{n}": ("screen", f"Moustiquaire virtuelle {n}") for n in range(1, 3)},
 }
 
 

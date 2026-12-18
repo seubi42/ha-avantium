@@ -9,6 +9,7 @@ const CMD_GROUPS = [
   ["Lumière", ["none", "toggle", "on", "off", "brighter_5", "dimmer_5", "brighter", "dimmer"]],
   ["Pièce", ["ambiance_next", "naturel", "sleep", "auto", "reevaluate"]],
   ["Volets", ["covers_toggle", "covers_open", "covers_close"]],
+  ["Moustiquaires", ["screens_toggle", "screens_open", "screens_close"]],
   ["Maison", ["house_toggle", "house_absent", "house_present", "all_off"]],
 ];
 // Any action missing from the groups above still shows up, at the end.
@@ -310,7 +311,9 @@ export class ConfigMethods {
   }
 
   _rolesOf(kind) {
-    return this._data.roles.filter((r) => !kind || r.kind === kind);
+    // A shutter can become a mosquito screen and back: same family in the list.
+    const family = (k) => (k === "screen" ? "cover" : k);
+    return this._data.roles.filter((r) => !kind || family(r.kind) === family(kind));
   }
 
   _pending(room) {

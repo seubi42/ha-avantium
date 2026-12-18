@@ -168,6 +168,7 @@ class RoomReport:
             "sensors": sensors,
             "lamps": lamps,
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
+            "screens": self.screens.snapshot() if self.screens.entity_ids() else None,
             "commands_total": self.commands_total,
             "commands_coalesced": self.commands_coalesced,
             "commands_failed": self.commands_failed,
@@ -211,5 +212,6 @@ class RoomReport:
             "effects": dict(self._effects) if theme else {},
             "trial": self.trial(),
             "covers": self.covers.snapshot() if self.covers.entity_ids() else None,
+            "screens": self.screens.snapshot() if self.screens.entity_ids() else None,
             "controls": self.controls.snapshot() or None,
         }

@@ -14,6 +14,7 @@ const GROUPS = [
   ["light", "mdi:lightbulb-outline", "Lampes RGB", "Couleur et blanc de 2000 à 6500 K, variateur, transitions acceptées."],
   ["outlet", "mdi:power-socket-fr", "Prises connectées", "Marche / arrêt, comme une prise Zigbee ou Wi-Fi."],
   ["cover", "mdi:window-shutter", "Volets roulants", "Position de 0 à 100 %, le moteur met 20 s pour une course complète."],
+  ["screen", "mdi:grid", "Moustiquaires", "Comme un volet (20 s de course). Avec l'étiquette Moustiquaire, Avantium ne les bouge jamais seul."],
 ];
 
 class AvantiumVirtualSettings extends HTMLElement {
@@ -106,7 +107,7 @@ class AvantiumVirtualSettings extends HTMLElement {
 
   _row(item, icon, areas) {
     const live = this._live(item);
-    const controls = !item.enabled || !item.entity_id ? "" : item.kind === "cover"
+    const controls = !item.enabled || !item.entity_id ? "" : item.kind === "cover" || item.kind === "screen"
       ? `<button class="btn ghost" data-act="open_cover" data-entity="${esc(item.entity_id)}" title="Ouvrir"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
          <button class="btn ghost" data-act="stop_cover" data-entity="${esc(item.entity_id)}" title="Arrêter"><ha-icon icon="mdi:stop"></ha-icon></button>
          <button class="btn ghost" data-act="close_cover" data-entity="${esc(item.entity_id)}" title="Fermer"><ha-icon icon="mdi:arrow-down"></ha-icon></button>`
@@ -172,7 +173,7 @@ class AvantiumVirtualSettings extends HTMLElement {
         .toggle input:checked::after { left: 21px; }
         @media (max-width: 640px) { .row { flex-wrap: wrap; } .txt { flex-basis: calc(100% - 50px); } select { flex: 1; } }
       </style>
-      <p class="lead">Des lampes, prises et volets qui n'existent pas, pour essayer Avantium sans matériel. Pour Home Assistant ce sont de vrais appareils : mettez-les dans une pièce gérée et Avantium les pilote comme les autres. Retiré, l'appareil disparaît de Home Assistant ; sa pièce est gardée pour la prochaine fois.</p>
+      <p class="lead">Des lampes, prises, volets et moustiquaires qui n'existent pas, pour essayer Avantium sans matériel. Pour Home Assistant ce sont de vrais appareils : mettez-les dans une pièce gérée et Avantium les pilote comme les autres. Retiré, l'appareil disparaît de Home Assistant ; sa pièce est gardée pour la prochaine fois.</p>
       ${body}
       ${d && this._error ? `<div class="error">${esc(this._error)}</div>` : ""}`);
   }

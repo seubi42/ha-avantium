@@ -39,6 +39,7 @@ from ...core.transitions import LampPoint
 
 from .commands import RoomCommands
 from .covers import RoomCovers
+from .screens import RoomScreens
 from .engine_const import (
     NATUREL,
     BLANC,
@@ -126,6 +127,7 @@ class RoomEngine(PresenceRules, SleepWake, LampOutput, RoomReport):
         self._last_sig: dict[str, Any] | None = None
         self._last_source = "auto"
         self.covers = RoomCovers(self)
+        self.screens = RoomScreens(self)
         self.controls = RoomCommands(self)
         self.commands_coalesced = 0
         self._last_sent: dict[str, float] = {}
