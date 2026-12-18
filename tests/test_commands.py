@@ -27,6 +27,9 @@ def test_defaults_and_validation():
         assert default_action(f"dial_rotate_left_{kind}") == "dimmer"
     assert (dim_factor("rotate_right_step"), dim_factor("rotate_left_slow"), dim_factor("dial_rotate_right_fast")) == (1, 1, 3)
     assert effective_mapping(["press", "hold"], {"press": "covers_toggle"}) == {"press": "covers_toggle", "hold": "sleep"}
+    # Outside a bedroom, Sommeil is never mapped, even when stored.
+    assert default_action("long_press", bedroom=False) == "naturel"
+    assert effective_mapping(["hold", "press"], {"press": "sleep"}, bedroom=False) == {"hold": "naturel", "press": "toggle"}
     assert next_ambiance("blanc", ["naturel", "blanc", "spatial"]) == "spatial"
     assert next_ambiance("spatial", ["naturel", "blanc", "spatial"]) == "naturel"
     with pytest.raises(ValueError):
@@ -52,6 +55,7 @@ async def test_gestures_drive_the_room(hass: HomeAssistant, house, entry, hass_w
     room = next(r for r in data["rooms"] if r["area_id"] == prime.id)
     ctl = room["engine"]["controls"][ev.entity_id]
     assert ctl["mapping"]["press"] == "toggle" and ctl["mapping"]["short_release"] == "none"
+    assert ctl["mapping"]["long_press"] == ("sleep" if room["bedroom"] else "naturel")
 
     def press(kind, n):
         hass.states.async_set(ev.entity_id, f"2026-12-15T10:00:0{n}+00:00", {"event_types": types, "event_type": kind, "friendly_name": "Bouton"})
@@ -102,7 +106,7 @@ async def test_rotary_notches_add_up(hass: HomeAssistant, house, entry, hass_ws_
     await hass.async_block_till_done()
     room = next(r for r in data["rooms"] if r["area_id"] == prime.id)
     assert room["engine"]["controls"][ev.entity_id]["mapping"] == {
-        "click": "toggle", "double_click": "ambiance_next", "long_press": "sleep",
+        "click": "toggle", "double_click": "ambiance_next", "long_press": "naturel",  # prime is not a bedroom
         **{f"rotate_left_{k}": "dimmer" for k in ("step", "slow", "fast")},
         **{f"rotate_right_{k}": "brighter" for k in ("step", "slow", "fast")},
     }

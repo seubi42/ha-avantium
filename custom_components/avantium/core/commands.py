@@ -56,8 +56,17 @@ def dim_factor(event_type: str) -> int:
 _FOLLOW_UPS = ("short_release", "long_release", "release", "stop", "up_release")
 
 
-def default_action(event_type: str) -> str:
-    """Best guess for a gesture, from its name."""
+# Sommeil only exists in bedrooms: elsewhere its gesture brings back Naturel.
+NOT_BEDROOM_SLEEP = "naturel"
+
+
+def default_action(event_type: str, bedroom: bool = True) -> str:
+    """Best guess for a gesture, from its name (Sommeil only in a bedroom)."""
+    action = _guess(event_type)
+    return NOT_BEDROOM_SLEEP if action == "sleep" and not bedroom else action
+
+
+def _guess(event_type: str) -> str:
     name = event_type.lower().replace("-", "_").replace(" ", "_")
     if any(name == f or name.endswith(f"_{f}") for f in _FOLLOW_UPS) or name.endswith("_release"):
         return "none"
@@ -67,10 +76,17 @@ def default_action(event_type: str) -> str:
     return "none"
 
 
-def effective_mapping(event_types: list[str], stored: dict[str, str] | None) -> dict[str, str]:
-    """The action of each gesture: the stored choice, else the default guess."""
+def effective_mapping(event_types: list[str], stored: dict[str, str] | None, bedroom: bool = True) -> dict[str, str]:
+    """The action of each gesture: the stored choice, else the default guess.
+
+    Outside a bedroom, Sommeil is never run: a stored « sleep » falls back to the default.
+    """
     stored = stored or {}
-    return {t: stored.get(t, default_action(t)) for t in event_types}
+    out = {}
+    for t in event_types:
+        action = stored.get(t, default_action(t, bedroom))
+        out[t] = default_action(t, bedroom) if action == "sleep" and not bedroom else action
+    return out
 
 
 def validate_mapping(mapping: Any) -> dict[str, str]:

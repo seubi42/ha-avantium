@@ -53,7 +53,11 @@ class RoomCommands:
         for extra in stored:
             if extra not in types:
                 types.append(extra)
-        return rules.effective_mapping(types, stored)
+        return rules.effective_mapping(types, stored, self._bedroom())
+
+    def _bedroom(self) -> bool:
+        room = self.engine.room()
+        return bool(room and room.bedroom)
 
     @callback
     def async_watch(self) -> None:
@@ -85,7 +89,7 @@ class RoomCommands:
         if not gesture:
             return
         entity_id = new.entity_id
-        action = self.mapping(entity_id).get(str(gesture), rules.default_action(str(gesture)))
+        action = self.mapping(entity_id).get(str(gesture), rules.default_action(str(gesture), self._bedroom()))
         self.last[entity_id] = {"type": str(gesture), "at": dt_util.now().isoformat(), "action": action}
         name = new.attributes.get("friendly_name") or entity_id
         label = next((a[1] for a in rules.ACTIONS if a[0] == action), action)
@@ -145,6 +149,8 @@ class RoomCommands:
                 if not engine.state["on"]:
                     await engine.async_turn_on()
             elif action == "sleep":
+                if not self._bedroom() and not engine.state.get("asleep"):
+                    return  # Sommeil only in a bedroom
                 if engine.state.get("asleep") or engine.profile() is Profile.SLEEP:
                     await engine.async_stop_sleep()
                 else:

@@ -417,17 +417,18 @@ export class ConfigMethods {
     const fresh = last && Date.parse(last.at) > this._cmd.opened - 1000 && Date.now() - Date.parse(last.at) < 8000;
     const mapping = ctl?.mapping || {};
     const gestures = Object.keys(mapping);
-    const key = `${this._cmd.entity_id}|${gestures.join(",")}`;
+    const bedroom = !!this._data?.rooms.find((x) => x.area_id === this._cmd.area)?.bedroom;
+    const key = `${this._cmd.entity_id}|${bedroom}|${gestures.join(",")}`;
     if (dlg.dataset.key !== key) {
       dlg.dataset.key = key;
       dlg.innerHTML = `
       <div class="cmd-head"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>
-        <div><div class="cmd-title">${esc(name)}</div><div class="hint">Choisissez ce que fait chaque geste dans la pièce.</div></div></div>
+        <div><div class="cmd-title">${esc(name)}</div><div class="hint">Choisissez ce que fait chaque geste dans la pièce.${bedroom ? "" : " Le Sommeil n'est proposé que dans une chambre (Profil chambre)."}</div></div></div>
       <div class="learn"><ha-icon></ha-icon><span></span></div>
       ${gestures.length ? `<div class="gestures">${gestures.map((g) => `
         <div class="gesture" data-g="${esc(g)}">
           <div><b>${esc(gestureName(g))}</b><span class="eid">${esc(g)}</span></div>
-          <select data-gesture="${esc(g)}" aria-label="Action pour ${esc(gestureName(g))}">${CMD_GROUPS.map(([label, ids]) => `<optgroup label="${esc(label)}">${ids.map((id) => `<option value="${id}">${esc(CMD_LABELS[id] || id)}</option>`).join("")}</optgroup>`).join("")}</select>
+          <select data-gesture="${esc(g)}" aria-label="Action pour ${esc(gestureName(g))}">${CMD_GROUPS.map(([label, ids]) => `<optgroup label="${esc(label)}">${ids.filter((id) => bedroom || id !== "sleep").map((id) => `<option value="${id}">${esc(CMD_LABELS[id] || id)}</option>`).join("")}</optgroup>`).join("")}</select>
         </div>`).join("")}</div>`
         : `<div class="empty">Cette commande n'annonce aucun geste. Appuyez dessus une fois : il apparaîtra ici.</div>`}
       <div class="yaml-actions"><span class="hint cmd-note"></span><button class="small-btn" data-cmd="defaults"><ha-icon icon="mdi:restore"></ha-icon>Par défaut</button><button class="small-btn" data-cmd="close">Fermer</button></div>`;
