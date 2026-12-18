@@ -18,21 +18,27 @@
 #     rotate_<sens>_fast : 3 crans ou plus dans la fenêtre
 #   Pendant qu'on tourne, un seul événement part par fenêtre (rotation_fenetre) :
 #   les crans sont regroupés au lieu de partir un par un.
-#   Bouton (poussoir à côté) : click, double_click, long_press
+#   Bouton 1 à 4 (poussoirs à côté, une entité par bouton) :
+#     click, double_click, long_press (chacun réglable à part dans Avantium)
 #
 # Brochage :
 #   GPIO3  : PIR AM312 (OUT)
 #   GPIO4  : KY-040 CLK
 #   GPIO5  : KY-040 DT
 #   GPIO9  : KY-040 SW (strapping BOOT : ne pas appuyer au démarrage)
-#   GPIO10 : Bouton poussoir (vers GND)
+#   GPIO0  : Bouton 1 (vers GND)
+#   GPIO1  : Bouton 2 (vers GND)
+#   GPIO7  : Bouton 3 (vers GND)
+#   GPIO10 : Bouton 4 (vers GND)
 #   GPIO20 : LD2410C TX (RX ESP)
 #   GPIO21 : LD2410C RX (TX ESP)
+# Boutons : pull-up interne, rien d'autre à câbler qu'un fil vers GND.
+# Libres aussi si besoin : GPIO2 et GPIO8 (strapping, GPIO8 = LED de la carte).
 # ⚠️ GPIO6 NE FONCTIONNE PAS sur cette carte (broche HS) : ne pas l'utiliser
 # ============================================================
 
 substitutions:
-  # Fenêtres de détection des gestes (communes aux deux poussoirs)
+  # Fenêtres de détection des gestes (communes à tous les poussoirs)
   clic_max: 400ms        # appui plus court = clic
   entre_clics: 300ms     # attente d'un 2e clic avant de valider un clic simple
   appui_long: 700ms      # appui tenu au moins ce temps = appui long
@@ -89,8 +95,32 @@ event:
       - rotate_right_slow
       - rotate_right_fast
   - platform: template
-    id: ev_bouton
-    name: Bouton
+    id: ev_bouton_1
+    name: Bouton 1
+    device_class: button
+    event_types:
+      - click
+      - double_click
+      - long_press
+  - platform: template
+    id: ev_bouton_2
+    name: Bouton 2
+    device_class: button
+    event_types:
+      - click
+      - double_click
+      - long_press
+  - platform: template
+    id: ev_bouton_3
+    name: Bouton 3
+    device_class: button
+    event_types:
+      - click
+      - double_click
+      - long_press
+  - platform: template
+    id: ev_bouton_4
+    name: Bouton 4
     device_class: button
     event_types:
       - click
@@ -170,9 +200,93 @@ binary_sensor:
         then:
           - event.trigger: { id: ev_variateur, event_type: long_press }
 
-  # ---------- Bouton poussoir ----------
+  # ---------- Bouton 1 (GPIO0) ----------
   - platform: gpio
-    id: bouton
+    id: bouton_1
+    internal: true
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most ${clic_max}
+          - OFF for at most ${entre_clics}
+          - ON for at most ${clic_max}
+          - OFF for at least ${entre_clics}
+        then:
+          - event.trigger: { id: ev_bouton_1, event_type: double_click }
+      - timing:
+          - ON for at most ${clic_max}
+          - OFF for at least ${entre_clics}
+        then:
+          - event.trigger: { id: ev_bouton_1, event_type: click }
+      - timing:
+          - ON for at least ${appui_long}
+        then:
+          - event.trigger: { id: ev_bouton_1, event_type: long_press }
+
+  # ---------- Bouton 2 (GPIO1) ----------
+  - platform: gpio
+    id: bouton_2
+    internal: true
+    pin:
+      number: GPIO1
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most ${clic_max}
+          - OFF for at most ${entre_clics}
+          - ON for at most ${clic_max}
+          - OFF for at least ${entre_clics}
+        then:
+          - event.trigger: { id: ev_bouton_2, event_type: double_click }
+      - timing:
+          - ON for at most ${clic_max}
+          - OFF for at least ${entre_clics}
+        then:
+          - event.trigger: { id: ev_bouton_2, event_type: click }
+      - timing:
+          - ON for at least ${appui_long}
+        then:
+          - event.trigger: { id: ev_bouton_2, event_type: long_press }
+
+  # ---------- Bouton 3 (GPIO7) ----------
+  - platform: gpio
+    id: bouton_3
+    internal: true
+    pin:
+      number: GPIO7
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most ${clic_max}
+          - OFF for at most ${entre_clics}
+          - ON for at most ${clic_max}
+          - OFF for at least ${entre_clics}
+        then:
+          - event.trigger: { id: ev_bouton_3, event_type: double_click }
+      - timing:
+          - ON for at most ${clic_max}
+          - OFF for at least ${entre_clics}
+        then:
+          - event.trigger: { id: ev_bouton_3, event_type: click }
+      - timing:
+          - ON for at least ${appui_long}
+        then:
+          - event.trigger: { id: ev_bouton_3, event_type: long_press }
+
+  # ---------- Bouton 4 (GPIO10) ----------
+  - platform: gpio
+    id: bouton_4
     internal: true
     pin:
       number: GPIO10
@@ -187,16 +301,16 @@ binary_sensor:
           - ON for at most ${clic_max}
           - OFF for at least ${entre_clics}
         then:
-          - event.trigger: { id: ev_bouton, event_type: double_click }
+          - event.trigger: { id: ev_bouton_4, event_type: double_click }
       - timing:
           - ON for at most ${clic_max}
           - OFF for at least ${entre_clics}
         then:
-          - event.trigger: { id: ev_bouton, event_type: click }
+          - event.trigger: { id: ev_bouton_4, event_type: click }
       - timing:
           - ON for at least ${appui_long}
         then:
-          - event.trigger: { id: ev_bouton, event_type: long_press }
+          - event.trigger: { id: ev_bouton_4, event_type: long_press }
 
 sensor:
   - platform: ld2410
