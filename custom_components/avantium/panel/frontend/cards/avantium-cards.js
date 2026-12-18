@@ -860,7 +860,7 @@ class AvantiumCard extends HTMLElement {
     const paused = c.auto && c.override_until;
     const total = (r.prefs?.covers_override_min || 120) * 60000;
     const left = paused ? Math.max(0, Math.min(1, (new Date(c.override_until) - Date.now()) / total)) : 0;
-    const info = paused ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>Bougé à la main · touchez « Reprise » pour reprendre maintenant</span>`
+    const info = paused ? `<span class="mini" title="Bougé à la main. Touchez « Reprise » pour reprendre maintenant."><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>`
       : c.auto && c.next_event ? `<span class="mini"><ha-icon icon="${c.next_event.kind === "open" ? "mdi:weather-sunset-up" : "mdi:weather-sunset-down"}"></ha-icon>${c.next_event.kind === "open" ? "Ouverture" : "Fermeture"} ${hhmm(c.next_event.at)}</span>`
       : !c.auto ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>` : "";
     return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
