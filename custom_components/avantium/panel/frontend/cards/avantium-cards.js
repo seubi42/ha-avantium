@@ -359,12 +359,14 @@ class AvantiumCard extends HTMLElement {
     const badges = this._config.badges !== false;
     const bar = !badges ? "" : [has("presence") ? this._presenceBits(r) : "", has("power") ? this._powerBits(r, has("dimmer")) : "", this._leakChip(r), this._batteryChip(r), this._unreachChip(r), this._config.air !== false ? this._airChip(r) : ""].join("");
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") && !has("dimmer") ? this._lightsD(r, true) : ""  /* the dimmer's settings button already opens the lamps */].join("");
+    // The reason line is left out while the presence badge counts down: it would say it twice.
+    const counting = has("presence") && r.engine.pending === "off" && r.engine.pending_until;
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
-      ${badges && has("power") ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
+      ${badges && has("power") && !counting ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
       <div class="cols" data-key="cols"><div class="col" data-key="col-a">
       ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
-      ${has("covers") && r.engine.covers ? `${this._section("mdi:window-shutter", "Volets")}${this._coversD(r, true, false)}` : ""}
-      ${has("covers") && r.engine.screens ? `${this._section("mdi:grid", "Moustiquaires")}${this._screensPart(r)}` : ""}
+      ${has("covers") && r.engine.covers ? this._coversD(r, false, false, "Volets") : ""}
+      ${has("covers") && r.engine.screens ? this._screensPart(r, true) : ""}
       </div><div class="col" data-key="col-b">
       ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}
       </div></div>`;
@@ -374,8 +376,9 @@ class AvantiumCard extends HTMLElement {
     return this[`_${this.block}C`].call(this, r);
   }
 
-  _section(icon, label) {
-    return `<div class="section"><ha-icon icon="${icon}"></ha-icon><span>${esc(label)}</span><i></i></div>`;
+  /** Section title; `extra` (html) sits on its right: state, Auto pill… */
+  _section(icon, label, extra = "") {
+    return `<div class="section"><ha-icon icon="${icon}"></ha-icon><span class="sec-label">${esc(label)}</span>${extra ? `<span class="sec-extra">${extra}</span>` : ""}</div>`;
   }
 
   _reason(r) {
@@ -518,7 +521,7 @@ class AvantiumCard extends HTMLElement {
     const lamp = (id) => r.equipment.find((e) => e.entity_id === id)?.name || id;
     return `${en.ambiance === "blanc" ? `<div class="row-slider"><span>Blanc</span><input type="range" min="1500" max="6500" step="100" value="${r.prefs.white_kelvin}" data-act="white" style="--track:${kelvinGradient(1500, 6500)}"><output class="white-out">${r.prefs.white_kelvin} K</output></div>` : ""}
 
-      ${effects.length ? `<div class="note">${effects.map(([id, fx]) => `${esc(lamp(id))} · <b>${esc(fx)}</b>`).join(" · ")}</div>` : ""}`;
+      ${effects.length ? `<div class="fx-pills">${effects.map(([id, fx]) => `<span class="fx-pill"><span>${esc(lamp(id))}</span><b>${esc(fx)}</b></span>`).join("")}</div>` : ""}`;
   }
 
   _ambianceD(r, inRoom = false) {
@@ -789,7 +792,7 @@ class AvantiumCard extends HTMLElement {
     const { p, label } = this._presenceState(r);
     const lux = luxOf(this._hass, r);
     const t = this._presenceTimes(r, p);
-    return `<button class="chip ${t.off ? "amber-soft" : ""}" data-act="pop" data-value="presence"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}" class="${p ? "amber" : ""}"></ha-icon>${t.off ? esc(t.text) : `${esc(label)}${t.text ? ` <span class="since">· ${esc(t.text.replace("depuis ", ""))}</span>` : ""}`}</button>
+    return `<button class="chip ${t.off ? "amber-soft" : ""}" data-act="pop" data-value="presence"><ha-icon icon="${p ? "mdi:account" : "mdi:account-off-outline"}" class="${p ? "amber" : ""}"></ha-icon>${t.off ? `Absence · ${esc(t.text.charAt(0).toLowerCase() + t.text.slice(1))}` : `${esc(label)}${t.text ? ` <span class="since">· ${esc(t.text.replace("depuis ", ""))}</span>` : ""}`}</button>
       ${lux !== null ? `<span class="chip static"><ha-icon icon="mdi:brightness-5" class="amber"></ha-icon>${lux} lx</span>` : ""}`;
   }
 
@@ -862,10 +865,12 @@ class AvantiumCard extends HTMLElement {
   }
 
   /** Shutters (with their automation), then the mosquito screens (by hand only). */
-  _coversD(r, inRoom, withScreens = true) {
+  /** `inRoom`: inside a popup (no title; the state stays on a line of its own).
+   *  `label`: the title to use instead of the card's name (the room card). */
+  _coversD(r, inRoom, withScreens = true, label = null) {
     const c = r.engine.covers;
-    const screens = withScreens && r.engine.screens ? this._screensPart(r, !!c || inRoom) : "";
-    if (!c) return `${inRoom ? "" : this._section("mdi:grid", this._config.name || "Moustiquaires")}${screens || `<div class="msg">Aucun volet dans cette pièce.</div>`}`;
+    const screens = withScreens && r.engine.screens ? this._screensPart(r, !!c) : "";
+    if (!c) return screens ? (inRoom ? screens : this._screensPart(r, true, label || this._config.name)) : `<div class="msg">Aucun volet dans cette pièce.</div>`;
     // The next opening or closing is said once, in the head line (not on every shutter).
     const open = openWindows(this._hass, r);
     const rows = active(r, "cover").map((e) => {
@@ -889,13 +894,16 @@ class AvantiumCard extends HTMLElement {
     const info = paused ? `<span class="mini" title="Bougé à la main. Touchez « Reprise » pour reprendre maintenant."><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>`
       : c.auto && c.next_event ? `<span class="mini"><ha-icon icon="${c.next_event.kind === "open" ? "mdi:weather-sunset-up" : "mdi:weather-sunset-down"}"></ha-icon>${c.next_event.kind === "open" ? "Ouverture" : "Fermeture"} ${hhmm(c.next_event.at)}</span>`
       : !c.auto ? `<span class="mini"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>À la main</span>` : "";
-    return `${inRoom ? "" : this._section("mdi:window-shutter", this._config.name || "Volets")}
-      <div class="covers-head">${info}<span class="grow"></span>${open.length ? `<span class="win-badge" title="${esc(open.map((w) => w.name).join(", "))}"><ha-icon icon="${WINDOW_OPEN_ICON}"></ha-icon>${open.length > 1 ? `${open.length} fenêtres ouvertes` : "Fenêtre ouverte"}</span>` : ""}${this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null)}</div>
-      <div class="covers">${rows}</div>${screens}`;
+    const win = open.length ? `<span class="win-badge" title="${esc(open.map((w) => w.name).join(", "))}"><ha-icon icon="${WINDOW_OPEN_ICON}"></ha-icon>${open.length > 1 ? `${open.length} fenêtres` : "Fenêtre ouverte"}</span>` : "";
+    const pill = this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null);
+    // The state and the Auto pill ride on the title line (no floating line above the shutters).
+    const head = inRoom ? `<div class="covers-head">${info}<span class="grow"></span>${win}${pill}</div>`
+      : this._section("mdi:window-shutter", label || this._config.name || "Volets", `${win || info}${pill}`);
+    return `${head}<div class="covers">${rows}</div>${screens}`;
   }
 
   /** Mosquito screens: one row each, never automated (no Auto, no pause). */
-  _screensPart(r, titled = false) {
+  _screensPart(r, titled = false, label = null) {
     const rows = active(r, "screen").map((e) => {
       const st = this._hass.states[e.entity_id];
       const pos = st?.attributes.current_position;
@@ -912,8 +920,8 @@ class AvantiumCard extends HTMLElement {
         </div></div>`;
     }).join("");
     if (!rows) return "";
-    const head = titled ? `<div class="covers-head screens-head"><span class="mini"><ha-icon icon="mdi:grid"></ha-icon>Moustiquaires · à la main</span></div>` : "";
-    return `<div class="screens" data-key="screens">${head}<div class="covers">${rows}</div></div>`;
+    const head = titled ? this._section("mdi:grid", label || "Moustiquaires", `<span class="mini">À la main seulement</span>`) : "";
+    return `${head}<div class="covers screens" data-key="screens">${rows}</div>`;
   }
 
   /** "Auto volets" chip for the top bar of the room (off during a manual pause; a tap resumes). */

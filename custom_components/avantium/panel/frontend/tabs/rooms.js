@@ -703,12 +703,14 @@ class AvantiumTabRooms extends HTMLElement {
       parts.push(`<b>${Math.round(en.level || 0)} %</b>`);
       if (amb) parts.push(esc(amb.name) + (en.ambiance === "naturel" && en.kelvin ? ` ${Math.round(en.kelvin)} K` : ""));
     } else parts.push(en?.phase === "sommeil" ? "Sommeil" : "Éteinte");
-    const b = r.battery_alert;
-    const a = head && this._roomTab === "pilotage" && r.managed ? null : airBubble(this._hass, r);
-    const wet = leaksOf(this._hass, r);
+    // In Pilotage the room card's badge row already shows air, leak, batteries and unreachable.
+    const inCard = head && this._roomTab === "pilotage" && r.managed;
+    const b = inCard ? null : r.battery_alert;
+    const a = inCard ? null : airBubble(this._hass, r);
+    const wet = inCard ? [] : leaksOf(this._hass, r);
     return parts.join(" · ") + (wet.length ? ` <span class="rh-leak" title="${esc(wet.map((l) => l.name).join(", "))}"><ha-icon icon="${LEAK_ICON}"></ha-icon>Fuite d'eau</span>` : "") + (a ? ` <button class="rh-air ${a.level}" data-do="air-open" title="${esc(a.title)}"><ha-icon icon="${a.icon}"></ha-icon>${esc(a.value)}${a.level !== "ok" ? ` · ${esc(a.text)}` : ""}</button>` : "")
       + (b ? ` <button class="rh-batt ${b.level}" data-do="batt-open" title="${esc(b.names.join(", "))}"><ha-icon icon="${batteryIcon(b)}"></ha-icon>${esc(b.text)}</button>` : "")
-      + (r.unreachable?.length ? ` <button class="rh-batt unreach" data-do="unreach-open" title="${esc(r.unreachable.map((i) => i.name).join(", "))}"><ha-icon icon="${UNREACH_ICON}"></ha-icon>${esc(unreachText(r))}</button>` : "");
+      + (!inCard && r.unreachable?.length ? ` <button class="rh-batt unreach" data-do="unreach-open" title="${esc(r.unreachable.map((i) => i.name).join(", "))}"><ha-icon icon="${UNREACH_ICON}"></ha-icon>${esc(unreachText(r))}</button>` : "");
   }
 
   /** Another room, on the same sub-tab when it exists there. */

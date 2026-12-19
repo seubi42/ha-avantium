@@ -1,6 +1,6 @@
 [project]
 name = "avantium"
-version = "0.64.1"
+version = "0.65.0"
 description = "Avantium : moteur d'automatismes de pièces pour Home Assistant"
 requires-python = ">=3.13"
 
