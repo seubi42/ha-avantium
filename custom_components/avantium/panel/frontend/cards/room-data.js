@@ -20,8 +20,12 @@ export const APPEARANCE = {
   fond: [["plein", "Plein", "La surface des cartes du thème Home Assistant"], ["verre", "Verre", "Translucide : l'image de fond du tableau transparaît"], ["teinte", "Teinté", "Toute la carte prend la couleur de la lumière"]],
   accent: [["lumiere", "Lumière réelle", "La couleur envoyée aux lampes"], ["ambiance", "Ambiance", "La couleur de l'ambiance choisie"], ["fixe", "Fixe", "Une couleur choisie"]],
   densite: [["confort", "Confort", "56 px, la taille par défaut"], ["compact", "Compact", "44 px, plus de cartes à l'écran"], ["mural", "Mural", "72 px, pour une tablette au mur"]],
+  boutons: [["capsule", "Capsule", "Monter, arrêter, descendre réunis dans une seule capsule"], ["ronds", "Ronds", "Trois boutons ronds séparés"]],
+  volets: [["auto", "Auto", "Une seule carte groupée dès 2 volets ou moustiquaires dans la pièce"], ["groupes", "Groupés", "Toujours une seule carte, une ligne par appareil"], ["separes", "Séparés", "Une carte par volet, les moustiquaires à part"]],
 };
-export const LOOK_DEFAULTS = { forme: "pilule", fond: "plein", accent: "lumiere", densite: "confort", couleur: "#ffb547" };
+/** Icon and name of each appearance setting (Général › Apparence and the card editor). */
+export const LOOK_LABELS = { forme: ["mdi:shape-outline", "Forme"], fond: ["mdi:layers-outline", "Fond"], accent: ["mdi:palette-outline", "Couleur d'accent"], densite: ["mdi:arrow-expand-vertical", "Densité"], boutons: ["mdi:gesture-tap-button", "Boutons des volets"], volets: ["mdi:view-agenda-outline", "Volets d'une pièce"] };
+export const LOOK_DEFAULTS = { forme: "pilule", fond: "plein", accent: "lumiere", densite: "confort", couleur: "#ffb547", boutons: "capsule", volets: "auto" };
 export const lookOf = (config, data) => {
   const house = { ...LOOK_DEFAULTS, ...(data?.appearance || {}) }; // already the user's own style if they chose one
   if (config?.apparence !== "sur_mesure") return house;

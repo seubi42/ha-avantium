@@ -114,7 +114,19 @@ export const STYLES = `
   .cover-row.is-open .cover-text span, .cover-row.is-partial .cover-text span, .pill.is-open .pill-text span, .pill.is-partial .pill-text span { color: var(--avantium-covers-open, #4fc3f7); }
   .cover-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .cover-text span { font-size: 12px; color: var(--secondary-text-color); }
-  .cover-btns { display: flex; gap: 6px; }
+  .cover-btns { display: flex; gap: 6px; flex: none; }
+  /* Capsule (house style): ↑ ■ ↓ in one pill, thin separators, same touch size. */
+  .cover-btns.capsule { gap: 0; padding: 0 2px; border-radius: 20px; background: var(--av-soft); }
+  .cover-btns.capsule .round { position: relative; width: 40px; background: none; }
+  .cover-btns.capsule .round + .round::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 1px; background: var(--av-soft2); }
+  ha-card.shape-doux .cover-btns.capsule { border-radius: 12px; }
+  ha-card.shape-net .cover-btns.capsule { border-radius: 6px; }
+  /* Grouped: shutters and screens in one card, a line each (iOS settings style). */
+  .covers.grouped { gap: 0; padding: 4px 0; border-radius: 22px; background: var(--av-panel); overflow: hidden; }
+  .covers.grouped > .cover-row { --av-panel: transparent; position: relative; border-radius: 0; }
+  .covers.grouped > .cover-row + .cover-row::before { content: ""; position: absolute; top: 0; left: 64px; right: 12px; height: 1px; background: var(--av-soft); }
+  ha-card.shape-doux .covers.grouped { border-radius: 16px; }
+  ha-card.shape-net .covers.grouped { border-radius: 8px; }
   .panel { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 22px; background: var(--av-panel); }
   .panel-head { display: flex; align-items: center; gap: 12px; }
   .head-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--secondary-text-color); background: var(--av-soft); transition: all .3s; }

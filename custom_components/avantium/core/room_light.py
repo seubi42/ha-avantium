@@ -128,7 +128,11 @@ PREF_DEFAULTS: dict[str, Any] = {
     "covers_open_duration_min": 10,
     "covers_close_steps": 1,
     "covers_close_duration_min": 10,
+    # Display of the room's shutters and screens: the house style (Général ›
+    # Apparence), grouped in one card, or one card each. Room only.
+    "covers_grouped": "maison",
 }
+COVERS_GROUPED = ("maison", "groupes", "separes")
 # Blocks of preferences that a room can take from the house defaults
 # ("Maison") or set for itself ("Sur mesure"). Other keys are always the room's.
 PREF_GROUPS: dict[str, tuple[str, ...]] = {
@@ -305,6 +309,9 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
         elif key == "wakeup_schedule":
             if value not in WAKEUP_SCHEDULES:
                 raise ValueError("Réveil : same, week ou days")
+        elif key == "covers_grouped":
+            if value not in COVERS_GROUPED:
+                raise ValueError("Affichage des volets : maison, groupes ou separes")
         elif key == "wakeup_days":
             if not isinstance(value, list) or len(value) != 7:
                 raise ValueError("Réveil : une heure par jour, du lundi au dimanche")

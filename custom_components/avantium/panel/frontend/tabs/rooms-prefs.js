@@ -361,6 +361,20 @@ export class PrefsMethods {
         ${this._prefToggle(r, "covers_close_on_sleep", "Fermer au Sommeil", "Les volets se ferment quand la pièce passe en Sommeil.")}
         ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Au début du réveil, avec les mêmes crans qu'à l'ouverture, seulement si le soleil est levé.") : ""}
       </div>
+      ${r.house ? "" : this._coversDisplay(r)}
+    </div>`;
+  }
+
+  /** Room only: shutters and screens in one grouped card, or one card each. */
+  _coversDisplay(r) {
+    const v = r.prefs.covers_grouped || "maison";
+    const house = { auto: "groupés dès 2 appareils", groupes: "toujours groupés", separes: "séparés" }[this._data.appearance?.volets || "auto"];
+    return `<div class="pref">
+      <div class="pref-head"><label for="pc-grouped">Affichage des volets</label></div>
+      <select id="pc-grouped" class="pref-select" data-do="pref" data-key="covers_grouped">
+        ${[["maison", `Comme la maison (${house})`], ["groupes", "Groupés dans une seule carte"], ["separes", "Une carte par volet"]].map(([k, l]) => `<option value="${k}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}
+      </select>
+      <div class="hint">${helpText("Dans le Pilotage et sur les cartes de vos tableaux. Groupés : une seule carte, une ligne par volet ou moustiquaire, avec un seul bouton Auto. Le style de la maison se règle dans Général › Apparence ; une carte peut aussi avoir le sien (Sur mesure).")}</div>
     </div>`;
   }
 

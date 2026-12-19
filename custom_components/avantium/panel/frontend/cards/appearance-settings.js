@@ -2,7 +2,7 @@
 const V = new URL(import.meta.url).search;
 const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
-const { BLOCKS, BLOCK_NAMES, DEFAULT_ICONS, hhmm, span, APPEARANCE, LOOK_DEFAULTS, lookOf, SUB_BUTTONS, SUB_DEFAULT, RoomStore, roomStore, leaksOf, LEAK_ICON, openWindows, WINDOW_OPEN_ICON, unreachText, UNREACH_ICON, batteryIcon, AIR_ICONS, AIR_NAMES, frNum, airValue, airScale, pctOf, airGauge, airChart, AIR_HIST, airHistory, airBubble, ago, active, glowOf, presenceOf, luxOf, lampColor } = await import(`./room-data.js${V}`);
+const { BLOCKS, BLOCK_NAMES, DEFAULT_ICONS, hhmm, span, APPEARANCE, LOOK_DEFAULTS, LOOK_LABELS, lookOf, SUB_BUTTONS, SUB_DEFAULT, RoomStore, roomStore, leaksOf, LEAK_ICON, openWindows, WINDOW_OPEN_ICON, unreachText, UNREACH_ICON, batteryIcon, AIR_ICONS, AIR_NAMES, frNum, airValue, airScale, pctOf, airGauge, airChart, AIR_HIST, airHistory, airBubble, ago, active, glowOf, presenceOf, luxOf, lampColor } = await import(`./room-data.js${V}`);
 
 /**
  * Style of the dashboard cards, with a live preview. Two levels: the house
@@ -79,7 +79,7 @@ class AvantiumAppearanceSettings extends HTMLElement {
     const who = esc(this._hass?.user?.name || "vous");
     const others = data?.appearance_users || 0;
     const room = data?.rooms.find((r) => r.managed && r.engine?.on) || data?.rooms.find((r) => r.managed);
-    const LABELS = { forme: ["mdi:shape-outline", "Forme"], fond: ["mdi:layers-outline", "Fond"], accent: ["mdi:palette-outline", "Couleur d'accent"], densite: ["mdi:arrow-expand-vertical", "Densité"] };
+    const LABELS = LOOK_LABELS;
     const rows = Object.entries(APPEARANCE).map(([key, options]) => {
       const cur = options.find(([v]) => v === look[key]) || options[0];
       return `<div class="opt">

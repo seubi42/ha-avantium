@@ -278,7 +278,7 @@ async def test_card_appearance(hass: HomeAssistant, house, entry, hass_ws_client
     assert all(a.get("palette") for a in data["ambiances"])
     msg = await _ws(client, action="set_appearance", changes={"fond": "verre", "accent": "fixe", "couleur": "#112233"})
     assert msg["success"], msg
-    assert msg["result"]["appearance"] == {"forme": "pilule", "fond": "verre", "accent": "fixe", "densite": "confort", "couleur": "#112233"}
+    assert msg["result"]["appearance"] == {"forme": "pilule", "fond": "verre", "accent": "fixe", "densite": "confort", "couleur": "#112233", "boutons": "capsule", "volets": "auto"}
     # Unknown keys, values and colours are refused, the style is kept.
     for bad in ({"fond": "bois"}, {"taille": "xl"}, {"couleur": "rouge"}):
         msg = await _ws(client, action="set_appearance", changes=bad)

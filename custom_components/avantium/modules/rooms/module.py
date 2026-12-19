@@ -87,9 +87,14 @@ APPEARANCE_CHOICES: dict[str, tuple[str, ...]] = {
     "fond": ("plein", "verre", "teinte"),
     "accent": ("lumiere", "ambiance", "fixe"),
     "densite": ("confort", "compact", "mural"),
+    # Shutter buttons: one capsule ↑ ■ ↓ or three round buttons.
+    "boutons": ("capsule", "ronds"),
+    # Shutters and screens in one grouped card: from 2 devices (auto), always, never.
+    "volets": ("auto", "groupes", "separes"),
 }
 APPEARANCE_DEFAULTS: dict[str, str] = {
     "forme": "pilule", "fond": "plein", "accent": "lumiere", "densite": "confort", "couleur": "#ffb547",
+    "boutons": "capsule", "volets": "auto",
 }
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 

@@ -2,7 +2,7 @@
 const V = new URL(import.meta.url).search;
 const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
-const { BLOCKS, BLOCK_NAMES, DEFAULT_ICONS, hhmm, span, APPEARANCE, LOOK_DEFAULTS, lookOf, SUB_BUTTONS, SUB_DEFAULT, RoomStore, roomStore, leaksOf, LEAK_ICON, openWindows, WINDOW_OPEN_ICON, unreachText, UNREACH_ICON, batteryIcon, AIR_ICONS, AIR_NAMES, frNum, airValue, airScale, pctOf, airGauge, airChart, AIR_HIST, airHistory, airBubble, ago, active, glowOf, presenceOf, luxOf, lampColor } = await import(`./room-data.js${V}`);
+const { BLOCKS, BLOCK_NAMES, DEFAULT_ICONS, hhmm, span, APPEARANCE, LOOK_DEFAULTS, LOOK_LABELS, lookOf, SUB_BUTTONS, SUB_DEFAULT, RoomStore, roomStore, leaksOf, LEAK_ICON, openWindows, WINDOW_OPEN_ICON, unreachText, UNREACH_ICON, batteryIcon, AIR_ICONS, AIR_NAMES, frNum, airValue, airScale, pctOf, airGauge, airChart, AIR_HIST, airHistory, airBubble, ago, active, glowOf, presenceOf, luxOf, lampColor } = await import(`./room-data.js${V}`);
 
 /** Styles of the visual editors of every Avantium card (light DOM, scoped by .ae). */
 export const EDITOR_STYLES = `
@@ -89,8 +89,8 @@ class AvantiumCardEditor extends HTMLElement {
       <details ${custom ? "open" : ""}><summary><ha-icon icon="mdi:palette-swatch-outline"></ha-icon>Apparence · ${custom ? "sur mesure" : "comme la maison"}</summary>
         <div class="look">
           ${seg("apparence", [["maison", "Maison", "Suit Avantium › Général › Apparence"], ["sur_mesure", "Sur mesure", "Réglée pour cette carte seulement"]], custom ? "sur_mesure" : "maison")}
-          ${custom ? `${Object.entries(APPEARANCE).map(([key, options]) => `<div class="field">${{ forme: "Forme", fond: "Fond", accent: "Couleur d'accent", densite: "Densité" }[key]}${seg(key, options, look[key])}</div>`).join("")}
-          ${look.accent === "fixe" ? `<label class="field">Couleur<input type="color" data-k="couleur" value="${esc(look.couleur)}"></label>` : ""}` : `<div class="hint">Forme ${look.forme}, fond ${look.fond}, accent ${look.accent}, densité ${look.densite}. Se règle pour toutes les cartes dans Avantium › Général › Apparence.</div>`}
+          ${custom ? `${Object.entries(APPEARANCE).map(([key, options]) => `<div class="field">${LOOK_LABELS[key][1]}${seg(key, options, look[key])}</div>`).join("")}
+          ${look.accent === "fixe" ? `<label class="field">Couleur<input type="color" data-k="couleur" value="${esc(look.couleur)}"></label>` : ""}` : `<div class="hint">Forme ${look.forme}, fond ${look.fond}, accent ${look.accent}, densité ${look.densite}, boutons ${look.boutons}, volets ${look.volets}. Se règle pour toutes les cartes dans Avantium › Général › Apparence.</div>`}
         </div></details>
     </div>`;
     this.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("change", () => this._set(el.dataset.k, el.value.trim())));
@@ -130,7 +130,7 @@ class AvantiumCardEditor extends HTMLElement {
     else config[key] = value;
     this._config = config;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
-    if (["accent", "forme", "fond", "densite"].includes(key)) this._render();
+    if (["accent", "forme", "fond", "densite", "boutons", "volets"].includes(key)) this._render();
   }
 }
 if (!customElements.get("avantium-card-editor")) customElements.define("avantium-card-editor", AvantiumCardEditor);
