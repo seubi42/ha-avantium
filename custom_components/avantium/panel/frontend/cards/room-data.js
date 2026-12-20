@@ -7,10 +7,10 @@ export const BLOCKS = ["power", "ambiance", "dimmer", "presence", "lights", "cov
 export const BLOCK_NAMES = { room: "Pièce", power: "Marche", ambiance: "Ambiance", dimmer: "Variateur", presence: "Présence", lights: "Lampes", covers: "Volets", air: "Qualité de l'air" };
 export const DEFAULT_ICONS = { room: "mdi:home-lightbulb-outline", power: "mdi:power", ambiance: "mdi:palette-outline", dimmer: "mdi:knob", presence: "mdi:motion-sensor", lights: "mdi:lightbulb-group-outline" };
 export const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
-/** "12 min", "2 h 05", "à l'instant": time elapsed since or left until an ISO date. */
+/** "12 min", "2 h 05", "< 1 min": time elapsed since or left until an ISO date. */
 export const span = (ms) => {
   const min = Math.max(0, Math.round(ms / 60000));
-  if (min < 1) return "moins d'une minute";
+  if (min < 1) return "< 1 min";
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
 };

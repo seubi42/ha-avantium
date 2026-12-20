@@ -168,7 +168,7 @@ class AvantiumPanel extends HTMLElement {
         :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
         :host { --av-accent: var(--avantium-accent-strong, #ffb547); --av-soft: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
         :host(.veg) { --av-accent: ${PLANT_ACCENT}; }
-        header .leaf { position: relative; }
+        header .cfg.leaf { position: relative; } /* after .cfg {all: unset}, so it must win on specificity */
         header .leaf sup { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--avantium-plant-thirst, #ffb547); color: #1b1407; font-size: 11px; font-weight: 700; display: grid; place-items: center; line-height: 1; }
         header .leaf sup[hidden] { display: none; }
         :host(.veg) header .leaf { background: ${PLANT_ACCENT}; color: #08150c; }
