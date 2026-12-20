@@ -393,7 +393,7 @@ export class PrefsMethods {
       ${this._blockHead(r, "affichage", "mdi:view-dashboard-outline", "Sections du Pilotage", ["pilot_sections"])}
       <p class="subtitle">L'ordre des sections de la page de la pièce et de sa carte détaillée dans vos tableaux. Une section repliable a une flèche sur son titre : repliée, elle n'affiche qu'un résumé (par exemple « 2 fermés » pour les volets). Ce qui est replié est retenu sur chaque appareil.</p>
       <div class="sec-list">${rows}</div>
-      <p class="hint">Sur un grand écran, la page garde deux colonnes : à gauche Éclairage, Volets et Moustiquaires, à droite Ambiances et À venir, chacune dans cet ordre. Sur téléphone, tout suit cet ordre.</p>
+      <p class="hint">La page de la pièce suit toujours cet ordre, sur une seule colonne. Une carte de tableau très large passe sur deux colonnes : à gauche Éclairage, Volets et Moustiquaires, à droite Ambiances et À venir, chacune dans cet ordre.</p>
     </div>`;
   }
 
