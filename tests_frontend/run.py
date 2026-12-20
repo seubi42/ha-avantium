@@ -69,6 +69,7 @@ VIEWS = [
     ("/avantium/general", "Lumière naturelle"),
     ("/avantium/general/variateur", "Variateur"),
     ("/avantium/general/volets", "Affichage des volets"),
+    ("/avantium/general/pilotage", "Sections du Pilotage"),
     ("/avantium/general/modes", "Modes"),
     ("/avantium/general/air", "air"),
     ("/avantium/general/apparence", "Apparence"),

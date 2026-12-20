@@ -7,7 +7,23 @@ export const STYLES = `
   ha-card { display: flex; flex-direction: column; gap: 10px; background: none; border: none; box-shadow: none; padding: 0; color: var(--primary-text-color); container-type: inline-size; }
   /* Detailed room card: one column, two from 820 px wide (what you adjust on the left, the ambiances on the right). */
   .cols { display: flex; flex-direction: column; gap: 28px; }
-  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .col { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+  /* One block per section (title + content); on one column the blocks follow the room's order. */
+  .blk { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  @container (max-width: 819px) { .cols > .col { display: contents; } }
+  .fold-btn { all: unset; cursor: pointer; flex: none; width: 30px; height: 30px; margin-right: -4px; border-radius: 50%; display: grid; place-items: center; color: var(--secondary-text-color); transition: transform .2s, background .2s; }
+  .fold-btn:hover { background: var(--av-soft); }
+  .fold-btn:focus-visible { outline: 2px solid var(--av-amber); }
+  .fold-btn.folded { transform: rotate(-90deg); }
+  .upcoming { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 8px; padding: 14px 16px; border-radius: 22px; background: var(--av-panel); position: relative; }
+  .upcoming::before { content: ""; position: absolute; left: 22px; right: 22px; top: 20px; height: 2px; background: var(--av-soft); }
+  .upcoming[style*="--n:1"]::before { display: none; }
+  .up-ev { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .up-ev i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px var(--av-panel); margin-bottom: 4px; }
+  .up-ev b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .up-ev span { font-size: 11px; color: var(--secondary-text-color); line-height: 1.3; }
+  ha-card.shape-doux .upcoming { border-radius: 16px; }
+  ha-card.shape-net .upcoming { border-radius: 8px; }
   /* One rhythm: 12 px from a title to its card, 28 px between two sections. */
   :is(.chipbar, .reason-line) + .cols { margin-top: 18px; }
   .col:not(:has(*)) { display: none; }

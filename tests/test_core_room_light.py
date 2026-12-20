@@ -85,3 +85,20 @@ def test_white_range():
     assert common_range(ranges) == (2700, 6000)
     assert common_range([(1500, 2000), (2700, 6500)]) is None
     assert common_range([]) is None
+
+
+def test_pilot_sections_order_and_missing() -> None:
+    """Sections keep the given order, drop unknown ids and duplicates, add the missing ones."""
+    out = validate_prefs({}, {"pilot_sections": [
+        {"id": "ambiances", "show": False, "fold": True},
+        {"id": "inconnu"},
+        {"id": "ambiances"},
+        {"id": "eclairage", "fold": True},
+    ]})["pilot_sections"]
+    assert [x["id"] for x in out] == ["ambiances", "eclairage", "volets", "moustiquaires", "a_venir"]
+    assert out[0] == {"id": "ambiances", "show": False, "fold": True}
+    assert out[1] == {"id": "eclairage", "show": True, "fold": True}
+    with pytest.raises(ValueError):
+        validate_prefs({}, {"pilot_sections": "eclairage"})
+    with pytest.raises(ValueError):
+        validate_prefs({}, {"covers_grouped": "parfois"})

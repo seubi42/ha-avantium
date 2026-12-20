@@ -20,6 +20,7 @@ const SUBTABS = [
   ["maison", "mdi:home-switch-outline", "Modes Maison"],
   ["air", "mdi:air-filter", "Qualité de l'air"],
   ["apparence", "mdi:palette-swatch-outline", "Apparence"],
+  ["pilotage", "mdi:view-dashboard-outline", "Page pièce"],
   ["zigbee", "mdi:zigbee", "Zigbee2MQTT"],
   ["virtuel", "mdi:test-tube", "Matériel virtuel"],
   ["govee", "mdi:lan-connect", "Govee"],
@@ -29,7 +30,7 @@ const SUBTABS = [
 const FAMILIES = [
   ["lumiere", "mdi:lightbulb-on-outline", "Lumière", ["naturel", "variateur", "sommeil"]],
   ["foyer", "mdi:home-outline", "Maison", ["presence", "volets", "maison", "air"]],
-  ["look", "mdi:palette-swatch-outline", "Apparence", ["apparence"]],
+  ["look", "mdi:palette-swatch-outline", "Apparence", ["apparence", "pilotage"]],
   ["installation", "mdi:tools", "Installation", ["zigbee", "virtuel", "govee"]],
 ];
 const familyOf = (sub) => FAMILIES.find(([, , , subs]) => subs.includes(sub)) || FAMILIES[0];

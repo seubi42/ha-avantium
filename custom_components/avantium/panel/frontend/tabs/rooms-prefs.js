@@ -9,7 +9,10 @@ const PREF_FAMILIES = [
   ["nuit", "mdi:weather-night", "Sommeil et réveil", ["sommeil", "reveil"]],
   ["presence", "mdi:motion-sensor", "Présence", ["presence", "porte", "allumage", "habitudes"]],
   ["volets", "mdi:window-shutter-auto", "Volets", ["volets"]],
+  ["affichage", "mdi:view-dashboard-outline", "Affichage", ["affichage"]],
 ];
+/** Sections of the room page (Pilotage), as named in Préférences › Affichage. */
+const SECTION_NAMES = { eclairage: ["mdi:lightbulb-outline", "Éclairage"], volets: ["mdi:window-shutter", "Volets"], moustiquaires: ["mdi:grid", "Moustiquaires"], ambiances: ["mdi:creation-outline", "Ambiances"], a_venir: ["mdi:clock-outline", "À venir"] };
 
 export class PrefsMethods {
   /** One preference, for the house defaults or the room being shown. */
@@ -219,12 +222,12 @@ export class PrefsMethods {
     if (r.house) {
       return `${variateur}
       <div class="prefs-cols">${sommeil}${reveil}${presence}${this._autoPowerCard(r)}</div>
-      ${this._coversCard(r)}${foot}`;
+      ${this._coversCard(r)}${this._sectionsCard(r)}${foot}`;
     }
     // A room (8B): every block folded on one line with what it does; one open at a time.
     const S = this._prefSummaries(r, lights);
     const blocks = [["variateur", variateur], ["repartition", repartition], ["sommeil", sommeil], ["reveil", reveil], ["presence", presence],
-      ["porte", this._doorCard(r)], ["allumage", this._autoPowerCard(r)], ["volets", this._coversCard(r)], ["ordre", this._orderCard(r)], ["habitudes", this._scheduleCard(r)]];
+      ["porte", this._doorCard(r)], ["allumage", this._autoPowerCard(r)], ["volets", this._coversCard(r)], ["ordre", this._orderCard(r)], ["habitudes", this._scheduleCard(r)], ["affichage", this._sectionsCard(r)]];
     // Grouped in a few families, like Général: one family shown at a time.
     const present = blocks.filter(([, html]) => html);
     const families = PREF_FAMILIES.filter(([, , , keys]) => present.some(([k]) => keys.includes(k)));
@@ -267,6 +270,11 @@ export class PrefsMethods {
       porte: p.door_trigger ? `La porte allume · ${f("door_hold_s", p.door_hold_s)}` : "Désactivé",
       allumage: `Sous ${p.lux_threshold} lx · ${names[order[0]] || ""}`,
       volets: p.covers_auto ? `Auto · ouverture ${f("covers_open_offset_min", p.covers_open_offset_min)} · fermeture ${f("covers_close_offset_min", p.covers_close_offset_min)}` : "À la main",
+      affichage: (() => {
+        const list = p.pilot_sections || [];
+        const hidden = list.filter((x) => !x.show).length, folds = list.filter((x) => x.show && x.fold).length;
+        return [list.filter((x) => x.show).map((x) => SECTION_NAMES[x.id]?.[1]).join(", "), hidden ? `${hidden} masquée${hidden > 1 ? "s" : ""}` : "", folds ? `${folds} repliable${folds > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
+      })(),
       ordre: `${(r.ambiance_order || []).length ? "Ordre choisi" : "Naturel, Blanc et récentes"}${hidden ? ` · ${hidden} masquée${hidden > 1 ? "s" : ""}` : ""}`,
       habitudes: r.schedule_saved ? "Grille enregistrée" : "Modèle par défaut",
     };
@@ -362,6 +370,30 @@ export class PrefsMethods {
         ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Au début du réveil, avec les mêmes crans qu'à l'ouverture, seulement si le soleil est levé.") : ""}
       </div>
       ${this._coversDisplay(r)}
+    </div>`;
+  }
+
+  /** Sections of the room page: order, shown or hidden, foldable (house default or room). */
+  _sectionsCard(r) {
+    const list = r.prefs.pilot_sections || [];
+    const missing = (id) => !r.house && ((id === "volets" && !r.engine?.covers) || (id === "moustiquaires" && !r.engine?.screens));
+    const rows = list.map((x, i) => {
+      const [icon, name] = SECTION_NAMES[x.id] || ["mdi:help", x.id];
+      return `<div class="sec-row ${x.show ? "" : "off"}">
+        <div class="sec-move">
+          <button class="mini-round" data-do="sec-move" data-id="${x.id}" data-dir="-1" ${i ? "" : "disabled"} aria-label="Monter ${name}"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button class="mini-round" data-do="sec-move" data-id="${x.id}" data-dir="1" ${i < list.length - 1 ? "" : "disabled"} aria-label="Descendre ${name}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </div>
+        <ha-icon icon="${icon}"></ha-icon><span class="sec-name">${name}${missing(x.id) ? ` <small>· aucun dans cette pièce</small>` : ""}</span>
+        <label class="sec-opt">Afficher<span class="toggle"><input type="checkbox" data-do="sec-toggle" data-id="${x.id}" data-field="show" ${x.show ? "checked" : ""}></span></label>
+        <label class="sec-opt ${x.show ? "" : "dim"}">Repliable<span class="toggle"><input type="checkbox" data-do="sec-toggle" data-id="${x.id}" data-field="fold" ${x.fold ? "checked" : ""}></span></label>
+      </div>`;
+    }).join("");
+    return `<div class="card ${this._inherited(r, "affichage") ? "inherited" : ""}">
+      ${this._blockHead(r, "affichage", "mdi:view-dashboard-outline", "Sections du Pilotage", ["pilot_sections"])}
+      <p class="subtitle">L'ordre des sections de la page de la pièce et de sa carte détaillée dans vos tableaux. Une section repliable a une flèche sur son titre : repliée, elle n'affiche qu'un résumé (par exemple « 2 fermés » pour les volets). Ce qui est replié est retenu sur chaque appareil.</p>
+      <div class="sec-list">${rows}</div>
+      <p class="hint">Sur un grand écran, la page garde deux colonnes : à gauche Éclairage, Volets et Moustiquaires, à droite Ambiances et À venir, chacune dans cet ordre. Sur téléphone, tout suit cet ordre.</p>
     </div>`;
   }
 

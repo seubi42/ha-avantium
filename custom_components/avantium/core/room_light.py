@@ -131,8 +131,33 @@ PREF_DEFAULTS: dict[str, Any] = {
     # Display of the room's shutters and screens: the house style (Général ›
     # Apparence), grouped in one card, or one card each. Room only.
     "covers_grouped": "maison",
+    # Sections of the room page (Pilotage) and of the detailed room card, in
+    # order: shown or not, and foldable (a tap on the title folds it).
+    "pilot_sections": [
+        {"id": "eclairage", "show": True, "fold": False},
+        {"id": "volets", "show": True, "fold": True},
+        {"id": "moustiquaires", "show": True, "fold": True},
+        {"id": "ambiances", "show": True, "fold": False},
+        {"id": "a_venir", "show": True, "fold": True},
+    ],
 }
 COVERS_GROUPED = ("maison", "groupes", "separes")
+PILOT_SECTIONS = ("eclairage", "volets", "moustiquaires", "ambiances", "a_venir")
+
+
+def validate_sections(value: Any) -> list[dict[str, Any]]:
+    """Sections in the given order; unknown ids dropped, missing ones added at the end."""
+    if not isinstance(value, list):
+        raise ValueError("Sections du Pilotage : une liste est attendue")
+    defaults = {item["id"]: item for item in PREF_DEFAULTS["pilot_sections"]}
+    out: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict) or item.get("id") not in defaults or any(x["id"] == item["id"] for x in out):
+            continue
+        base = defaults[item["id"]]
+        out.append({"id": item["id"], "show": bool(item.get("show", base["show"])), "fold": bool(item.get("fold", base["fold"]))})
+    out += [dict(item) for item in PREF_DEFAULTS["pilot_sections"] if not any(x["id"] == item["id"] for x in out)]
+    return out
 # Blocks of preferences that a room can take from the house defaults
 # ("Maison") or set for itself ("Sur mesure"). Other keys are always the room's.
 PREF_GROUPS: dict[str, tuple[str, ...]] = {
@@ -146,6 +171,7 @@ PREF_GROUPS: dict[str, tuple[str, ...]] = {
         "covers_close_on_sleep", "covers_wake_open", "covers_open_steps", "covers_open_duration_min",
         "covers_close_steps", "covers_close_duration_min",
     ),
+    "affichage": ("pilot_sections",),
 }
 GROUP_OF: dict[str, str] = {key: group for group, keys in PREF_GROUPS.items() for key in keys}
 
@@ -309,6 +335,8 @@ def validate_prefs(current: dict[str, Any], changes: dict[str, Any]) -> dict[str
         elif key == "wakeup_schedule":
             if value not in WAKEUP_SCHEDULES:
                 raise ValueError("Réveil : same, week ou days")
+        elif key == "pilot_sections":
+            value = validate_sections(value)
         elif key == "covers_grouped":
             if value not in COVERS_GROUPED:
                 raise ValueError("Affichage des volets : maison, groupes ou separes")

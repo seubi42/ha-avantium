@@ -191,6 +191,13 @@ class AvantiumCard extends HTMLElement {
       case "close": this._close(); break;
       case "lamp": this._service("light", "toggle", { entity_id: entity }); break;
       case "more-info": this._close(); this._moreInfo(entity); break;
+      case "fold": {
+        const key = `avantium.fold.${r.area_id}.${value}`;
+        if (localStorage.getItem(key) === "1") localStorage.removeItem(key);
+        else localStorage.setItem(key, "1");
+        this._render();
+        break;
+      }
       case "room-info": { const id = r.engine_entities?.find((x) => x.startsWith("light.")); if (id) { this._close(); this._moreInfo(id); } break; }
       default:
     }
@@ -364,23 +371,86 @@ class AvantiumCard extends HTMLElement {
     const light = [has("dimmer") ? this._dimmerD(r, true) : "", has("lights") && !has("dimmer") ? this._lightsD(r, true) : ""  /* the dimmer's settings button already opens the lamps */].join("");
     // The reason line is left out while the presence badge counts down: it would say it twice.
     const counting = has("presence") && r.engine.pending === "off" && r.engine.pending_until;
+    const blocks = this._pilotBlocks(r, has, light);
     return `${bar ? `<div class="chipbar">${bar}</div>` : ""}
       ${badges && has("power") && !counting ? `<div class="reason-line">${this._reason(r)}</div>` : ""}
-      <div class="cols" data-key="cols"><div class="col" data-key="col-a">
-      ${light ? `${this._section("mdi:lightbulb-outline", this._config.name || "Éclairage")}${light}` : ""}
-      ${has("covers") && (r.engine.covers || r.engine.screens) ? this._coversD(r, false, "Volets") : ""}
-      </div><div class="col" data-key="col-b">
-      ${has("ambiance") ? `${this._section("mdi:creation-outline", "Ambiances")}${this._ambianceD(r, true)}` : ""}
-      </div></div>`;
+      <div class="cols" data-key="cols"><div class="col" data-key="col-a">${blocks.a}</div><div class="col" data-key="col-b">${blocks.b}</div></div>`;
+  }
+
+  /** Sections of the detailed room card, in the room's order (Préférences › Affichage):
+   *  hidden ones left out, foldable ones with a chevron and a summary once folded.
+   *  Two columns on a wide screen (what you adjust on the left, ambiances and
+   *  what comes next on the right); one column on a phone, in the chosen order. */
+  _pilotBlocks(r, has, light) {
+    const list = Array.isArray(r.prefs?.pilot_sections) && r.prefs.pilot_sections.length ? r.prefs.pilot_sections
+      : [{ id: "eclairage", show: true }, { id: "volets", show: true, fold: true }, { id: "moustiquaires", show: true, fold: true }, { id: "ambiances", show: true }, { id: "a_venir", show: true, fold: true }];
+    const c = r.engine.covers, sc = r.engine.screens;
+    const grouped = this._coversGrouped(r);
+    const out = { a: "", b: "" };
+    list.forEach((sec, i) => {
+      if (sec.show === false) return;
+      const fold = sec.fold ? { id: sec.id, folded: this._folded(r, sec.id) } : null;
+      let html = "";
+      if (sec.id === "eclairage" && light) {
+        const en = r.engine;
+        const sum = en.on ? `${Math.round(en.level || 0)} %` : en.phase === "sommeil" ? "Sommeil" : "Éteint";
+        html = fold?.folded ? this._section("mdi:lightbulb-outline", "Éclairage", `<span class="mini">${sum}</span>`, fold) : `${this._section("mdi:lightbulb-outline", "Éclairage", "", fold)}${light}`;
+      } else if (sec.id === "volets" && has("covers") && c) {
+        html = this._coversD(r, false, "Volets", { screens: grouped, fold });
+      } else if (sec.id === "moustiquaires" && has("covers") && sc && !(c && grouped)) {
+        html = this._coversD(r, false, null, { only: "screens", fold });
+      } else if (sec.id === "ambiances" && has("ambiance")) {
+        const amb = this._store.data.ambiances?.find((a) => a.id === r.engine.ambiance);
+        html = fold?.folded ? this._section("mdi:creation-outline", "Ambiances", `<span class="mini">${esc(amb?.name || "")}</span>`, fold) : `${this._section("mdi:creation-outline", "Ambiances", "", fold)}${this._ambianceD(r, true)}`;
+      } else if (sec.id === "a_venir") {
+        html = this._upcomingD(r, fold);
+      }
+      if (!html) return;
+      const col = ["ambiances", "a_venir"].includes(sec.id) ? "b" : "a";
+      out[col] += `<div class="blk" data-key="blk-${sec.id}" style="order:${i}">${html}</div>`;
+    });
+    return out;
+  }
+
+  /** Folded sections, remembered per room on this device. */
+  _folded(r, id) {
+    return localStorage.getItem(`avantium.fold.${r.area_id}.${id}`) === "1";
+  }
+
+  // ----- what comes next in the room: shutters, wake-up, switch-off, sleep hours
+  _upcoming(r) {
+    const en = r.engine, ev = [];
+    const c = en.covers;
+    if (c?.auto && c.next_event && !c.override_until) ev.push({ at: c.next_event.at, color: "var(--avantium-covers-open, #4fc3f7)", text: c.next_event.kind === "open" ? "Volets s'ouvrent" : "Volets se ferment" });
+    if (en.pending === "off" && en.pending_until) ev.push({ at: en.pending_until, color: "var(--av-amber)", text: "Extinction (absence)" });
+    if (en.phase === "endormissement" && en.transition_end) ev.push({ at: en.transition_end, color: "var(--av-blue)", text: "Fin de l'endormissement" });
+    if (en.next_wakeup) ev.push({ at: en.next_wakeup, color: "var(--av-amber)", text: "Réveil" });
+    const s = r.schedule_now;
+    if (r.schedule_saved && r.bedroom && s?.sleep_until) ev.push({ at: s.sleep_until, color: "var(--av-blue)", text: s.sleep ? "Fin des heures de sommeil" : "Heures de sommeil" });
+    const now = Date.now();
+    return ev.filter((e) => new Date(e.at) > now).sort((x, y) => new Date(x.at) - new Date(y.at)).slice(0, 3);
+  }
+
+  _upcomingD(r, fold) {
+    const ev = this._upcoming(r);
+    const today = new Date().toDateString();
+    const when = (iso) => `${new Date(iso).toDateString() === today ? "" : "Demain "}${hhmm(iso)}`;
+    if (fold?.folded) return this._section("mdi:clock-outline", "À venir", ev.length ? `<span class="mini">${when(ev[0].at)} · ${esc(ev[0].text.toLowerCase())}</span>` : "", fold);
+    const body = ev.length
+      ? `<div class="upcoming" style="--n:${ev.length}">${ev.map((e) => `<div class="up-ev"><i style="--c:${e.color}"></i><b>${when(e.at)}</b><span>${esc(e.text)}</span></div>`).join("")}</div>`
+      : `<div class="msg">Rien de prévu pour l'instant dans cette pièce.</div>`;
+    return `${this._section("mdi:clock-outline", "À venir", "", fold)}${body}`;
   }
 
   _compact(r) {
     return this[`_${this.block}C`].call(this, r);
   }
 
-  /** Section title; `extra` (html) sits on its right: state, Auto pill… */
-  _section(icon, label, extra = "") {
-    return `<div class="section"><ha-icon icon="${icon}"></ha-icon><span class="sec-label">${esc(label)}</span>${extra ? `<span class="sec-extra">${extra}</span>` : ""}</div>`;
+  /** Section title; `extra` (html) sits on its right: state, Auto pill…
+   *  `fold` ({id, folded}): a chevron folds or opens the section. */
+  _section(icon, label, extra = "", fold = null) {
+    const btn = fold ? `<button class="fold-btn ${fold.folded ? "folded" : ""}" data-act="fold" data-value="${esc(fold.id)}" aria-expanded="${!fold.folded}" aria-label="${fold.folded ? "Déplier" : "Replier"} ${esc(label)}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>` : "";
+    return `<div class="section ${fold?.folded ? "is-folded" : ""}"><ha-icon icon="${icon}"></ha-icon><span class="sec-label">${esc(label)}</span>${extra ? `<span class="sec-extra">${extra}</span>` : ""}${btn}</div>`;
   }
 
   _reason(r) {
@@ -885,14 +955,20 @@ class AvantiumCard extends HTMLElement {
   /** Shutters (with their automation), then the mosquito screens (by hand only).
    *  `inRoom`: inside a popup (no title; the state stays on a line of its own).
    *  `label`: the title to use instead of the card's name (the room card). */
-  _coversD(r, inRoom, label = null) {
-    const c = r.engine.covers;
+  _coversD(r, inRoom, label = null, opts = {}) {
+    const fold = opts.fold || null;
+    const c = opts.only === "screens" ? null : r.engine.covers;
     const grouped = this._coversGrouped(r);
-    const screenRows = r.engine.screens ? this._screenRows(r, grouped && !!c) : "";
-    const screensTitle = (name) => this._section("mdi:grid", name || "Moustiquaires", `<span class="mini">À la main seulement</span>`);
+    const withScreens = opts.screens ?? true;
+    const screenRows = r.engine.screens && withScreens ? this._screenRows(r, grouped && !!c) : "";
+    const screensTitle = (name, f = null) => {
+      const n = active(r, "screen").filter((e) => this._hass.states[e.entity_id]?.state === "open").length;
+      return this._section("mdi:grid", name || "Moustiquaires", f?.folded ? `<span class="mini">${n ? `${n} ouverte${n > 1 ? "s" : ""}` : "Fermées"}</span>` : `<span class="mini">À la main seulement</span>`, f);
+    };
     if (!c) {
-      if (!screenRows) return `<div class="msg">Aucun volet dans cette pièce.</div>`;
-      return `${inRoom ? "" : screensTitle(this.block === "room" ? null : this._config.name)}<div class="covers screens ${grouped ? "grouped" : ""}" data-key="screens">${screenRows}</div>`;
+      if (!screenRows) return opts.only ? "" : `<div class="msg">Aucun volet dans cette pièce.</div>`;
+      if (fold?.folded) return screensTitle(null, fold);
+      return `${inRoom ? "" : screensTitle(this.block === "room" ? null : this._config.name, fold)}<div class="covers screens ${grouped ? "grouped" : ""}" data-key="screens">${screenRows}</div>`;
     }
     // The next opening or closing is said once, in the head line (not on every shutter).
     const open = openWindows(this._hass, r);
@@ -916,8 +992,15 @@ class AvantiumCard extends HTMLElement {
     const win = open.length ? `<span class="win-badge" title="${esc(open.map((w) => w.name).join(", "))}"><ha-icon icon="${WINDOW_OPEN_ICON}"></ha-icon>${open.length > 1 ? `${open.length} fenêtres` : "Fenêtre ouverte"}</span>` : "";
     const pill = this._autoPill("covers-auto", c.auto, paused ? { until: c.override_until, left } : null);
     // The state and the Auto pill ride on the title line (no floating line above the shutters).
+    if (fold?.folded) {
+      // Folded: how many are open or closed, the open windows and the Auto pill.
+      const states = active(r, "cover").map((e) => this._hass.states[e.entity_id]);
+      const shut = states.filter((st) => st?.state === "closed").length, opened = states.length - shut;
+      const count = [opened ? `${opened} ouvert${opened > 1 ? "s" : ""}` : "", shut ? `${shut} fermé${shut > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
+      return this._section("mdi:window-shutter", label || this._config.name || "Volets", `${win || `<span class="mini">${count}</span>`}${pill}`, fold);
+    }
     const head = inRoom ? `<div class="covers-head">${info}<span class="grow"></span>${win}${pill}</div>`
-      : this._section("mdi:window-shutter", label || this._config.name || "Volets", `${win || info}${pill}`);
+      : this._section("mdi:window-shutter", label || this._config.name || "Volets", `${win || info}${pill}`, fold);
     // Grouped: one card, a line per device (the screens say they are by hand only).
     if (grouped) return `${head}<div class="covers grouped">${rows}${screenRows}</div>`;
     const screens = screenRows ? `${screensTitle()}<div class="covers screens" data-key="screens">${screenRows}</div>` : "";

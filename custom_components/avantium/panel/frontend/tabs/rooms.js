@@ -179,6 +179,15 @@ class AvantiumTabRooms extends HTMLElement {
         this._profile = this._room(area)?.engine?.profile || "standard";
         this._go({ name: "room", area });
         break;
+      case "sec-move": {
+        const r = this._house ? this._houseRoom() : this._room(this._view.area);
+        const list = [...(r?.prefs?.pilot_sections || [])];
+        const i = list.findIndex((x) => x.id === el.dataset.id), j = i + Number(el.dataset.dir);
+        if (i < 0 || j < 0 || j >= list.length) break;
+        [list[i], list[j]] = [list[j], list[i]];
+        this._savePref("pilot_sections", list);
+        break;
+      }
       case "pref-family": {
         this._prefFamily = el.dataset.family;
         localStorage.setItem("avantium.prefFamily", this._prefFamily);
@@ -502,6 +511,10 @@ class AvantiumTabRooms extends HTMLElement {
       this._act({ action: "dimmer", area_id: this._view.area, level: Number(el.value), profile: this._profile }, `Variateur à ${el.value} %`);
     } else if (action === "custom") {
       this._act({ action: "set_custom", area_id: this._view.area, group: el.dataset.group, custom: el.checked }, el.checked ? "Bloc réglé sur mesure pour la pièce" : "Le bloc suit les réglages de la maison");
+    } else if (action === "sec-toggle") {
+      const r = this._house ? this._houseRoom() : this._room(this._view.area);
+      const list = (r?.prefs?.pilot_sections || []).map((x) => (x.id === el.dataset.id ? { ...x, [el.dataset.field]: el.checked } : x));
+      this._savePref("pilot_sections", list);
     } else if (action === "house-look") {
       this._act({ action: "set_appearance", changes: { [el.dataset.key]: el.value } }, "Réglage de la maison enregistré");
     } else if (action === "pref" && this._house) {
@@ -847,5 +860,5 @@ class AvantiumHousePrefs extends AvantiumTabRooms {
     if (this._data) this._render();
   }
 }
-const HOUSE_SECTIONS = { variateur: ["variateur"], sommeil: ["sommeil", "reveil"], presence: ["presence", "allumage"], volets: ["volets"] };
+const HOUSE_SECTIONS = { variateur: ["variateur"], sommeil: ["sommeil", "reveil"], presence: ["presence", "allumage"], volets: ["volets"], pilotage: ["affichage"] };
 if (!customElements.get("avantium-house-prefs")) customElements.define("avantium-house-prefs", AvantiumHousePrefs);
