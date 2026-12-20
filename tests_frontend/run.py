@@ -68,6 +68,7 @@ VIEWS = [
     ("/avantium/pieces/{prime}/diagnostic?config=1", "Ce que le moteur voit"),
     ("/avantium/general", "Lumière naturelle"),
     ("/avantium/general/variateur", "Variateur"),
+    ("/avantium/general/volets", "Affichage des volets"),
     ("/avantium/general/modes", "Modes"),
     ("/avantium/general/air", "air"),
     ("/avantium/general/apparence", "Apparence"),

@@ -188,6 +188,10 @@ class AvantiumPanel extends HTMLElement {
         nav a { all: unset; cursor: pointer; flex: none; height: 36px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 18px; font-size: 14px; color: var(--secondary-text-color); background: var(--av-soft); transition: background .2s, color .2s; }
         nav a:hover { color: var(--primary-text-color); }
         nav a.active { color: var(--av-accent); background: color-mix(in srgb, var(--av-accent) 18%, transparent); font-weight: 500; }
+        .stale { display: flex; align-items: center; gap: 12px; max-width: 1068px; margin: 4px auto 0; padding: 12px 16px; border-radius: 18px; font-size: 13px; background: color-mix(in srgb, var(--av-accent) 16%, transparent); box-sizing: border-box; }
+        .stale ha-icon { color: var(--av-accent); flex: none; }
+        .stale span { flex: 1; }
+        .stale-btn { all: unset; cursor: pointer; flex: none; padding: 8px 14px; border-radius: 14px; font-weight: 600; color: #1b1407; background: var(--av-accent); }
         .page { max-width: 1100px; margin: 0 auto; padding: 12px 16px 16px; }
         .look-dlg { position: fixed; inset: 0; z-index: 20; display: none; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; background: rgba(0, 0, 0, .55); box-sizing: border-box; }
         .look-dlg.open { display: flex; }
@@ -206,11 +210,13 @@ class AvantiumPanel extends HTMLElement {
         ${this._hass?.user?.is_admin ? "" : `<button class="cfg look" aria-label="Mon apparence" title="Mon apparence : le style de vos cartes Avantium (réglage personnel)"><ha-icon icon="mdi:palette-outline"></ha-icon></button>`}
       </header>
       <nav aria-label="${veg ? "Mode Végétaux" : "Avantium"}">${nav}</nav>
+      ${window.__avantiumCards && window.__avantiumCards !== V ? `<div class="stale" role="alert"><ha-icon icon="mdi:refresh"></ha-icon><span><b>Nouvelle version d'Avantium.</b> Cette page garde encore les anciennes cartes en mémoire : rechargez-la pour tout voir à jour.</span><button class="stale-btn">Recharger</button></div>` : ""}
       <div class="page"></div>
       ${this._hass?.user?.is_admin ? "" : `<div class="look-dlg" role="dialog" aria-modal="true" aria-label="Mon apparence"><div class="look-box">
         <div class="look-head"><ha-icon icon="mdi:palette-outline"></ha-icon><h2>Mon apparence</h2><button class="cfg look-close" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>
         <avantium-appearance-settings scope="me"></avantium-appearance-settings>
       </div></div>`}`;
+    this.shadowRoot.querySelector(".stale-btn")?.addEventListener("click", () => location.reload());
     const menu = this.shadowRoot.querySelector("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;

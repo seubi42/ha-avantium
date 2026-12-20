@@ -361,20 +361,31 @@ export class PrefsMethods {
         ${this._prefToggle(r, "covers_close_on_sleep", "Fermer au Sommeil", "Les volets se ferment quand la pièce passe en Sommeil.")}
         ${r.bedroom ? this._prefToggle(r, "covers_wake_open", "Ouvrir au réveil", "Au début du réveil, avec les mêmes crans qu'à l'ouverture, seulement si le soleil est levé.") : ""}
       </div>
-      ${r.house ? "" : this._coversDisplay(r)}
+      ${this._coversDisplay(r)}
     </div>`;
   }
 
   /** Room only: shutters and screens in one grouped card, or one card each. */
   _coversDisplay(r) {
+    const houseLook = (this._data.appearance_house || this._data.appearance || {}).volets || "auto";
+    if (r.house) {
+      // The house default is the "Volets d'une pièce" setting of the house style (Général › Apparence).
+      return `<div class="pref">
+        <div class="pref-head"><label for="pc-grouped">Affichage des volets</label></div>
+        <select id="pc-grouped" class="pref-select" data-do="house-look" data-key="volets">
+          ${[["auto", "Groupés dès 2 volets ou moustiquaires"], ["groupes", "Toujours groupés dans une seule carte"], ["separes", "Une carte par volet"]].map(([k, l]) => `<option value="${k}" ${houseLook === k ? "selected" : ""}>${l}</option>`).join("")}
+        </select>
+        <div class="hint">${helpText("Dans le Pilotage et sur les cartes de vos tableaux. Groupés : une seule carte, une ligne par volet ou moustiquaire, avec un seul bouton Auto. Une pièce peut avoir son propre choix (Préférences › Volets), une carte aussi (Sur mesure dans son éditeur). Même réglage que « Volets d'une pièce » dans Général › Apparence.")}</div>
+      </div>`;
+    }
     const v = r.prefs.covers_grouped || "maison";
-    const house = { auto: "groupés dès 2 appareils", groupes: "toujours groupés", separes: "séparés" }[this._data.appearance?.volets || "auto"];
+    const house = { auto: "groupés dès 2 appareils", groupes: "toujours groupés", separes: "séparés" }[houseLook];
     return `<div class="pref">
       <div class="pref-head"><label for="pc-grouped">Affichage des volets</label></div>
       <select id="pc-grouped" class="pref-select" data-do="pref" data-key="covers_grouped">
         ${[["maison", `Comme la maison (${house})`], ["groupes", "Groupés dans une seule carte"], ["separes", "Une carte par volet"]].map(([k, l]) => `<option value="${k}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}
       </select>
-      <div class="hint">${helpText("Dans le Pilotage et sur les cartes de vos tableaux. Groupés : une seule carte, une ligne par volet ou moustiquaire, avec un seul bouton Auto. Le style de la maison se règle dans Général › Apparence ; une carte peut aussi avoir le sien (Sur mesure).")}</div>
+      <div class="hint">${helpText("Dans le Pilotage et sur les cartes de vos tableaux. Groupés : une seule carte, une ligne par volet ou moustiquaire, avec un seul bouton Auto. Ce choix est propre à la pièce, que le bloc soit sur Maison ou Sur mesure. Le choix de la maison se règle dans Général › Maison › Volets ; une carte peut aussi avoir le sien (Sur mesure).")}</div>
     </div>`;
   }
 

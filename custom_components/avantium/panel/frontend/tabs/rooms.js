@@ -502,6 +502,8 @@ class AvantiumTabRooms extends HTMLElement {
       this._act({ action: "dimmer", area_id: this._view.area, level: Number(el.value), profile: this._profile }, `Variateur à ${el.value} %`);
     } else if (action === "custom") {
       this._act({ action: "set_custom", area_id: this._view.area, group: el.dataset.group, custom: el.checked }, el.checked ? "Bloc réglé sur mesure pour la pièce" : "Le bloc suit les réglages de la maison");
+    } else if (action === "house-look") {
+      this._act({ action: "set_appearance", changes: { [el.dataset.key]: el.value } }, "Réglage de la maison enregistré");
     } else if (action === "pref" && this._house) {
       const value = el.type === "checkbox" ? el.checked : el.type === "time" || el.tagName === "SELECT" ? el.value : Number(el.value);
       this._act({ action: "set_house_prefs", changes: { [el.dataset.key]: value } }, "Réglage par défaut enregistré");

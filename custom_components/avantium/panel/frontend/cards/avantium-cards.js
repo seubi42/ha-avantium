@@ -27,6 +27,9 @@
  * (+ EDITOR_STYLES), appearance-settings.js (Général › Apparence).
  */
 const V = new URL(import.meta.url).search;
+// The first copy loaded defines the elements: the panel compares it with its own
+// version and asks for a reload when an old one (page not refreshed) is in use.
+window.__avantiumCards ??= V;
 const { kelvinToHex, kelvinGradient, morph } = await import(`../components/theme.js${V}`);
 const { esc, ModuleStore, sharedStore } = await import(`../components/shared.js${V}`);
 const data = await import(`./room-data.js${V}`);
